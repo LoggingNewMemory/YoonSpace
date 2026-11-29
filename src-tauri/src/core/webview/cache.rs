@@ -257,7 +257,15 @@ pub fn get_cache_info(app: &AppHandle) -> CacheInfo {
     }
 }
 
-fn clear_webkit_website_data(app: &AppHandle, data_types: webkit2gtk::WebsiteDataTypes, clear_context_cache: bool) -> Result<(), String> {
+fn clear_webkit_website_data(
+    app: &AppHandle,
+    data_types: webkit2gtk::WebsiteDataTypes,
+    clear_context_cache: bool,
+) -> Result<(), String> {
+    if data_types.is_empty() && !clear_context_cache {
+        return Ok(());
+    }
+
     let (done_tx, done_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     let (scheduled_tx, scheduled_rx) = std::sync::mpsc::channel::<bool>();
 
@@ -274,24 +282,28 @@ fn clear_webkit_website_data(app: &AppHandle, data_types: webkit2gtk::WebsiteDat
                 }
             }
 
-            if let Some(dm) = inner_wv.website_data_manager() {
-                dm.clear(
-                    data_types,
-                    gtk::glib::TimeSpan::from_seconds(0),
-                    None::<&gtk::gio::Cancellable>,
-                    move |res| {
-                        let _ = done_tx_cb.send(res.map_err(|e| e.to_string()));
-                    },
-                );
-                let _ = scheduled_tx.send(true);
+            if !data_types.is_empty() {
+                if let Some(dm) = inner_wv.website_data_manager() {
+                    dm.clear(
+                        data_types,
+                        gtk::glib::TimeSpan::from_seconds(0),
+                        None::<&gtk::gio::Cancellable>,
+                        move |res| {
+                            let _ = done_tx_cb.send(res.map_err(|e| e.to_string()));
+                        },
+                    );
+                    let _ = scheduled_tx.send(true);
+                } else {
+                    let _ = scheduled_tx.send(false);
+                }
             } else {
                 let _ = scheduled_tx.send(false);
             }
         });
 
-        // Wait briefly for the async GLib callback on this worker thread (never on the main thread).
-        if scheduled_rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false) {
-            let _ = done_rx.recv_timeout(Duration::from_secs(4));
+        // Running on a Tokio background thread: await prompt schedule on GTK loop and completion.
+        if scheduled_rx.recv_timeout(Duration::from_millis(1500)).unwrap_or(false) {
+            let _ = done_rx.recv_timeout(Duration::from_secs(3));
         }
     }
 
@@ -318,13 +330,32 @@ pub fn clear_browser_cache(app: &AppHandle, scope: Option<&str>) -> Result<Cache
     let parsed_scope = CacheClearScope::parse(scope);
     let webkit_base = get_app_webkit_data_dir(app);
 
+    // 1. Unify WebKit data types into a single clear call to prevent double-dispatch stalls
+    use webkit2gtk::WebsiteDataTypes;
+    let mut data_types = WebsiteDataTypes::empty();
+    let mut clear_context_cache = false;
+
     if matches!(parsed_scope, CacheClearScope::HttpCache | CacheClearScope::All) {
-        use webkit2gtk::WebsiteDataTypes;
-        let types = WebsiteDataTypes::DISK_CACHE
+        clear_context_cache = true;
+        data_types |= WebsiteDataTypes::DISK_CACHE
             | WebsiteDataTypes::MEMORY_CACHE
             | WebsiteDataTypes::OFFLINE_APPLICATION_CACHE;
-        clear_webkit_website_data(app, types, true)?;
+    }
 
+    if matches!(parsed_scope, CacheClearScope::SiteData | CacheClearScope::All) {
+        data_types |= WebsiteDataTypes::LOCAL_STORAGE
+            | WebsiteDataTypes::SESSION_STORAGE
+            | WebsiteDataTypes::INDEXEDDB_DATABASES
+            | WebsiteDataTypes::WEBSQL_DATABASES
+            | WebsiteDataTypes::SERVICE_WORKER_REGISTRATIONS
+            | WebsiteDataTypes::DOM_CACHE;
+    }
+
+    // Purge WebKit engine caches & databases cleanly
+    clear_webkit_website_data(app, data_types, clear_context_cache)?;
+
+    // 2. Clean up filesystem remnants
+    if matches!(parsed_scope, CacheClearScope::HttpCache | CacheClearScope::All) {
         clean_dir_contents(&webkit_base.join("WebKitCache"));
         let legacy_dir = get_legacy_webkit_cache_dir();
         if legacy_dir.exists() {
@@ -333,15 +364,6 @@ pub fn clear_browser_cache(app: &AppHandle, scope: Option<&str>) -> Result<Cache
     }
 
     if matches!(parsed_scope, CacheClearScope::SiteData | CacheClearScope::All) {
-        use webkit2gtk::WebsiteDataTypes;
-        let types = WebsiteDataTypes::LOCAL_STORAGE
-            | WebsiteDataTypes::SESSION_STORAGE
-            | WebsiteDataTypes::INDEXEDDB_DATABASES
-            | WebsiteDataTypes::WEBSQL_DATABASES
-            | WebsiteDataTypes::SERVICE_WORKER_REGISTRATIONS
-            | WebsiteDataTypes::DOM_CACHE;
-        clear_webkit_website_data(app, types, false)?;
-
         for sub in ["CacheStorage", "databases", "localstorage", "serviceworkers", "storage"] {
             clean_dir_contents(&webkit_base.join(sub));
         }
@@ -374,4 +396,50 @@ pub fn clear_browser_cache(app: &AppHandle, scope: Option<&str>) -> Result<Cache
     }
 
     Ok(get_cache_info(app))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_format_bytes() {
+        assert_eq!(format_bytes(500), "500 B");
+        assert_eq!(format_bytes(1024), "1.0 KB");
+        assert_eq!(format_bytes(1024 * 1024), "1.0 MB");
+        assert_eq!(format_bytes(5 * 1024 * 1024 * 1024), "5.00 GB");
+    }
+
+    #[test]
+    fn test_cache_clear_scope_parse() {
+        assert_eq!(CacheClearScope::parse(Some("all")), CacheClearScope::All);
+        assert_eq!(CacheClearScope::parse(None), CacheClearScope::All);
+        assert_eq!(CacheClearScope::parse(Some("http_cache")), CacheClearScope::HttpCache);
+        assert_eq!(CacheClearScope::parse(Some("http")), CacheClearScope::HttpCache);
+        assert_eq!(CacheClearScope::parse(Some("cache")), CacheClearScope::HttpCache);
+        assert_eq!(CacheClearScope::parse(Some("site_data")), CacheClearScope::SiteData);
+        assert_eq!(CacheClearScope::parse(Some("site")), CacheClearScope::SiteData);
+        assert_eq!(CacheClearScope::parse(Some("favicons")), CacheClearScope::Favicons);
+        assert_eq!(CacheClearScope::parse(Some("icons")), CacheClearScope::Favicons);
+    }
+
+    #[test]
+    fn test_clean_dir_contents() {
+        let temp_dir = std::env::temp_dir().join("yoonspace_test_cache_clean");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join("sub")).unwrap();
+        fs::write(temp_dir.join("file.txt"), b"hello").unwrap();
+        fs::write(temp_dir.join("sub").join("nested.txt"), b"world").unwrap();
+
+        assert!(temp_dir.join("file.txt").exists());
+        assert!(temp_dir.join("sub").join("nested.txt").exists());
+
+        clean_dir_contents(&temp_dir);
+
+        assert!(temp_dir.exists());
+        assert!(!temp_dir.join("file.txt").exists());
+        assert!(!temp_dir.join("sub").exists());
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
 }

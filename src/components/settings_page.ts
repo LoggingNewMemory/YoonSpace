@@ -692,6 +692,9 @@ export function createSettingsPage(
       <span class="text-[#ffb59e]">Purging ${scope === "all" ? "all browsing cache" : scope.replace("_", " ")}...</span>
     `;
 
+    // Allow browser frame paint so spinner and text update immediately
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
     try {
       const res = await tauriIpc.clearBrowserCache(scope);
       renderCacheInfo(res);
@@ -712,6 +715,7 @@ export function createSettingsPage(
       `;
     } finally {
       clearCacheBtn.disabled = false;
+      if (triggerBtn) triggerBtn.disabled = false;
       clearCacheLabel.textContent = "Clear All Browsing Cache";
     }
   }

@@ -135,13 +135,21 @@ pub fn close_split(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn get_cache_info(app: AppHandle) -> Result<CacheInfo, String> {
-    Ok(core_get_cache_info(&app))
+pub async fn get_cache_info(app: AppHandle) -> Result<CacheInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok(core_get_cache_info(&app))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn clear_browser_cache(app: AppHandle, scope: Option<String>) -> Result<CacheInfo, String> {
-    core_clear_browser_cache(&app, scope.as_deref())
+pub async fn clear_browser_cache(app: AppHandle, scope: Option<String>) -> Result<CacheInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        core_clear_browser_cache(&app, scope.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
