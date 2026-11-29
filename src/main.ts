@@ -55,6 +55,10 @@ import {
   type MediaController,
 } from "./components/media_controller";
 import {
+  createPerformanceController,
+  type PerformanceController,
+} from "./components/performance_controller";
+import {
   createBookmarksController,
   createWelcomeBookmarksSection,
   type BookmarksController,
@@ -70,8 +74,10 @@ let isShieldOpen = false;
 let isDownloadOpen = false;
 let isMediaOpen = false;
 let isBookmarkOpen = false;
+let isPerformanceOpen = false;
 let mediaController: MediaController;
 let bookmarksController: BookmarksController;
+let performanceController: PerformanceController;
 let isSpawning = false;
 let dragOverlay: DragSplitOverlayController;
 let settingsPage: SettingsPageController;
@@ -82,7 +88,7 @@ let mainWrapper: HTMLElement;
 
 function getSplitBounds(): SplitBounds {
   const dockWidth = dock ? dock.getWidth() : 64;
-  const leftOffset = isMediaOpen || isBookmarkOpen ? 360 : 0;
+  const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
   const rightOffset = isShieldOpen || isDownloadOpen ? 360 : 0;
   const headerHeight = 80;
   const webBarHeight = 28;
@@ -1097,10 +1103,11 @@ async function init() {
 
   const updateLayoutOffset = () => {
     const dockWidth = dock ? dock.getWidth() : 64;
-    const leftOffset = isMediaOpen || isBookmarkOpen ? 360 : 0;
+    const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
     const rightOffset = isShieldOpen || isDownloadOpen ? 360 : 0;
     mediaController?.setLeftOffset(dockWidth);
     bookmarksController?.setLeftOffset(dockWidth);
+    performanceController?.setLeftOffset(dockWidth);
     webBar.setLeftOffset(dockWidth + leftOffset);
     webBar.setRightOffset(rightOffset);
     mainWrapper.style.paddingLeft = `${dockWidth + leftOffset}px`;
@@ -1113,9 +1120,36 @@ async function init() {
     dragOverlay?.updateBounds(getSplitBounds());
   };
 
+  const handlePerformanceToggle = (isOpen?: boolean) => {
+    isPerformanceOpen = typeof isOpen === "boolean" ? isOpen : !isPerformanceOpen;
+    if (isPerformanceOpen) {
+      if (isMediaOpen) {
+        mediaController?.hide();
+        isMediaOpen = false;
+        dock?.setMediaActive(false);
+      }
+      if (isBookmarkOpen) {
+        bookmarksController?.hide();
+        isBookmarkOpen = false;
+        dock?.setBookmarkActive(false);
+      }
+      performanceController?.show();
+      dock?.setPerformanceActive(true);
+    } else {
+      performanceController?.hide();
+      dock?.setPerformanceActive(false);
+    }
+    updateLayoutOffset();
+  };
+
   const handleMediaToggle = (isOpen?: boolean) => {
     isMediaOpen = typeof isOpen === "boolean" ? isOpen : !isMediaOpen;
     if (isMediaOpen) {
+      if (isPerformanceOpen) {
+        performanceController?.hide();
+        isPerformanceOpen = false;
+        dock?.setPerformanceActive(false);
+      }
       if (isBookmarkOpen) {
         bookmarksController?.hide();
         isBookmarkOpen = false;
@@ -1133,6 +1167,11 @@ async function init() {
   const handleBookmarkToggle = (isOpen?: boolean) => {
     isBookmarkOpen = typeof isOpen === "boolean" ? isOpen : !isBookmarkOpen;
     if (isBookmarkOpen) {
+      if (isPerformanceOpen) {
+        performanceController?.hide();
+        isPerformanceOpen = false;
+        dock?.setPerformanceActive(false);
+      }
       if (isMediaOpen) {
         mediaController?.hide();
         isMediaOpen = false;
@@ -1233,7 +1272,8 @@ async function init() {
       const dockWidth = isExpanded ? 220 : 64;
       mediaController?.setLeftOffset(dockWidth);
       bookmarksController?.setLeftOffset(dockWidth);
-      const leftOffset = isMediaOpen || isBookmarkOpen ? 360 : 0;
+      performanceController?.setLeftOffset(dockWidth);
+      const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
       webBar.setLeftOffset(dockWidth + leftOffset);
       mainWrapper.style.paddingLeft = `${dockWidth + leftOffset}px`;
       if (isViewOpen) {
@@ -1252,9 +1292,30 @@ async function init() {
     },
     () => {
       handleMediaToggle();
+    },
+    () => {
+      handlePerformanceToggle();
     }
   );
   app.appendChild(dock.element);
+
+  // Yoon Performance Controller (Left Drawer adjacent to Dock)
+  performanceController = createPerformanceController(
+    () => {
+      isPerformanceOpen = false;
+      dock.setPerformanceActive(false);
+      updateLayoutOffset();
+    },
+    (preset) => {
+      dock.setPerformancePreset(preset);
+      tauriIpc.showOverlayNotification(
+        "Yoon Performance",
+        `Preset switched to ${preset.charAt(0).toUpperCase() + preset.slice(1)}`,
+        "info"
+      );
+    }
+  );
+  performanceController.setLeftOffset(dock.getWidth());
 
   // Music & Media Controller (Left Drawer adjacent to Dock)
   mediaController = createMediaController(
@@ -1303,6 +1364,13 @@ async function init() {
     }
   );
   bookmarksController.setLeftOffset(dock.getWidth());
+
+  // Synchronize initial Linux performance preset with dock
+  void tauriIpc.getPerformanceInfo().then((info) => {
+    if (info?.current_preset) {
+      dock?.setPerformancePreset(info.current_preset);
+    }
+  });
 
   // Drag Split Overlay for dropping tab onto active view
   dragOverlay = createDragSplitOverlay();
@@ -1354,7 +1422,7 @@ async function init() {
       e.preventDefault();
       handleBookmarkToggle();
     }
-    // Escape closes Bookmarks, Media, or Settings if open
+    // Escape closes Bookmarks, Media, Performance, or Settings if open
     else if (e.key === "Escape") {
       if (isBookmarkOpen) {
         e.preventDefault();
@@ -1362,6 +1430,9 @@ async function init() {
       } else if (isMediaOpen) {
         e.preventDefault();
         handleMediaToggle(false);
+      } else if (isPerformanceOpen) {
+        e.preventDefault();
+        handlePerformanceToggle(false);
       } else if (isSettingsOpen) {
         e.preventDefault();
         handleBackFromSettings();

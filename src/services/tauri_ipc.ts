@@ -22,7 +22,10 @@ import type {
   CacheInfo,
   DownloadItem,
   EngineerToken,
+  MemoryOptimizationResult,
   MemoryStats,
+  PerformanceInfo,
+  PerformancePreset,
   ResolvedSiteLogo,
   SavedCredential,
   ShieldBlockEvent,
@@ -762,5 +765,57 @@ export const tauriIpc = {
 
   async loadWallpaperImage(filePath: string): Promise<string> {
     return await invoke<string>("load_wallpaper_image", { filePath });
+  },
+
+  // Performance
+  async getPerformanceInfo(): Promise<PerformanceInfo> {
+    try {
+      return await invoke<PerformanceInfo>("get_performance_info");
+    } catch (e) {
+      console.warn("get_performance_info failed, using fallback:", e);
+      return {
+        current_preset: "balanced",
+        system_profile: "balanced",
+        available_profiles: ["power-saver", "balanced", "performance"],
+        cpu_governor: "powersave",
+        cpu_model: "Linux CPU",
+        cpu_cores: 4,
+        cpu_usage_pct: 12.0,
+        cpu_freq_mhz: 2400,
+        ram_used_mb: 4096.0,
+        ram_total_mb: 16384.0,
+        yoonspace_ram_mb: 128.0,
+        battery_supported: false,
+        is_ac_connected: true,
+        tab_saver_enabled: true,
+      };
+    }
+  },
+
+  async setPerformancePreset(preset: PerformancePreset): Promise<PerformanceInfo> {
+    try {
+      return await invoke<PerformanceInfo>("set_performance_preset", { preset });
+    } catch (e) {
+      console.warn("set_performance_preset failed:", e);
+      throw e;
+    }
+  },
+
+  async optimizeSystemMemory(): Promise<MemoryOptimizationResult> {
+    try {
+      return await invoke<MemoryOptimizationResult>("optimize_system_memory");
+    } catch (e) {
+      console.warn("optimize_system_memory failed:", e);
+      throw e;
+    }
+  },
+
+  async setTabSaverMode(enabled: boolean): Promise<boolean> {
+    try {
+      return await invoke<boolean>("set_tab_saver_mode", { enabled });
+    } catch (e) {
+      console.warn("set_tab_saver_mode failed:", e);
+      return enabled;
+    }
   },
 };

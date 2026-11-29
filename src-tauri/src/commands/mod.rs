@@ -18,6 +18,7 @@ pub mod bookmarks;
 pub mod config;
 pub mod download;
 pub mod overlay;
+pub mod performance;
 pub mod shield;
 pub mod telemetry;
 pub mod user_data;

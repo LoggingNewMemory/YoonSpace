@@ -38,6 +38,8 @@ export interface DockController {
   setMediaActive: (active: boolean) => void;
   setMediaPlaying: (playing: boolean) => void;
   setBookmarkActive: (active: boolean) => void;
+  setPerformanceActive: (active: boolean) => void;
+  setPerformancePreset: (preset: "battery" | "balanced" | "performance") => void;
   refreshIcons: () => void;
   // Backward-compatible aliases
   addMinimizedTab: (tab: MinimizedTab) => void;
@@ -120,7 +122,8 @@ export function createDock(
   onTabDragMove?: (tab: MinimizedTab, x: number, y: number) => void,
   onTabDragCancel?: () => void,
   onSplitTabAction?: (tab: MinimizedTab, pane: "left" | "right") => void,
-  onToggleMedia?: () => void
+  onToggleMedia?: () => void,
+  onTogglePerformance?: () => void
 ): DockController {
   const aside = document.createElement("aside");
   aside.id = "app-dock";
@@ -131,6 +134,70 @@ export function createDock(
   let isMediaActiveState = false;
   let isMediaPlayingState = false;
   let isBookmarkActiveState = false;
+  let isPerformanceActiveState = false;
+  let currentPerformancePreset: "battery" | "balanced" | "performance" = "balanced";
+
+  const updatePerformanceButtonUI = () => {
+    const perfBtn = aside.querySelector("#dock-btn-performance") as HTMLElement | null;
+    const indicator = aside.querySelector("#dock-performance-indicator") as HTMLElement | null;
+    const icon = aside.querySelector("#dock-performance-icon") as HTMLElement | null;
+    const badge = aside.querySelector("#dock-performance-badge") as HTMLElement | null;
+
+    let accentColor = "#38bdf8"; // Balanced (cyan/blue)
+    let iconName = "speed";
+    let label = "Balanced";
+
+    if (currentPerformancePreset === "battery") {
+      accentColor = "#4ade80"; // Green
+      iconName = "battery_saver";
+      label = "Battery";
+    } else if (currentPerformancePreset === "performance") {
+      accentColor = "#f85e2a"; // Orange
+      iconName = "speed";
+      label = "Performance";
+    }
+
+    if (perfBtn) {
+      if (isPerformanceActiveState) {
+        perfBtn.classList.add("bg-[#222224]", "shadow-sm");
+        perfBtn.style.color = accentColor;
+        perfBtn.classList.remove("text-[#e2bfb4]");
+      } else {
+        perfBtn.classList.remove("bg-[#222224]", "shadow-sm");
+        perfBtn.style.color = "";
+        perfBtn.classList.add("text-[#e2bfb4]");
+      }
+    }
+
+    if (icon) {
+      icon.textContent = iconName;
+      if (isPerformanceActiveState) {
+        icon.style.color = accentColor;
+      } else {
+        icon.style.color = "";
+      }
+    }
+
+    if (indicator) {
+      indicator.style.backgroundColor = accentColor;
+      if (isPerformanceActiveState) {
+        indicator.classList.remove("hidden");
+      } else {
+        indicator.classList.add("hidden");
+      }
+    }
+
+    if (badge) {
+      badge.textContent = label;
+      if (currentPerformancePreset === "battery") {
+        badge.className = "px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-[#14291e] text-[#4ade80] border border-[#235338]";
+      } else if (currentPerformancePreset === "performance") {
+        badge.className = "px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-[#351a14] text-[#f85e2a] border border-[#6b2c1d]";
+      } else {
+        badge.className = "px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-[#132838] text-[#38bdf8] border border-[#1e4868]";
+      }
+    }
+  };
 
   const updateBookmarkButtonUI = () => {
     const addBtn = aside.querySelector("#dock-btn-add");
@@ -219,6 +286,16 @@ export function createDock(
 
         <!-- Bottom Settings & Media Actions -->
         <div class="flex flex-col items-center w-full px-2 gap-2 pt-2 shrink-0">
+          <!-- Yoon Performance Button -->
+          <button
+            id="dock-btn-performance"
+            title="Yoon Performance"
+            class="dock-item relative w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
+          >
+            <span id="dock-performance-icon" class="material-symbols-outlined text-[22px]">speed</span>
+            <span id="dock-performance-indicator" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-[#38bdf8] ring-2 ring-[#0e0e0e]"></span>
+          </button>
+
           <!-- Music / Media Control Button -->
           <button
             id="dock-btn-media"
@@ -285,6 +362,17 @@ export function createDock(
 
         <!-- Bottom Settings & Media Actions -->
         <div class="flex flex-col items-start w-full gap-1.5 pt-2 shrink-0">
+          <!-- Yoon Performance Button -->
+          <button
+            id="dock-btn-performance"
+            title="Yoon Performance"
+            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] transition-colors cursor-pointer text-xs font-medium relative"
+          >
+            <span id="dock-performance-icon" class="material-symbols-outlined text-[18px]">speed</span>
+            <span class="flex-1 text-left truncate">Performance</span>
+            <span id="dock-performance-badge" class="px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-[#132838] text-[#38bdf8] border border-[#1e4868]">Balanced</span>
+          </button>
+
           <!-- Music / Media Control Button -->
           <button
             id="dock-btn-media"
@@ -323,6 +411,10 @@ export function createDock(
       }
     });
 
+    aside.querySelector("#dock-btn-performance")?.addEventListener("click", () => {
+      onTogglePerformance?.();
+    });
+
     aside.querySelector("#dock-btn-media")?.addEventListener("click", () => {
       onToggleMedia?.();
     });
@@ -335,6 +427,7 @@ export function createDock(
       toggleExpanded();
     });
 
+    updatePerformanceButtonUI();
     updateMediaButtonUI();
     updateBookmarkButtonUI();
   };
@@ -740,6 +833,14 @@ export function createDock(
     setBookmarkActive: (active: boolean) => {
       isBookmarkActiveState = active;
       updateBookmarkButtonUI();
+    },
+    setPerformanceActive: (active: boolean) => {
+      isPerformanceActiveState = active;
+      updatePerformanceButtonUI();
+    },
+    setPerformancePreset: (preset: "battery" | "balanced" | "performance") => {
+      currentPerformancePreset = preset;
+      updatePerformanceButtonUI();
     },
     refreshIcons: () => {
       // First, ensure all tab icon boxes have up-to-date data-favicon-url from tabsMap

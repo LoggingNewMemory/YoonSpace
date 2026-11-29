@@ -165,6 +165,10 @@ pub fn run() {
             commands::overlay::show_overlay_notification,
             commands::overlay::hide_overlay_notification,
             commands::overlay::set_overlay_right_offset,
+            commands::performance::get_performance_info,
+            commands::performance::set_performance_preset,
+            commands::performance::optimize_system_memory,
+            commands::performance::set_tab_saver_mode,
         ])
         .run(tauri::generate_context!())
         .expect("error while running yoonspace application");

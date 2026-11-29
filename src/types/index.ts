@@ -22,6 +22,36 @@ export interface MemoryStats {
   gpu_renderer?: string; // Active GPU render node/device
 }
 
+export type PerformancePreset = "battery" | "balanced" | "performance";
+
+export interface PerformanceInfo {
+  current_preset: PerformancePreset;
+  system_profile: string;
+  available_profiles: string[];
+  cpu_governor: string;
+  cpu_epp?: string;
+  cpu_model: string;
+  cpu_cores: number;
+  cpu_usage_pct: number;
+  cpu_freq_mhz: number;
+  ram_used_mb: number;
+  ram_total_mb: number;
+  yoonspace_ram_mb: number;
+  battery_supported: boolean;
+  battery_percent?: number;
+  battery_status?: string;
+  is_ac_connected: boolean;
+  driver_info?: string;
+  tab_saver_enabled: boolean;
+}
+
+export interface MemoryOptimizationResult {
+  freed_mb: number;
+  before_mb: number;
+  after_mb: number;
+  status: string;
+}
+
 export interface SearchEngine {
   id: string;
   name: string;
