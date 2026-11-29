@@ -473,7 +473,8 @@ pub(super) fn configure_native_webview(app: &AppHandle, webview: &tauri::Webview
             false
         });
 
-        // 6. Native keyboard navigation shortcuts: Reload (Ctrl+R / F5), Back (Alt+Left), Forward (Alt+Right)
+        // 6. Native keyboard navigation & zoom shortcuts:
+        // Reload (Ctrl+R / F5), Back (Alt+Left), Forward (Alt+Right), Zoom In (Ctrl + / =), Zoom Out (Ctrl -), Reset (Ctrl 0)
         use gtk::prelude::WidgetExt;
         inner_wv.connect_key_press_event(|wv, event| {
             use gtk::gdk;
@@ -502,8 +503,81 @@ pub(super) fn configure_native_webview(app: &AppHandle, webview: &tauri::Webview
                     }
                     return gtk::glib::Propagation::Stop;
                 }
+                // 4. Zoom In: Ctrl + Plus / Equal / KP_Add
+                if is_ctrl && (name_str == "plus" || name_str == "equal" || name_str == "KP_Add") {
+                    let cur = wv.zoom_level();
+                    let new_zoom = super::navigation::next_zoom_step(cur, true);
+                    wv.set_zoom_level(new_zoom);
+                    return gtk::glib::Propagation::Stop;
+                }
+                // 5. Zoom Out: Ctrl + Minus / KP_Subtract / Underscore
+                if is_ctrl && (name_str == "minus" || name_str == "KP_Subtract" || name_str == "underscore") {
+                    let cur = wv.zoom_level();
+                    let new_zoom = super::navigation::next_zoom_step(cur, false);
+                    wv.set_zoom_level(new_zoom);
+                    return gtk::glib::Propagation::Stop;
+                }
+                // 6. Zoom Reset: Ctrl + 0 / KP_0
+                if is_ctrl && (name_str == "0" || name_str == "KP_0") {
+                    let default_zoom = crate::core::config::load_config().default_zoom;
+                    wv.set_zoom_level(default_zoom);
+                    return gtk::glib::Propagation::Stop;
+                }
             }
             gtk::glib::Propagation::Proceed
+        });
+
+        // 6b. Mouse wheel zoom with Ctrl (Ctrl + Wheel Up / Down)
+        inner_wv.connect_scroll_event(|wv, event| {
+            use gtk::gdk;
+            let state = event.state();
+            if state.contains(gdk::ModifierType::CONTROL_MASK) {
+                let cur = wv.zoom_level();
+                match event.direction() {
+                    gdk::ScrollDirection::Up => {
+                        let new_zoom = super::navigation::next_zoom_step(cur, true);
+                        wv.set_zoom_level(new_zoom);
+                        gtk::glib::Propagation::Stop
+                    }
+                    gdk::ScrollDirection::Down => {
+                        let new_zoom = super::navigation::next_zoom_step(cur, false);
+                        wv.set_zoom_level(new_zoom);
+                        gtk::glib::Propagation::Stop
+                    }
+                    gdk::ScrollDirection::Smooth => {
+                        let (_dx, dy) = event.scroll_deltas().unwrap_or((0.0, 0.0));
+                        if dy < -0.05 {
+                            let new_zoom = super::navigation::next_zoom_step(cur, true);
+                            wv.set_zoom_level(new_zoom);
+                            gtk::glib::Propagation::Stop
+                        } else if dy > 0.05 {
+                            let new_zoom = super::navigation::next_zoom_step(cur, false);
+                            wv.set_zoom_level(new_zoom);
+                            gtk::glib::Propagation::Stop
+                        } else {
+                            gtk::glib::Propagation::Proceed
+                        }
+                    }
+                    _ => gtk::glib::Propagation::Proceed,
+                }
+            } else {
+                gtk::glib::Propagation::Proceed
+            }
+        });
+
+        // 6c. Emit zoom level notifications to frontend whenever zoom changes
+        let app_zoom = app_handle.clone();
+        let tab_id_zoom = tab_id_str.clone();
+        inner_wv.connect_zoom_level_notify(move |wv| {
+            use tauri::Emitter;
+            let zoom = wv.zoom_level();
+            let _ = app_zoom.emit(
+                "webview-zoom-changed",
+                serde_json::json!({
+                    "tab_id": tab_id_zoom,
+                    "zoom": zoom,
+                }),
+            );
         });
 
         // 7. Rename "Save Image As..." to "Save Image" in the context menu

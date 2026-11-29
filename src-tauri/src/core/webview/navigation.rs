@@ -496,3 +496,185 @@ pub fn execute_webview_media_command(
 
     Ok(())
 }
+
+pub const ZOOM_STEPS: &[f64] = &[
+    0.25, 0.33, 0.50, 0.67, 0.75, 0.80, 0.90, 1.00, 1.10, 1.25, 1.50, 1.75, 2.00, 2.50, 3.00, 4.00, 5.00,
+];
+
+pub fn next_zoom_step(current: f64, zoom_in: bool) -> f64 {
+    if zoom_in {
+        for &step in ZOOM_STEPS {
+            if step > current + 0.005 {
+                return step;
+            }
+        }
+        5.0
+    } else {
+        for &step in ZOOM_STEPS.iter().rev() {
+            if step < current - 0.005 {
+                return step;
+            }
+        }
+        0.25
+    }
+}
+
+pub fn set_webview_zoom(
+    app: &AppHandle,
+    target: &str,
+    pane: Option<&str>,
+    zoom: f64,
+) -> Result<f64, String> {
+    let clamped = zoom.clamp(0.25, 5.0);
+    let mut webviews_to_zoom = Vec::new();
+
+    if let Some(p) = pane {
+        if p == "left" {
+            let left_label = format!("{}_left", target);
+            if let Some(view) = app.get_webview(&left_label) {
+                webviews_to_zoom.push(view);
+            } else if let Some(view) = app.get_webview("split_left") {
+                webviews_to_zoom.push(view);
+            }
+        } else if p == "right" {
+            let right_label = format!("{}_right", target);
+            if let Some(view) = app.get_webview(&right_label) {
+                webviews_to_zoom.push(view);
+            } else if let Some(view) = app.get_webview("split_right") {
+                webviews_to_zoom.push(view);
+            }
+        }
+    }
+
+    if webviews_to_zoom.is_empty() {
+        if let Some(view) = app.get_webview(target) {
+            webviews_to_zoom.push(view);
+        } else {
+            let left_label = format!("{}_left", target);
+            let right_label = format!("{}_right", target);
+            let mut found = false;
+            if let Some(view) = app.get_webview(&left_label) {
+                webviews_to_zoom.push(view);
+                found = true;
+            }
+            if let Some(view) = app.get_webview(&right_label) {
+                webviews_to_zoom.push(view);
+                found = true;
+            }
+            if !found {
+                for (label, view) in app.webviews() {
+                    if label != "main"
+                        && (label.ends_with(&format!("_{}", target)) || label.contains(target))
+                    {
+                        webviews_to_zoom.push(view);
+                    }
+                }
+            }
+        }
+    }
+
+    if webviews_to_zoom.is_empty() {
+        // Fallback: zoom any active tab webview if target was not found
+        for (label, view) in app.webviews() {
+            if label != "main" {
+                webviews_to_zoom.push(view);
+            }
+        }
+    }
+
+    if webviews_to_zoom.is_empty() {
+        return Err(format!("Webview '{}' not found", target));
+    }
+
+    for view in &webviews_to_zoom {
+        let zoom_val = clamped;
+        let _ = view.with_webview(move |platform_webview| {
+            use webkit2gtk::WebViewExt;
+            platform_webview.inner().set_zoom_level(zoom_val);
+        });
+        let _ = view.set_zoom(clamped);
+    }
+
+    use tauri::Emitter;
+    #[derive(Clone, serde::Serialize)]
+    struct ZoomEventPayload {
+        tab_id: String,
+        pane: Option<String>,
+        zoom: f64,
+    }
+    let _ = app.emit(
+        "webview-zoom-changed",
+        ZoomEventPayload {
+            tab_id: target.to_string(),
+            pane: pane.map(|s| s.to_string()),
+            zoom: clamped,
+        },
+    );
+
+    Ok(clamped)
+}
+
+pub fn get_webview_zoom(app: &AppHandle, target: &str, pane: Option<&str>) -> f64 {
+    let mut target_view = None;
+    if let Some(p) = pane {
+        if p == "left" {
+            let left_label = format!("{}_left", target);
+            target_view = app.get_webview(&left_label).or_else(|| app.get_webview("split_left"));
+        } else if p == "right" {
+            let right_label = format!("{}_right", target);
+            target_view = app.get_webview(&right_label).or_else(|| app.get_webview("split_right"));
+        }
+    }
+    if target_view.is_none() {
+        target_view = app.get_webview(target)
+            .or_else(|| app.get_webview(&format!("{}_left", target)))
+            .or_else(|| app.get_webview(&format!("{}_right", target)));
+    }
+
+    if let Some(view) = target_view {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = view.with_webview(move |platform_webview| {
+            use webkit2gtk::WebViewExt;
+            let zoom = platform_webview.inner().zoom_level();
+            let _ = tx.send(zoom);
+        });
+        if let Ok(zoom) = rx.recv_timeout(std::time::Duration::from_millis(100)) {
+            return zoom;
+        }
+    }
+
+    1.0
+}
+
+pub fn webview_zoom_in(app: &AppHandle, target: &str, pane: Option<&str>) -> Result<f64, String> {
+    let cur = get_webview_zoom(app, target, pane);
+    let next = next_zoom_step(cur, true);
+    set_webview_zoom(app, target, pane, next)
+}
+
+pub fn webview_zoom_out(app: &AppHandle, target: &str, pane: Option<&str>) -> Result<f64, String> {
+    let cur = get_webview_zoom(app, target, pane);
+    let next = next_zoom_step(cur, false);
+    set_webview_zoom(app, target, pane, next)
+}
+
+pub fn webview_zoom_reset(app: &AppHandle, target: &str, pane: Option<&str>) -> Result<f64, String> {
+    let default_zoom = crate::core::config::load_config().default_zoom;
+    set_webview_zoom(app, target, pane, default_zoom)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_zoom_steps_progression() {
+        assert_eq!(next_zoom_step(1.0, true), 1.10);
+        assert_eq!(next_zoom_step(1.10, true), 1.25);
+        assert_eq!(next_zoom_step(1.25, true), 1.50);
+        assert_eq!(next_zoom_step(1.0, false), 0.90);
+        assert_eq!(next_zoom_step(0.90, false), 0.80);
+        assert_eq!(next_zoom_step(0.25, false), 0.25);
+        assert_eq!(next_zoom_step(5.0, true), 5.0);
+    }
+}

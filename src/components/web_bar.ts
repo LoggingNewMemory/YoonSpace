@@ -21,6 +21,9 @@ export interface WebBarCallbacks {
   onCloseLeft?: () => void;
   onMinimizeRight?: () => void;
   onCloseRight?: () => void;
+  onZoomIn?: (pane?: "single" | "left" | "right") => void;
+  onZoomOut?: (pane?: "single" | "left" | "right") => void;
+  onResetZoom?: (pane?: "single" | "left" | "right") => void;
 }
 
 export interface WebBarController {
@@ -43,6 +46,8 @@ export interface WebBarController {
   setProgress: (progress: number, pane?: "single" | "left" | "right") => void;
   finishProgress: (pane?: "single" | "left" | "right") => void;
   resetProgress: (pane?: "single" | "left" | "right") => void;
+  setZoomLevel: (zoom: number, pane?: "single" | "left" | "right") => void;
+  getZoomLevel: (pane?: "single" | "left" | "right") => number;
 }
 
 export function createWebBar(
@@ -75,8 +80,39 @@ export function createWebBar(
         </span>
       </div>
 
-      <!-- Right Controls: Minimize & Close -->
-      <div class="w-32 flex items-center justify-end gap-1.5 text-[#aa8a80]">
+      <!-- Right Controls: Zoom, Minimize & Close -->
+      <div class="w-44 flex items-center justify-end gap-1.5 text-[#aa8a80]">
+        <!-- Zoom Stepper -->
+        <div class="flex items-center gap-0.5 bg-[#1a1a1c] rounded px-1 py-0.5 border border-[#353535]/50 text-[#aa8a80]">
+          <button
+            id="btn-web-zoom-out"
+            type="button"
+            title="Zoom Out (Ctrl -)"
+            aria-label="Zoom Out"
+            class="w-5 h-5 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
+          >
+            <span class="material-symbols-outlined text-[13px]">remove</span>
+          </button>
+          <button
+            id="btn-web-zoom-val"
+            type="button"
+            title="Reset Zoom (Ctrl 0)"
+            aria-label="Reset Zoom"
+            class="px-1 text-[11px] font-mono font-medium text-[#d1d5db] hover:text-[#f85e2a] transition-colors cursor-pointer select-none"
+          >
+            100%
+          </button>
+          <button
+            id="btn-web-zoom-in"
+            type="button"
+            title="Zoom In (Ctrl +)"
+            aria-label="Zoom In"
+            class="w-5 h-5 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
+          >
+            <span class="material-symbols-outlined text-[13px]">add</span>
+          </button>
+        </div>
+
         <button
           id="btn-web-min"
           type="button"
@@ -121,7 +157,38 @@ export function createWebBar(
             Left Pane
           </span>
         </div>
-        <div class="w-16 flex items-center justify-end gap-1 text-[#aa8a80] flex-shrink-0">
+        <div class="flex items-center justify-end gap-1 text-[#aa8a80] flex-shrink-0">
+          <!-- Left Zoom Stepper -->
+          <div class="flex items-center gap-0.5 bg-[#1a1a1c] rounded px-1 py-0.5 border border-[#353535]/50 text-[#aa8a80]">
+            <button
+              id="btn-web-left-zoom-out"
+              type="button"
+              title="Zoom Out Left (Ctrl -)"
+              aria-label="Zoom Out Left"
+              class="w-4 h-4 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
+            >
+              <span class="material-symbols-outlined text-[11px]">remove</span>
+            </button>
+            <button
+              id="btn-web-left-zoom-val"
+              type="button"
+              title="Reset Left Zoom (Ctrl 0)"
+              aria-label="Reset Left Zoom"
+              class="px-1 text-[10px] font-mono font-medium text-[#d1d5db] hover:text-[#f85e2a] transition-colors cursor-pointer select-none"
+            >
+              100%
+            </button>
+            <button
+              id="btn-web-left-zoom-in"
+              type="button"
+              title="Zoom In Left (Ctrl +)"
+              aria-label="Zoom In Left"
+              class="w-4 h-4 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
+            >
+              <span class="material-symbols-outlined text-[11px]">add</span>
+            </button>
+          </div>
+
           <button
             id="btn-web-left-min"
             type="button"
@@ -163,7 +230,38 @@ export function createWebBar(
             Right Pane
           </span>
         </div>
-        <div class="w-16 flex items-center justify-end gap-1 text-[#aa8a80] flex-shrink-0">
+        <div class="flex items-center justify-end gap-1 text-[#aa8a80] flex-shrink-0">
+          <!-- Right Zoom Stepper -->
+          <div class="flex items-center gap-0.5 bg-[#1a1a1c] rounded px-1 py-0.5 border border-[#353535]/50 text-[#aa8a80]">
+            <button
+              id="btn-web-right-zoom-out"
+              type="button"
+              title="Zoom Out Right (Ctrl -)"
+              aria-label="Zoom Out Right"
+              class="w-4 h-4 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
+            >
+              <span class="material-symbols-outlined text-[11px]">remove</span>
+            </button>
+            <button
+              id="btn-web-right-zoom-val"
+              type="button"
+              title="Reset Right Zoom (Ctrl 0)"
+              aria-label="Reset Right Zoom"
+              class="px-1 text-[10px] font-mono font-medium text-[#d1d5db] hover:text-[#f85e2a] transition-colors cursor-pointer select-none"
+            >
+              100%
+            </button>
+            <button
+              id="btn-web-right-zoom-in"
+              type="button"
+              title="Zoom In Right (Ctrl +)"
+              aria-label="Zoom In Right"
+              class="w-4 h-4 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
+            >
+              <span class="material-symbols-outlined text-[11px]">add</span>
+            </button>
+          </div>
+
           <button
             id="btn-web-right-min"
             type="button"
@@ -210,6 +308,14 @@ export function createWebBar(
   let currentMode: "single" | "split" = "single";
   let currentSplitRatio = 0.5;
 
+  let singleZoom = 1.0;
+  let leftZoom = 1.0;
+  let rightZoom = 1.0;
+
+  const singleZoomValEl = container.querySelector("#btn-web-zoom-val") as HTMLElement | null;
+  const leftZoomValEl = container.querySelector("#btn-web-left-zoom-val") as HTMLElement | null;
+  const rightZoomValEl = container.querySelector("#btn-web-right-zoom-val") as HTMLElement | null;
+
   const setSplitRatio = (ratio: number) => {
     currentSplitRatio = Math.max(0.30, Math.min(0.70, ratio));
     const percent = currentSplitRatio * 100;
@@ -228,6 +334,54 @@ export function createWebBar(
   container.querySelector("#btn-web-close")?.addEventListener("click", (e) => {
     e.stopPropagation();
     callbacks.onClose();
+  });
+
+  // Single View Zoom Handlers
+  container.querySelector("#btn-web-zoom-out")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    callbacks.onZoomOut?.("single");
+  });
+
+  container.querySelector("#btn-web-zoom-in")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    callbacks.onZoomIn?.("single");
+  });
+
+  container.querySelector("#btn-web-zoom-val")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    callbacks.onResetZoom?.("single");
+  });
+
+  // Split View Left Zoom Handlers
+  container.querySelector("#btn-web-left-zoom-out")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    callbacks.onZoomOut?.("left");
+  });
+
+  container.querySelector("#btn-web-left-zoom-in")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    callbacks.onZoomIn?.("left");
+  });
+
+  container.querySelector("#btn-web-left-zoom-val")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    callbacks.onResetZoom?.("left");
+  });
+
+  // Split View Right Zoom Handlers
+  container.querySelector("#btn-web-right-zoom-out")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    callbacks.onZoomOut?.("right");
+  });
+
+  container.querySelector("#btn-web-right-zoom-in")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    callbacks.onZoomIn?.("right");
+  });
+
+  container.querySelector("#btn-web-right-zoom-val")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    callbacks.onResetZoom?.("right");
   });
 
   container.querySelector("#btn-web-left-min")?.addEventListener("click", (e) => {
@@ -481,6 +635,26 @@ export function createWebBar(
       } else {
         getTargetProgress(pane).reset();
       }
+    },
+    setZoomLevel: (zoom: number, pane?: "single" | "left" | "right") => {
+      const pct = `${Math.round(zoom * 100)}%`;
+      if (!pane || pane === "single") {
+        singleZoom = zoom;
+        if (singleZoomValEl) singleZoomValEl.textContent = pct;
+      }
+      if (!pane || pane === "left") {
+        leftZoom = zoom;
+        if (leftZoomValEl) leftZoomValEl.textContent = pct;
+      }
+      if (!pane || pane === "right") {
+        rightZoom = zoom;
+        if (rightZoomValEl) rightZoomValEl.textContent = pct;
+      }
+    },
+    getZoomLevel: (pane?: "single" | "left" | "right") => {
+      if (pane === "left") return leftZoom;
+      if (pane === "right") return rightZoom;
+      return singleZoom;
     },
   };
 }

@@ -309,6 +309,43 @@ export function createSettingsPage(
         </div>
       </section>
 
+      <!-- 2b. Page Zoom -->
+      <section class="flex flex-col gap-3.5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
+            <span class="material-symbols-outlined text-lg">zoom_in</span>
+          </div>
+          <div>
+            <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">Page Zoom</h2>
+          </div>
+        </div>
+
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+          <div class="max-w-xl">
+            <div class="text-sm font-semibold text-[#e5e2e1]">Default Zoom Level</div>
+            <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+              Set the default zoom percentage applied to newly opened websites and zoom reset actions.
+            </p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <select
+              id="settings-default-zoom-select"
+              class="bg-[#202024] border border-[#38383e] hover:border-[#52525c] rounded-xl px-3.5 py-2 text-xs font-mono font-medium text-[#e5e2e1] outline-none focus:border-[#f85e2a] transition-colors cursor-pointer"
+            >
+              <option value="0.5">50%</option>
+              <option value="0.75">75%</option>
+              <option value="0.9">90%</option>
+              <option value="1">100% (Default)</option>
+              <option value="1.1">110%</option>
+              <option value="1.25">125%</option>
+              <option value="1.5">150%</option>
+              <option value="1.75">175%</option>
+              <option value="2">200%</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
       <!-- 3. User Data -->
       <section class="flex flex-col gap-3.5">
         <div class="flex items-center gap-2.5">
@@ -420,6 +457,22 @@ export function createSettingsPage(
   const cacheFeedback = container.querySelector("#settings-cache-feedback") as HTMLElement;
   const cacheNote = container.querySelector("#settings-cache-note") as HTMLElement;
   const engineListEl = container.querySelector("#settings-page-engine-list") as HTMLElement;
+  const defaultZoomSelect = container.querySelector("#settings-default-zoom-select") as HTMLSelectElement | null;
+
+  if (defaultZoomSelect) {
+    const currentDefaultZoom = config.default_zoom || 1.0;
+    defaultZoomSelect.value = currentDefaultZoom.toString();
+    defaultZoomSelect.addEventListener("change", async () => {
+      const zoom = parseFloat(defaultZoomSelect.value) || 1.0;
+      config.default_zoom = zoom;
+      try {
+        await tauriIpc.updateAppConfig(config);
+        onConfigUpdated(config);
+      } catch (e) {
+        console.error("Failed to save default zoom setting:", e);
+      }
+    });
+  }
 
   // User Data Elements
   const vaultCookiesSizeEl = container.querySelector("#vault-cookies-size") as HTMLElement;

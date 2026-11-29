@@ -159,13 +159,14 @@ export const tauriIpc = {
   },
 
   // WebViews
-  async spawnSingleView(url: string, bounds: SplitBounds, tabId?: string): Promise<void> {
+  async spawnSingleView(url: string, bounds: SplitBounds, tabId?: string, zoom?: number): Promise<void> {
     try {
       await invoke("spawn_single_view", {
         req: {
           tab_id: tabId,
           url,
           bounds,
+          zoom: zoom ?? null,
         },
       });
     } catch (e) {
@@ -174,7 +175,14 @@ export const tauriIpc = {
     }
   },
 
-  async spawnSplit(leftUrl: string, rightUrl: string, bounds: SplitBounds, tabId?: string): Promise<void> {
+  async spawnSplit(
+    leftUrl: string,
+    rightUrl: string,
+    bounds: SplitBounds,
+    tabId?: string,
+    leftZoom?: number,
+    rightZoom?: number
+  ): Promise<void> {
     try {
       await invoke("spawn_split", {
         req: {
@@ -182,6 +190,8 @@ export const tauriIpc = {
           left_url: leftUrl,
           right_url: rightUrl,
           bounds,
+          left_zoom: leftZoom ?? null,
+          right_zoom: rightZoom ?? null,
         },
       });
     } catch (e) {
@@ -244,6 +254,67 @@ export const tauriIpc = {
       await invoke("webview_reload", { tabId });
     } catch (e) {
       console.warn("webview_reload failed:", e);
+    }
+  },
+
+  async setWebviewZoom(tabId: string, zoom: number, pane?: "single" | "left" | "right"): Promise<number> {
+    try {
+      return await invoke<number>("set_webview_zoom", {
+        tabId,
+        pane: pane && pane !== "single" ? pane : null,
+        zoom,
+      });
+    } catch (e) {
+      console.warn("set_webview_zoom failed:", e);
+      return zoom;
+    }
+  },
+
+  async getWebviewZoom(tabId: string, pane?: "single" | "left" | "right"): Promise<number> {
+    try {
+      return await invoke<number>("get_webview_zoom", {
+        tabId,
+        pane: pane && pane !== "single" ? pane : null,
+      });
+    } catch (e) {
+      console.warn("get_webview_zoom failed:", e);
+      return 1.0;
+    }
+  },
+
+  async zoomIn(tabId: string, pane?: "single" | "left" | "right"): Promise<number> {
+    try {
+      return await invoke<number>("webview_zoom_in", {
+        tabId,
+        pane: pane && pane !== "single" ? pane : null,
+      });
+    } catch (e) {
+      console.warn("webview_zoom_in failed:", e);
+      return 1.0;
+    }
+  },
+
+  async zoomOut(tabId: string, pane?: "single" | "left" | "right"): Promise<number> {
+    try {
+      return await invoke<number>("webview_zoom_out", {
+        tabId,
+        pane: pane && pane !== "single" ? pane : null,
+      });
+    } catch (e) {
+      console.warn("webview_zoom_out failed:", e);
+      return 1.0;
+    }
+  },
+
+  async resetZoom(tabId: string, pane?: "single" | "left" | "right"): Promise<number> {
+    try {
+      return await invoke<number>("webview_zoom_reset", {
+        tabId,
+        pane: pane && pane !== "single" ? pane : null,
+      });
+    } catch (e) {
+      console.warn("webview_zoom_reset failed:", e);
+      return 1.0;
     }
   },
 

@@ -45,6 +45,10 @@ pub struct SplitViewRequest {
     pub left_url: String,
     pub right_url: String,
     pub bounds: SplitBounds,
+    #[serde(default)]
+    pub left_zoom: Option<f64>,
+    #[serde(default)]
+    pub right_zoom: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,6 +56,8 @@ pub struct SingleViewRequest {
     pub tab_id: Option<String>,
     pub url: String,
     pub bounds: SplitBounds,
+    #[serde(default)]
+    pub zoom: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

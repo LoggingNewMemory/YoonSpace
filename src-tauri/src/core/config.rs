@@ -40,6 +40,10 @@ fn default_wallpaper_interval_secs() -> u64 {
     300
 }
 
+fn default_page_zoom() -> f64 {
+    1.0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WallpaperSettings {
@@ -183,12 +187,15 @@ pub struct AppConfig {
     pub wallpaper_settings: WallpaperSettings,
     #[serde(default = "default_media_volume")]
     pub media_volume: u8,
+    #[serde(default = "default_page_zoom")]
+    pub default_zoom: f64,
 }
 
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
             active_search_engine: "google".to_string(),
+            default_zoom: 1.0,
             search_engines: vec![
                 SearchEngine {
                     id: "google".to_string(),

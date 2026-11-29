@@ -17,12 +17,14 @@
 use tauri::AppHandle;
 use crate::core::webview::{
     clear_browser_cache as core_clear_browser_cache, close_split_views, close_tab_view,
-    get_cache_info as core_get_cache_info, hide_all_webviews, is_split_active,
-    navigate_split_view, navigate_tab_view, set_split_ratio as core_set_split_ratio,
+    get_cache_info as core_get_cache_info, get_webview_zoom as core_get_webview_zoom,
+    hide_all_webviews, is_split_active, navigate_split_view, navigate_tab_view,
+    set_split_ratio as core_set_split_ratio, set_webview_zoom as core_set_webview_zoom,
     spawn_single_view as core_spawn_single_view, spawn_split_views, update_split_bounds,
     webview_go_back as core_webview_go_back, webview_go_forward as core_webview_go_forward,
-    webview_reload as core_webview_reload, CacheInfo, SingleViewRequest, SplitBounds,
-    SplitViewRequest,
+    webview_reload as core_webview_reload, webview_zoom_in as core_webview_zoom_in,
+    webview_zoom_out as core_webview_zoom_out, webview_zoom_reset as core_webview_zoom_reset,
+    CacheInfo, SingleViewRequest, SplitBounds, SplitViewRequest,
 };
 
 #[tauri::command]
@@ -160,4 +162,50 @@ pub fn webview_media_command(
     value: Option<f64>,
 ) -> Result<(), String> {
     crate::core::webview::execute_webview_media_command(&app, tab_id.as_deref(), &command, value)
+}
+
+#[tauri::command]
+pub fn set_webview_zoom(
+    app: AppHandle,
+    tab_id: String,
+    pane: Option<String>,
+    zoom: f64,
+) -> Result<f64, String> {
+    core_set_webview_zoom(&app, &tab_id, pane.as_deref(), zoom)
+}
+
+#[tauri::command]
+pub fn get_webview_zoom(
+    app: AppHandle,
+    tab_id: String,
+    pane: Option<String>,
+) -> Result<f64, String> {
+    Ok(core_get_webview_zoom(&app, &tab_id, pane.as_deref()))
+}
+
+#[tauri::command]
+pub fn webview_zoom_in(
+    app: AppHandle,
+    tab_id: String,
+    pane: Option<String>,
+) -> Result<f64, String> {
+    core_webview_zoom_in(&app, &tab_id, pane.as_deref())
+}
+
+#[tauri::command]
+pub fn webview_zoom_out(
+    app: AppHandle,
+    tab_id: String,
+    pane: Option<String>,
+) -> Result<f64, String> {
+    core_webview_zoom_out(&app, &tab_id, pane.as_deref())
+}
+
+#[tauri::command]
+pub fn webview_zoom_reset(
+    app: AppHandle,
+    tab_id: String,
+    pane: Option<String>,
+) -> Result<f64, String> {
+    core_webview_zoom_reset(&app, &tab_id, pane.as_deref())
 }

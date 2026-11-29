@@ -103,6 +103,7 @@ export interface AppConfig {
   download_settings?: DownloadSettings;
   wallpaper_settings?: WallpaperSettings;
   media_volume?: number;
+  default_zoom?: number;
 }
 
 export interface SplitBounds {
@@ -169,6 +170,12 @@ export interface WebviewLoadProgressEvent {
   status: "started" | "progress" | "finished" | "failed";
 }
 
+export interface WebviewZoomChangedEvent {
+  tab_id: string;
+  pane?: string;
+  zoom: number;
+}
+
 export interface MinimizedTab {
   id: string;
   title: string;
@@ -183,6 +190,9 @@ export interface MinimizedTab {
   leftIcon?: string;
   rightIcon?: string;
   splitRatio?: number;
+  zoomLevel?: number;
+  leftZoomLevel?: number;
+  rightZoomLevel?: number;
 }
 
 export interface StorageCategoryInfo {

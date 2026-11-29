@@ -184,6 +184,14 @@ pub fn spawn_single_view(app: &AppHandle, mut req: SingleViewRequest) -> Result<
         .map_err(|e| e.to_string())?;
 
     configure_native_webview(app, &single_view, &tab_id);
+
+    let target_zoom = req.zoom.unwrap_or_else(|| crate::core::config::load_config().default_zoom);
+    let _ = single_view.with_webview(move |platform_webview| {
+        use webkit2gtk::WebViewExt;
+        platform_webview.inner().set_zoom_level(target_zoom);
+    });
+    let _ = single_view.set_zoom(target_zoom);
+
     gtk_overlay::attach_single_view(app, &tab_id, req.bounds)?;
 
     let single_clone = single_view.clone();
@@ -283,6 +291,23 @@ pub fn spawn_split_views(app: &AppHandle, mut req: SplitViewRequest) -> Result<(
 
     configure_native_webview(app, &left_webview, &left_label);
     configure_native_webview(app, &right_webview, &right_label);
+
+    let default_zoom = crate::core::config::load_config().default_zoom;
+    let target_left_zoom = req.left_zoom.unwrap_or(default_zoom);
+    let target_right_zoom = req.right_zoom.unwrap_or(default_zoom);
+
+    let _ = left_webview.with_webview(move |platform_webview| {
+        use webkit2gtk::WebViewExt;
+        platform_webview.inner().set_zoom_level(target_left_zoom);
+    });
+    let _ = left_webview.set_zoom(target_left_zoom);
+
+    let _ = right_webview.with_webview(move |platform_webview| {
+        use webkit2gtk::WebViewExt;
+        platform_webview.inner().set_zoom_level(target_right_zoom);
+    });
+    let _ = right_webview.set_zoom(target_right_zoom);
+
     gtk_overlay::attach_split_views(app, &tab_id, &left_label, &right_label, req.bounds)?;
 
     let left_clone = left_webview.clone();
