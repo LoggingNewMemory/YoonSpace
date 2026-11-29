@@ -369,6 +369,26 @@ pub(super) fn get_favicon_observer_script(tab_id: &str) -> String {
   window.addEventListener('load', () => setTimeout(reportFavicon, 200));
   window.addEventListener('popstate', () => setTimeout(reportFavicon, 200));
   window.addEventListener('yt-navigate-finish', () => setTimeout(reportFavicon, 250));
+  window.addEventListener('hashchange', () => setTimeout(reportFavicon, 150));
+  ['pushState', 'replaceState'].forEach((method) => {{
+    const orig = history[method];
+    if (typeof orig === 'function') {{
+      history[method] = function(...args) {{
+        const ret = orig.apply(this, args);
+        setTimeout(reportFavicon, 150);
+        return ret;
+      }};
+    }}
+  }});
+  try {{
+    const target = document.head || document.documentElement;
+    if (target && window.MutationObserver) {{
+      const observer = new MutationObserver(() => {{
+        reportFavicon();
+      }});
+      observer.observe(target, {{ childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'rel'] }});
+    }}
+  }} catch (e) {{}}
 }})();"##,
         tab_id = tab_id_escaped
     )

@@ -94,6 +94,20 @@ pub fn get_origin_key(raw: &str) -> Option<String> {
     }
 }
 
+pub fn get_alt_origin_key(raw: &str) -> Option<String> {
+    let u = normalize_site_url(raw)?;
+    let host = u.host_str()?.to_lowercase();
+    let alt_host = if let Some(stripped) = host.strip_prefix("www.") {
+        stripped.to_string()
+    } else {
+        format!("www.{}", host)
+    };
+    match u.port() {
+        Some(port) => Some(format!("{}://{}:{}", u.scheme(), alt_host, port)),
+        None => Some(format!("{}://{}", u.scheme(), alt_host)),
+    }
+}
+
 fn hash_origin(origin: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(origin.as_bytes());
@@ -244,6 +258,9 @@ fn write_disk_cache(
     if let Ok(mut guard) = MEMORY_CACHE.lock() {
         let map = guard.get_or_insert_with(HashMap::new);
         map.insert(origin.to_string(), ResolvedSiteLogo { from_cache: true, ..resolved.clone() });
+        if let Some(alt_origin) = get_alt_origin_key(&origin) {
+            map.insert(alt_origin, ResolvedSiteLogo { from_cache: true, ..resolved.clone() });
+        }
     }
 
     Ok(resolved)
@@ -262,9 +279,25 @@ pub fn get_cached_favicon(raw_url: &str) -> Option<ResolvedSiteLogo> {
     if let Some(disk_entry) = read_disk_cache(&origin) {
         if let Ok(mut guard) = MEMORY_CACHE.lock() {
             let map = guard.get_or_insert_with(HashMap::new);
-            map.insert(origin, disk_entry.clone());
+            map.insert(origin.clone(), disk_entry.clone());
         }
         return Some(disk_entry);
+    }
+
+    if let Some(alt_origin) = get_alt_origin_key(raw_url) {
+        if let Ok(mut guard) = MEMORY_CACHE.lock() {
+            let map = guard.get_or_insert_with(HashMap::new);
+            if let Some(entry) = map.get(&alt_origin) {
+                return Some(entry.clone());
+            }
+        }
+        if let Some(disk_entry) = read_disk_cache(&alt_origin) {
+            if let Ok(mut guard) = MEMORY_CACHE.lock() {
+                let map = guard.get_or_insert_with(HashMap::new);
+                map.insert(alt_origin, disk_entry.clone());
+            }
+            return Some(disk_entry);
+        }
     }
 
     None
@@ -700,5 +733,11 @@ mod tests {
         assert!(cached.from_cache);
         assert_eq!(cached.data_url, written.data_url);
         assert_eq!(cached.title.as_deref(), Some("Test Site"));
+
+        // Alt origin with www should also resolve seamlessly
+        let alt_cached = get_cached_favicon("https://www.cache-unit-test.yoonspace.local/subpage")
+            .expect("should read from cache via alt www origin");
+        assert!(alt_cached.from_cache);
+        assert_eq!(alt_cached.data_url, written.data_url);
     }
 }

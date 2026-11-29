@@ -70,7 +70,16 @@ export function isLocalHost(domainOrUrl?: string): boolean {
 export function getCachedFaviconSync(rawUrl?: string): string {
   const origin = getOriginKey(rawUrl);
   if (!origin) return "";
-  return faviconDataCache.get(origin) || "";
+  const direct = faviconDataCache.get(origin);
+  if (direct) return direct;
+  try {
+    const u = new URL(origin);
+    const altHost = u.hostname.startsWith("www.") ? u.hostname.slice(4) : `www.${u.hostname}`;
+    const altOrigin = `${u.protocol}//${altHost}${u.port ? `:${u.port}` : ""}`;
+    return faviconDataCache.get(altOrigin) || "";
+  } catch {
+    return "";
+  }
 }
 
 export function setCachedFaviconDataUrl(rawUrl: string, dataUrl: string): void {
@@ -78,6 +87,14 @@ export function setCachedFaviconDataUrl(rawUrl: string, dataUrl: string): void {
   if (!origin || !dataUrl) return;
   const prev = faviconDataCache.get(origin);
   faviconDataCache.set(origin, dataUrl);
+  try {
+    const u = new URL(origin);
+    const altHost = u.hostname.startsWith("www.") ? u.hostname.slice(4) : `www.${u.hostname}`;
+    const altOrigin = `${u.protocol}//${altHost}${u.port ? `:${u.port}` : ""}`;
+    if (!faviconDataCache.has(altOrigin)) {
+      faviconDataCache.set(altOrigin, dataUrl);
+    }
+  } catch {}
   if (prev !== dataUrl) {
     faviconListeners.forEach((cb) => cb(origin, dataUrl));
   }

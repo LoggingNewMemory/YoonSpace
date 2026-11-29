@@ -29,6 +29,8 @@ export interface DockController {
   addTab: (tab: MinimizedTab) => void;
   removeTab: (tabId: string) => void;
   updateTabTitle: (tabId: string, title: string, leftTitle?: string, rightTitle?: string) => void;
+  updateTabUrl: (tabId: string, url: string, pane?: "left" | "right") => void;
+  updateTabIcon: (tabId: string) => void;
   setActiveTabId: (activeTabId: string | null) => void;
   getActiveTabId: () => string | null;
   getTabs: () => MinimizedTab[];
@@ -653,6 +655,37 @@ export function createDock(
     }
   };
 
+  const updateTabIcon = (tabId: string) => {
+    const tab = tabsMap.get(tabId);
+    if (!tab) return;
+    const wrapper = aside.querySelector(`[data-tab-id="${tabId}"]`);
+    if (wrapper) {
+      const iconContainer = wrapper.querySelector(".dock-tab-icon-container");
+      if (iconContainer) {
+        const isSplit = Boolean(tab.isSplit && tab.leftUrl && tab.rightUrl);
+        iconContainer.innerHTML = isSplit ? renderSplitIcons(tab) : renderSingleIcon(tab);
+      }
+    }
+  };
+
+  const updateTabUrl = (tabId: string, url: string, pane?: "left" | "right") => {
+    const tab = tabsMap.get(tabId);
+    if (!tab) return;
+
+    const oldUrl = pane === "left" ? tab.leftUrl : pane === "right" ? tab.rightUrl : tab.url;
+    if (pane === "left") {
+      tab.leftUrl = url;
+    } else if (pane === "right") {
+      tab.rightUrl = url;
+    } else {
+      tab.url = url;
+    }
+
+    if (oldUrl !== url) {
+      updateTabIcon(tabId);
+    }
+  };
+
   const setActiveTabId = (activeId: string | null) => {
     currentActiveTabId = activeId;
 
@@ -690,6 +723,8 @@ export function createDock(
     addTab,
     removeTab,
     updateTabTitle,
+    updateTabUrl,
+    updateTabIcon,
     setActiveTabId,
     getActiveTabId: () => currentActiveTabId,
     getTabs: () => Array.from(tabsMap.values()),
@@ -707,6 +742,28 @@ export function createDock(
       updateBookmarkButtonUI();
     },
     refreshIcons: () => {
+      // First, ensure all tab icon boxes have up-to-date data-favicon-url from tabsMap
+      tabsMap.forEach((tab) => {
+        const wrapper = aside.querySelector(`[data-tab-id="${tab.id}"]`);
+        if (!wrapper) return;
+        if (tab.isSplit) {
+          const boxes = wrapper.querySelectorAll<HTMLElement>(".site-icon-box");
+          const leftBox = boxes[0];
+          const rightBox = boxes[1];
+          if (
+            (leftBox && leftBox.getAttribute("data-favicon-url") !== (tab.leftUrl || "")) ||
+            (rightBox && rightBox.getAttribute("data-favicon-url") !== (tab.rightUrl || ""))
+          ) {
+            updateTabIcon(tab.id);
+          }
+        } else {
+          const box = wrapper.querySelector<HTMLElement>(".site-icon-box");
+          if (box && box.getAttribute("data-favicon-url") !== (tab.url || "")) {
+            updateTabIcon(tab.id);
+          }
+        }
+      });
+
       aside.querySelectorAll<HTMLElement>(".site-icon-box[data-favicon-url]").forEach((box) => {
         const url = box.getAttribute("data-favicon-url");
         if (!url) return;
@@ -726,7 +783,7 @@ export function createDock(
           };
           box.insertBefore(img, box.firstChild);
         }
-        if (img.getAttribute("src") !== cached) {
+        if (img.getAttribute("src") !== cached || img.style.display === "none") {
           img.src = cached;
           img.style.display = "block";
           if (fallback) fallback.style.display = "none";

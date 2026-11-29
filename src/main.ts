@@ -220,6 +220,7 @@ async function handleSearch(query: string, engineId: string) {
     activeTab.title = displayTitle;
 
     dock.updateTabTitle(activeTab.id, displayTitle);
+    dock.updateTabUrl(activeTab.id, targetUrl);
     webBar.setSingleMode(displayTitle);
     webBar.startProgress("single");
     const headerEl = document.querySelector("header") as any;
@@ -1488,6 +1489,10 @@ async function init() {
     const payload = event.payload;
     if (!payload?.url || !payload?.data_url) return;
     setCachedFaviconDataUrl(payload.url, payload.data_url);
+    if (payload.tab_id) {
+      const rootTabId = payload.tab_id.replace(/_(left|right)$/, "");
+      dock.updateTabIcon?.(rootTabId);
+    }
   });
 
   onFaviconCached(() => {
@@ -1530,10 +1535,7 @@ async function init() {
         recordSearchHistory(url, url);
       }
     }
-    const tab = dock.getTab(tab_id);
-    if (tab) {
-      tab.url = url;
-    }
+    dock.updateTabUrl(tab_id, url);
     if (isViewOpen && activeTab && activeTab.id === tab_id) {
       activeTab.url = url;
       const omnibarInput = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
@@ -1541,20 +1543,20 @@ async function init() {
         setOmnibarText(url);
       }
       updateShieldForTab(activeTab);
+      bookmarksController?.updateActiveSite(activeTab, isViewOpen);
+      mediaController?.updateActiveTab(activeTab);
     }
   });
 
   tauriIpc.listen<{ tab_id: string; pane: "left" | "right"; url: string }>("webview-split-url-changed", (event) => {
     const { tab_id, pane, url } = event.payload;
-    const tab = dock.getTab(tab_id);
-    if (tab) {
-      if (pane === "left") tab.leftUrl = url;
-      if (pane === "right") tab.rightUrl = url;
-    }
+    dock.updateTabUrl(tab_id, url, pane);
     if (isViewOpen && activeTab && activeTab.id === tab_id) {
       if (pane === "left") activeTab.leftUrl = url;
       if (pane === "right") activeTab.rightUrl = url;
       updateShieldForTab(activeTab);
+      bookmarksController?.updateActiveSite(activeTab, isViewOpen);
+      mediaController?.updateActiveTab(activeTab);
     }
   });
 
