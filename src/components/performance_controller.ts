@@ -46,17 +46,10 @@ export function createPerformanceController(
   sidebar.innerHTML = `
     <!-- Header -->
     <div class="flex items-center justify-between px-4 py-3 border-b border-[#2e2e30] bg-[#1a1a1c] shrink-0">
-      <div class="flex items-center gap-2.5">
-        <div id="perf-header-icon-box" class="w-7 h-7 rounded-lg bg-[#28282b] flex items-center justify-center text-[#38bdf8] transition-colors">
-          <span class="material-symbols-outlined text-[18px]">speed</span>
-        </div>
-        <div>
-          <h2 class="text-sm font-semibold text-white tracking-tight flex items-center gap-1.5">
-            Yoon Performance
-            <span class="text-[9px] font-bold tracking-wider uppercase px-1.5 py-0.5 rounded bg-[#28282b] text-[#f85e2a] border border-[#3e3e42]">Linux</span>
-          </h2>
-          <p id="perf-header-sub" class="text-[11px] text-neutral-400 font-mono mt-0.5 truncate max-w-[200px]">Active preset: Balanced</p>
-        </div>
+      <div>
+        <h2 class="text-sm font-semibold text-white tracking-tight">
+          Yoon Performance
+        </h2>
       </div>
 
       <button
@@ -71,12 +64,20 @@ export function createPerformanceController(
     </div>
 
     <!-- Scrollable Body -->
-    <div class="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
+    <div class="flex-1 overflow-y-auto px-4 py-3 space-y-2.5 custom-scrollbar" style="scrollbar-width: thin;">
       <!-- Section: Presets -->
-      <div>
-        <div class="flex items-center justify-between mb-2">
+      <div class="space-y-2">
+        <div>
           <span class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">Power &amp; Performance Presets</span>
-          <span id="perf-driver-badge" class="text-[10px] font-mono text-neutral-500 truncate max-w-[150px]"></span>
+        </div>
+
+        <!-- Battery Status Row (Top) -->
+        <div class="p-2.5 rounded-xl border border-[#2b2b2e] bg-[#1a1a1c] flex items-center justify-between">
+          <div class="flex items-center gap-2 text-neutral-300">
+            <span id="perf-battery-icon" class="material-symbols-outlined text-[20px] text-[#4ade80]">battery_std</span>
+            <span class="text-xs font-semibold text-neutral-200">Battery</span>
+          </div>
+          <span id="perf-battery-badge" class="text-xs font-mono font-bold text-white">--%</span>
         </div>
 
         <div class="grid grid-cols-1 gap-2" id="perf-presets-container">
@@ -92,14 +93,12 @@ export function createPerformanceController(
               </div>
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold text-white flex items-center gap-1.5">
+                  <span class="text-xs font-semibold text-white">
                     Battery
-                    <span class="perf-active-badge hidden text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-[#4ade80]/20 text-[#4ade80] border border-[#4ade80]/40">ACTIVE</span>
                   </span>
-                  <span class="text-[10px] font-mono text-[#4ade80]">Power Saver</span>
                 </div>
                 <p class="text-[11px] text-neutral-400 mt-0.5 leading-tight">
-                  Maximizes battery life, minimizes thermal output, and limits CPU frequency ceiling.
+                  Maximizes battery life and limits CPU power.
                 </p>
               </div>
             </div>
@@ -117,14 +116,12 @@ export function createPerformanceController(
               </div>
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold text-white flex items-center gap-1.5">
+                  <span class="text-xs font-semibold text-white">
                     Balanced
-                    <span class="perf-active-badge hidden text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-[#38bdf8]/20 text-[#38bdf8] border border-[#38bdf8]/40">ACTIVE</span>
                   </span>
-                  <span class="text-[10px] font-mono text-[#38bdf8]">Dynamic</span>
                 </div>
                 <p class="text-[11px] text-neutral-400 mt-0.5 leading-tight">
-                  Dynamic scaling that balances smooth responsiveness and energy efficiency for daily workflows.
+                  Balances responsiveness and power efficiency.
                 </p>
               </div>
             </div>
@@ -142,14 +139,12 @@ export function createPerformanceController(
               </div>
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold text-white flex items-center gap-1.5">
+                  <span class="text-xs font-semibold text-white">
                     Performance
-                    <span class="perf-active-badge hidden text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-[#f85e2a]/20 text-[#f85e2a] border border-[#f85e2a]/40">ACTIVE</span>
                   </span>
-                  <span class="text-[10px] font-mono text-[#f85e2a]">Maximum</span>
                 </div>
                 <p class="text-[11px] text-neutral-400 mt-0.5 leading-tight">
-                  High-frequency CPU boost, uncapped rendering scheduler, and prioritized execution.
+                  Maximum CPU speed and highest responsiveness.
                 </p>
               </div>
             </div>
@@ -163,10 +158,6 @@ export function createPerformanceController(
           <span class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
             <span class="material-symbols-outlined text-[15px] text-[#ffb59e]">analytics</span>
             Live Diagnostics
-          </span>
-          <span id="perf-battery-badge" class="text-[10px] font-mono text-neutral-400 flex items-center gap-1">
-            <span class="material-symbols-outlined text-[13px] text-neutral-400">power</span>
-            AC Power
           </span>
         </div>
 
@@ -241,9 +232,6 @@ export function createPerformanceController(
   `;
 
   // UI Element references
-  const headerIconBox = sidebar.querySelector("#perf-header-icon-box") as HTMLElement;
-  const headerSub = sidebar.querySelector("#perf-header-sub") as HTMLElement;
-  const driverBadge = sidebar.querySelector("#perf-driver-badge") as HTMLElement;
   const cpuName = sidebar.querySelector("#perf-cpu-name") as HTMLElement;
   const cpuUsageVal = sidebar.querySelector("#perf-cpu-usage-val") as HTMLElement;
   const cpuProgress = sidebar.querySelector("#perf-cpu-progress") as HTMLElement;
@@ -253,6 +241,7 @@ export function createPerformanceController(
   const ramProgress = sidebar.querySelector("#perf-ram-progress") as HTMLElement;
   const ramPercent = sidebar.querySelector("#perf-ram-percent") as HTMLElement;
   const yoonRam = sidebar.querySelector("#perf-yoon-ram") as HTMLElement;
+  const batteryIcon = sidebar.querySelector("#perf-battery-icon") as HTMLElement;
   const batteryBadge = sidebar.querySelector("#perf-battery-badge") as HTMLElement;
   const btnOptimizeRam = sidebar.querySelector("#btn-optimize-ram") as HTMLButtonElement;
   const iconOptimizeRam = sidebar.querySelector("#icon-optimize-ram") as HTMLElement;
@@ -263,7 +252,6 @@ export function createPerformanceController(
     const buttons = sidebar.querySelectorAll(".perf-preset-btn");
     buttons.forEach((btn) => {
       const p = btn.getAttribute("data-preset") as PerformancePreset;
-      const badge = btn.querySelector(".perf-active-badge");
       if (p === preset) {
         btn.classList.add("ring-1");
         if (p === "battery") {
@@ -276,7 +264,6 @@ export function createPerformanceController(
           btn.classList.add("ring-[#f85e2a]", "bg-[#351a14]/70", "border-[#6b2c1d]");
           btn.classList.remove("border-[#2b2b2e]", "bg-[#1a1a1c]");
         }
-        badge?.classList.remove("hidden");
       } else {
         btn.classList.remove(
           "ring-1",
@@ -291,33 +278,13 @@ export function createPerformanceController(
           "border-[#6b2c1d]"
         );
         btn.classList.add("border-[#2b2b2e]", "bg-[#1a1a1c]");
-        badge?.classList.add("hidden");
       }
     });
-
-    if (headerSub) {
-      const cap = preset.charAt(0).toUpperCase() + preset.slice(1);
-      headerSub.textContent = `Active preset: ${cap}`;
-    }
-
-    if (headerIconBox) {
-      if (preset === "battery") {
-        headerIconBox.className = "w-7 h-7 rounded-lg bg-[#14291e] flex items-center justify-center text-[#4ade80] transition-colors";
-      } else if (preset === "balanced") {
-        headerIconBox.className = "w-7 h-7 rounded-lg bg-[#132838] flex items-center justify-center text-[#38bdf8] transition-colors";
-      } else {
-        headerIconBox.className = "w-7 h-7 rounded-lg bg-[#351a14] flex items-center justify-center text-[#f85e2a] transition-colors";
-      }
-    }
   }
 
   function renderInfo(info: PerformanceInfo) {
     currentInfo = info;
     updatePresetUI(info.current_preset);
-
-    if (driverBadge && info.driver_info) {
-      driverBadge.textContent = `Driver: ${info.driver_info}`;
-    }
 
     if (cpuName) {
       cpuName.textContent = info.cpu_model;
@@ -358,17 +325,17 @@ export function createPerformanceController(
     if (batteryBadge) {
       if (info.battery_supported && typeof info.battery_percent === "number") {
         const isCharging = info.battery_status?.toLowerCase().includes("charging") || info.battery_status?.toLowerCase().includes("full");
-        const icon = isCharging ? "battery_charging_full" : "battery_std";
-        const stat = info.battery_status ? ` (${info.battery_status})` : "";
-        batteryBadge.innerHTML = `
-          <span class="material-symbols-outlined text-[13px] text-[#4ade80]">${icon}</span>
-          ${info.battery_percent}%${stat}
-        `;
+        if (batteryIcon) {
+          batteryIcon.textContent = isCharging ? "battery_charging_full" : "battery_std";
+          batteryIcon.className = "material-symbols-outlined text-[20px] text-[#4ade80]";
+        }
+        batteryBadge.textContent = `${info.battery_percent}%`;
       } else {
-        batteryBadge.innerHTML = `
-          <span class="material-symbols-outlined text-[13px] text-neutral-400">power</span>
-          AC Power
-        `;
+        if (batteryIcon) {
+          batteryIcon.textContent = "power";
+          batteryIcon.className = "material-symbols-outlined text-[20px] text-neutral-400";
+        }
+        batteryBadge.textContent = "AC Power";
       }
     }
 
