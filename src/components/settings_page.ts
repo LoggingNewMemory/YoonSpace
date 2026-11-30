@@ -351,21 +351,12 @@ export function createSettingsPage(
 
       <!-- 4. Browsing History Section -->
       <section class="flex flex-col gap-3.5">
-        <div class="flex items-center justify-between gap-2.5">
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
-              <span class="material-symbols-outlined text-lg">history</span>
-            </div>
-            <div>
-              <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">Browsing History</h2>
-            </div>
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
+            <span class="material-symbols-outlined text-lg">history</span>
           </div>
-
-          <div class="flex items-center gap-2">
-            <span
-              id="settings-history-stats-badge"
-              class="px-2.5 py-1 rounded-lg bg-[#222227] border border-[#34343d] text-[11px] font-mono text-[#a09e9d]"
-            >0 visits</span>
+          <div>
+            <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">Browsing History</h2>
           </div>
         </div>
 
@@ -435,13 +426,9 @@ export function createSettingsPage(
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="max-w-xl">
               <div class="text-sm font-semibold text-[#e5e2e1]">History Storage & Management</div>
-              <div class="flex items-center gap-3 mt-1.5 text-xs text-[#a09e9d] flex-wrap">
-                <span>Total: <strong id="settings-history-count" class="text-white font-mono">0</strong> visits</span>
-                <span>•</span>
-                <span>Domains: <strong id="settings-history-domains" class="text-white font-mono">0</strong></span>
-                <span>•</span>
-                <span>Disk Size: <strong id="settings-history-size" class="text-[#ffb59e] font-mono">0 B</strong></span>
-              </div>
+              <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+                View, search, or clear your browsing history records.
+              </p>
             </div>
 
             <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
@@ -586,10 +573,6 @@ export function createSettingsPage(
   const historyRetentionBtn = container.querySelector("#settings-history-retention-btn") as HTMLButtonElement | null;
   const historyRetentionLabel = container.querySelector("#settings-history-retention-label") as HTMLElement | null;
   const historyRetentionMenu = container.querySelector("#settings-history-retention-menu") as HTMLElement | null;
-  const historyStatsBadge = container.querySelector("#settings-history-stats-badge") as HTMLElement | null;
-  const historyCountEl = container.querySelector("#settings-history-count") as HTMLElement | null;
-  const historyDomainsEl = container.querySelector("#settings-history-domains") as HTMLElement | null;
-  const historySizeEl = container.querySelector("#settings-history-size") as HTMLElement | null;
   const btnViewHistory = container.querySelector("#btn-settings-view-history") as HTMLButtonElement | null;
   const historyRangeDropdown = container.querySelector("#settings-history-range-dropdown") as HTMLElement | null;
   const historyRangeBtn = container.querySelector("#settings-history-range-btn") as HTMLButtonElement | null;
@@ -815,23 +798,7 @@ export function createSettingsPage(
   }
 
   async function refreshHistoryStats(): Promise<void> {
-    try {
-      const stats = await tauriIpc.getHistoryStats();
-      if (historyStatsBadge) {
-        historyStatsBadge.textContent = `${stats.total_entries} visits`;
-      }
-      if (historyCountEl) {
-        historyCountEl.textContent = String(stats.total_entries);
-      }
-      if (historyDomainsEl) {
-        historyDomainsEl.textContent = String(stats.unique_domains);
-      }
-      if (historySizeEl) {
-        historySizeEl.textContent = stats.formatted_size;
-      }
-    } catch (e) {
-      console.warn("Failed to refresh history stats:", e);
-    }
+    // Stats elements removed per user request
   }
 
   function renderSearchEngines() {

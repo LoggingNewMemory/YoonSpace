@@ -18,22 +18,21 @@ import { tauriIpc } from "../services/tauri_ipc";
 import type { HistoryItem, HistoryTimeRange } from "../types";
 import {
   getCachedFaviconSync,
-  getDomain,
   getFallbackIcon,
   onFaviconCached,
 } from "../utils/favicon";
 import { escapeHtml } from "./dock_context_menu";
 
-export interface HistoryController {
+export interface HistoryPageController {
   element: HTMLElement;
   show: () => void;
-  hide: () => void;
-  toggle: () => void;
+  hide: (onHidden?: () => void, immediate?: boolean) => void;
   isOpen: () => boolean;
-  setLeftOffset: (offset: number) => void;
   refresh: () => Promise<void>;
   destroy: () => void;
 }
+
+export type HistoryController = HistoryPageController;
 
 function formatTime(timestamp: number): string {
   try {
@@ -90,13 +89,13 @@ function groupHistoryByDate(items: HistoryItem[]): Map<string, HistoryItem[]> {
 function renderSiteLogoHtml(
   url: string,
   dataUrl?: string,
-  sizeClass = "w-7 h-7",
-  iconSize = "16px"
+  sizeClass = "w-8 h-8",
+  iconSize = "18px"
 ): string {
   const src = dataUrl || getCachedFaviconSync(url);
   const fallback = getFallbackIcon(url);
   return `
-    <div class="${sizeClass} rounded-lg bg-[#242428] border border-[#323238] flex items-center justify-center overflow-hidden shrink-0 select-none">
+    <div class="${sizeClass} rounded-xl bg-[#222227] border border-[#32323a] flex items-center justify-center overflow-hidden shrink-0 select-none">
       ${
         src
           ? `<img src="${escapeHtml(src)}" alt="" draggable="false" class="w-4/5 h-4/5 object-contain rounded-sm pointer-events-none" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" />`
@@ -111,187 +110,202 @@ function renderSiteLogoHtml(
   `;
 }
 
-export function createHistoryController(
-  onClose?: () => void,
-  onOpenUrl?: (url: string, title?: string) => void,
+export function createHistoryPage(
+  onBack: () => void,
+  onOpenUrl: (url: string, title?: string) => void,
   onOpenSplitUrl?: (url: string, title?: string) => void
-): HistoryController {
-  const sidebar = document.createElement("aside");
-  sidebar.id = "yoonspace-history-sidebar";
-  sidebar.className =
-    "hidden fixed top-[80px] bottom-0 z-40 w-[380px] flex flex-col border-r border-[#2e2e30] bg-[#161618] text-[#e5e2e1] shadow-2xl select-none overflow-hidden transition-[left] duration-200 ease-out";
-  sidebar.style.left = "64px";
+): HistoryPageController {
+  const container = document.createElement("div");
+  container.id = "history-page";
+  container.className =
+    "hidden w-full max-w-4xl mx-auto flex-1 flex flex-col py-8 px-6 text-[#e5e2e1] gap-6 select-none transition-opacity duration-200 ease-in-out opacity-0";
 
-  let isDrawerVisible = false;
+  let isVisibleState = false;
+  let hideTimer: number | null = null;
   let historyItems: HistoryItem[] = [];
   let searchQuery = "";
   let activeFilter: "all" | "today" | "yesterday" | "week" = "all";
   let selectedIds = new Set<string>();
   let isSelectionMode = false;
 
-  sidebar.innerHTML = `
-    <!-- Header -->
-    <div class="flex items-center justify-between px-4 py-3 border-b border-[#2e2e30] bg-[#1a1a1c] shrink-0">
-      <div class="flex items-center gap-2.5">
-        <div class="w-7 h-7 rounded-lg bg-[#28282b] flex items-center justify-center text-[#f85e2a]">
-          <span class="material-symbols-outlined text-[18px]">history</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <h2 class="text-sm font-semibold text-white tracking-tight">Browsing History</h2>
-          <span id="history-header-count" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#f85e2a]/20 text-[#f85e2a] border border-[#f85e2a]/30">0</span>
+  container.innerHTML = `
+    <!-- Page Header -->
+    <div class="flex items-center justify-between pb-5 border-b border-[#26262b]">
+      <div class="flex items-center gap-4">
+        <button
+          type="button"
+          id="btn-history-back"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1c1c20] hover:bg-[#28282e] text-[#e2bfb4] hover:text-[#e5e2e1] border border-[#2e2e34] hover:border-[#42424b] text-xs font-semibold transition-all cursor-pointer shadow-sm group"
+          title="Back to Settings"
+        >
+          <span class="material-symbols-outlined text-base group-hover:-translate-x-0.5 transition-transform">arrow_back</span>
+          <span>Back</span>
+        </button>
+
+        <div class="h-6 w-px bg-[#26262b]"></div>
+
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
+            <span class="material-symbols-outlined text-lg">history</span>
+          </div>
+          <h1 class="text-2xl font-bold tracking-tight text-[#e5e2e1]">
+            <span class="text-[#f85e2a]">Browsing</span> History
+          </h1>
         </div>
       </div>
 
-      <div class="flex items-center gap-1.5">
-        <!-- Clear History Action -->
+      <div class="flex items-center gap-3">
         <button
           type="button"
           id="btn-history-clear-modal"
-          aria-label="Clear History"
-          title="Clear History..."
-          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#ffb4ab] hover:bg-[#93000a]/20 active:scale-95 transition-all cursor-pointer select-none"
+          class="px-3.5 py-1.5 rounded-xl bg-[#25252b] hover:bg-[#93000a]/50 text-[#ffb4ab] border border-[#383842] hover:border-[#ff5449] text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+          title="Clear Browsing Data"
         >
-          <span class="material-symbols-outlined text-[17px]">delete_sweep</span>
-        </button>
-
-        <!-- Close Drawer Button -->
-        <button
-          type="button"
-          id="btn-close-history"
-          aria-label="Close History"
-          title="Close History (Esc)"
-          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none"
-        >
-          <span class="material-symbols-outlined text-[18px]">close</span>
+          <span class="material-symbols-outlined text-sm">delete_sweep</span>
+          <span>Clear History</span>
         </button>
       </div>
     </div>
 
-    <!-- Search & Quick Filters -->
-    <div class="px-4 pt-3 pb-2.5 border-b border-[#252528] bg-[#141416] shrink-0 flex flex-col gap-2">
-      <!-- Search Input Box -->
+    <!-- Clear Range Popover Card -->
+    <div
+      id="history-clear-popover"
+      class="hidden bg-[#1c1c22] border border-[#383842] rounded-2xl p-4 flex flex-col gap-3 shadow-xl"
+    >
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-sm text-[#ff5449]">warning</span>
+          <span class="text-xs font-semibold text-white">Clear Browsing Data</span>
+        </div>
+        <button type="button" id="btn-close-clear-popover" class="text-neutral-400 hover:text-white cursor-pointer">
+          <span class="material-symbols-outlined text-sm">close</span>
+        </button>
+      </div>
+      <p class="text-xs text-[#a09e9d]">Choose a time range to remove history entries from disk:</p>
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+        <button type="button" data-clear-range="hour" class="btn-clear-range px-3 py-2 rounded-xl bg-[#25252b] hover:bg-[#32323a] text-xs text-center font-medium text-[#e5e2e1] cursor-pointer transition-colors">Last hour</button>
+        <button type="button" data-clear-range="day" class="btn-clear-range px-3 py-2 rounded-xl bg-[#25252b] hover:bg-[#32323a] text-xs text-center font-medium text-[#e5e2e1] cursor-pointer transition-colors">Last 24 hours</button>
+        <button type="button" data-clear-range="week" class="btn-clear-range px-3 py-2 rounded-xl bg-[#25252b] hover:bg-[#32323a] text-xs text-center font-medium text-[#e5e2e1] cursor-pointer transition-colors">Last 7 days</button>
+        <button type="button" data-clear-range="month" class="btn-clear-range px-3 py-2 rounded-xl bg-[#25252b] hover:bg-[#32323a] text-xs text-center font-medium text-[#e5e2e1] cursor-pointer transition-colors">Last 4 weeks</button>
+        <button type="button" data-clear-range="all" class="btn-clear-range px-3 py-2 rounded-xl bg-[#93000a]/40 hover:bg-[#93000a] text-xs text-center font-semibold text-[#ffb4ab] hover:text-white cursor-pointer transition-colors">All time</button>
+      </div>
+    </div>
+
+    <!-- Search & Filter Bar Card -->
+    <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-4 flex flex-col gap-3.5 shadow-sm">
+      <!-- Search Input -->
       <div class="relative flex items-center">
-        <span class="material-symbols-outlined absolute left-2.5 text-[16px] text-neutral-400 pointer-events-none">search</span>
+        <span class="material-symbols-outlined absolute left-3.5 text-base text-[#76757a] pointer-events-none">search</span>
         <input
           type="text"
           id="history-search-input"
-          placeholder="Search history (title or URL)..."
+          placeholder="Search history by page title, domain, or URL..."
           autocomplete="off"
           spellcheck="false"
-          class="w-full pl-8 pr-7 py-1.5 rounded-xl bg-[#1e1e22] border border-[#2e2e34] focus:border-[#f85e2a] outline-none text-xs text-white placeholder-neutral-500 transition-colors selection:bg-[#f85e2a] selection:text-white"
+          class="w-full pl-10 pr-9 py-2.5 rounded-xl bg-[#202025] border border-[#2e2e36] focus:border-[#f85e2a] outline-none text-xs text-white placeholder-[#76757a] transition-colors selection:bg-[#f85e2a] selection:text-white"
         />
         <button
           type="button"
           id="btn-history-search-clear"
-          class="hidden absolute right-2 w-4 h-4 rounded flex items-center justify-center text-neutral-400 hover:text-white cursor-pointer"
+          class="hidden absolute right-3 w-5 h-5 rounded flex items-center justify-center text-neutral-400 hover:text-white cursor-pointer"
         >
-          <span class="material-symbols-outlined text-[14px]">close</span>
+          <span class="material-symbols-outlined text-sm">close</span>
         </button>
       </div>
 
-      <!-- Filter Chips & Selection Bar -->
-      <div class="flex items-center justify-between gap-1 text-[11px]">
-        <div class="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
+      <!-- Filter Buttons & Selection Toggle -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <button
             type="button"
             data-filter="all"
-            class="history-filter-btn px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer bg-[#f85e2a] text-black font-semibold"
+            class="history-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer bg-[#f85e2a] text-black"
           >
             All
           </button>
           <button
             type="button"
             data-filter="today"
-            class="history-filter-btn px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer bg-[#202024] text-[#a09e9d] hover:text-[#e5e2e1] hover:bg-[#29292e]"
+            class="history-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer bg-[#222227] text-[#a09e9d] hover:text-[#e5e2e1] hover:bg-[#2e2e36]"
           >
             Today
           </button>
           <button
             type="button"
             data-filter="yesterday"
-            class="history-filter-btn px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer bg-[#202024] text-[#a09e9d] hover:text-[#e5e2e1] hover:bg-[#29292e]"
+            class="history-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer bg-[#222227] text-[#a09e9d] hover:text-[#e5e2e1] hover:bg-[#2e2e36]"
           >
             Yesterday
           </button>
           <button
             type="button"
             data-filter="week"
-            class="history-filter-btn px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer bg-[#202024] text-[#a09e9d] hover:text-[#e5e2e1] hover:bg-[#29292e]"
+            class="history-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer bg-[#222227] text-[#a09e9d] hover:text-[#e5e2e1] hover:bg-[#2e2e36]"
           >
-            7 Days
+            Last 7 Days
           </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="btn-history-toggle-select"
+            class="px-3 py-1.5 rounded-xl text-xs font-medium text-[#e5e2e1] bg-[#222227] hover:bg-[#2e2e36] border border-[#32323a] transition-all cursor-pointer flex items-center gap-1.5"
+          >
+            <span class="material-symbols-outlined text-sm">checklist</span>
+            <span id="btn-history-select-label">Select</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Batch Toolbar -->
+      <div
+        id="history-batch-toolbar"
+        class="hidden flex items-center justify-between pt-3 border-t border-[#25252a]"
+      >
+        <div class="flex items-center gap-3">
+          <button
+            type="button"
+            id="btn-history-select-all"
+            class="px-2.5 py-1 rounded-lg text-xs text-[#a09e9d] hover:text-white bg-[#222227] hover:bg-[#2e2e36] cursor-pointer transition-colors"
+          >
+            Select All
+          </button>
+          <span id="history-selected-count" class="text-xs font-mono font-semibold text-[#f85e2a]">0 selected</span>
         </div>
 
         <button
           type="button"
-          id="btn-history-toggle-select"
-          class="px-2 py-1 rounded-lg text-[11px] font-medium text-[#c0bebc] hover:text-white hover:bg-[#242428] transition-colors cursor-pointer shrink-0"
+          id="btn-history-delete-selected"
+          disabled
+          class="px-3 py-1.5 rounded-xl bg-[#93000a]/40 hover:bg-[#93000a] text-[#ffb4ab] hover:text-white disabled:opacity-40 text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
         >
-          Select
+          <span class="material-symbols-outlined text-sm">delete</span>
+          <span>Delete Selected</span>
         </button>
-      </div>
-
-      <!-- Batch Actions Bar (Shown when Selection Mode is active) -->
-      <div id="history-batch-toolbar" class="hidden flex items-center justify-between pt-1 border-t border-[#2a2a2e]">
-        <span id="history-selected-count" class="text-[11px] font-medium text-[#f85e2a]">0 selected</span>
-        <div class="flex items-center gap-1.5">
-          <button
-            type="button"
-            id="btn-history-select-all"
-            class="text-[11px] text-[#a09e9d] hover:text-white px-2 py-0.5 rounded cursor-pointer"
-          >
-            Select All
-          </button>
-          <button
-            type="button"
-            id="btn-history-delete-selected"
-            disabled
-            class="px-2.5 py-1 rounded-lg bg-[#93000a]/40 hover:bg-[#93000a] text-[#ffb4ab] hover:text-white disabled:opacity-40 text-[11px] font-medium transition-all cursor-pointer"
-          >
-            Delete
-          </button>
-        </div>
       </div>
     </div>
 
-    <!-- Clear Range Dropdown Popover (Inline) -->
-    <div id="history-clear-popover" class="hidden px-4 py-3 bg-[#1e1e24] border-b border-[#2e2e34] flex flex-col gap-2 shrink-0 animate-fadeIn">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-semibold text-white">Clear Browsing Data</span>
-        <button type="button" id="btn-close-clear-popover" class="text-neutral-400 hover:text-white cursor-pointer">
-          <span class="material-symbols-outlined text-[15px]">close</span>
-        </button>
-      </div>
-      <p class="text-[11px] text-[#a09e9d]">Choose a time range to remove history entries:</p>
-      <div class="grid grid-cols-2 gap-1.5 pt-1">
-        <button type="button" data-clear-range="hour" class="btn-clear-range px-2.5 py-1.5 rounded-lg bg-[#28282e] hover:bg-[#34343d] text-xs text-left text-[#e5e2e1] cursor-pointer">Last hour</button>
-        <button type="button" data-clear-range="day" class="btn-clear-range px-2.5 py-1.5 rounded-lg bg-[#28282e] hover:bg-[#34343d] text-xs text-left text-[#e5e2e1] cursor-pointer">Last 24 hours</button>
-        <button type="button" data-clear-range="week" class="btn-clear-range px-2.5 py-1.5 rounded-lg bg-[#28282e] hover:bg-[#34343d] text-xs text-left text-[#e5e2e1] cursor-pointer">Last 7 days</button>
-        <button type="button" data-clear-range="all" class="btn-clear-range px-2.5 py-1.5 rounded-lg bg-[#93000a]/40 hover:bg-[#93000a] text-xs text-left text-[#ffb4ab] hover:text-white font-medium cursor-pointer">All time</button>
-      </div>
-    </div>
-
-    <!-- Scrollable History List -->
-    <div id="history-items-container" class="flex-1 overflow-y-auto px-3 py-3 space-y-4 custom-scrollbar" style="scrollbar-width: thin;">
+    <!-- History Items Container -->
+    <div id="history-items-container" class="flex flex-col gap-6 pb-16">
       <!-- Populated dynamically -->
     </div>
   `;
 
-  document.body.appendChild(sidebar);
-
-  const countBadge = sidebar.querySelector("#history-header-count") as HTMLElement;
-  const searchInput = sidebar.querySelector("#history-search-input") as HTMLInputElement;
-  const clearSearchBtn = sidebar.querySelector("#btn-history-search-clear") as HTMLButtonElement;
-  const itemsContainer = sidebar.querySelector("#history-items-container") as HTMLElement;
-  const filterBtns = sidebar.querySelectorAll(".history-filter-btn");
-  const toggleSelectBtn = sidebar.querySelector("#btn-history-toggle-select") as HTMLButtonElement;
-  const batchToolbar = sidebar.querySelector("#history-batch-toolbar") as HTMLElement;
-  const selectedCountText = sidebar.querySelector("#history-selected-count") as HTMLElement;
-  const deleteSelectedBtn = sidebar.querySelector("#btn-history-delete-selected") as HTMLButtonElement;
-  const selectAllBtn = sidebar.querySelector("#btn-history-select-all") as HTMLButtonElement;
-  const clearModalBtn = sidebar.querySelector("#btn-history-clear-modal") as HTMLButtonElement;
-  const clearPopover = sidebar.querySelector("#history-clear-popover") as HTMLElement;
-  const closeClearPopoverBtn = sidebar.querySelector("#btn-close-clear-popover") as HTMLButtonElement;
+  const backBtn = container.querySelector("#btn-history-back") as HTMLButtonElement;
+  const searchInput = container.querySelector("#history-search-input") as HTMLInputElement;
+  const clearSearchBtn = container.querySelector("#btn-history-search-clear") as HTMLButtonElement;
+  const itemsContainer = container.querySelector("#history-items-container") as HTMLElement;
+  const filterBtns = container.querySelectorAll(".history-filter-btn");
+  const toggleSelectBtn = container.querySelector("#btn-history-toggle-select") as HTMLButtonElement;
+  const selectLabel = container.querySelector("#btn-history-select-label") as HTMLElement;
+  const batchToolbar = container.querySelector("#history-batch-toolbar") as HTMLElement;
+  const selectedCountText = container.querySelector("#history-selected-count") as HTMLElement;
+  const deleteSelectedBtn = container.querySelector("#btn-history-delete-selected") as HTMLButtonElement;
+  const selectAllBtn = container.querySelector("#btn-history-select-all") as HTMLButtonElement;
+  const clearModalBtn = container.querySelector("#btn-history-clear-modal") as HTMLButtonElement;
+  const clearPopover = container.querySelector("#history-clear-popover") as HTMLElement;
+  const closeClearPopoverBtn = container.querySelector("#btn-close-clear-popover") as HTMLButtonElement;
 
   function filterItems(): HistoryItem[] {
     let result = historyItems;
@@ -323,25 +337,24 @@ export function createHistoryController(
 
   function renderList(): void {
     const filtered = filterItems();
-    countBadge.textContent = String(filtered.length);
 
     if (filtered.length === 0) {
       if (searchQuery.trim()) {
         itemsContainer.innerHTML = `
-          <div class="py-12 px-4 flex flex-col items-center justify-center text-center gap-2 text-neutral-400 select-none">
-            <span class="material-symbols-outlined text-[36px] text-neutral-600">search_off</span>
-            <div class="text-xs font-medium text-[#e5e2e1]">No matching history found</div>
-            <div class="text-[11px] text-neutral-500">No visited sites match "${escapeHtml(searchQuery)}"</div>
+          <div class="bg-[#18181b] border border-[#28282e] rounded-2xl py-16 px-6 flex flex-col items-center justify-center text-center gap-3 text-neutral-400 select-none shadow-sm">
+            <span class="material-symbols-outlined text-4xl text-neutral-600">search_off</span>
+            <div class="text-sm font-semibold text-[#e5e2e1]">No matching history found</div>
+            <div class="text-xs text-neutral-500">No visited sites match "${escapeHtml(searchQuery)}"</div>
           </div>
         `;
       } else {
         itemsContainer.innerHTML = `
-          <div class="py-12 px-4 flex flex-col items-center justify-center text-center gap-2.5 text-neutral-400 select-none">
-            <div class="w-12 h-12 rounded-2xl bg-[#222226] flex items-center justify-center text-neutral-500">
-              <span class="material-symbols-outlined text-[26px]">history</span>
+          <div class="bg-[#18181b] border border-[#28282e] rounded-2xl py-16 px-6 flex flex-col items-center justify-center text-center gap-3 text-neutral-400 select-none shadow-sm">
+            <div class="w-14 h-14 rounded-2xl bg-[#222227] flex items-center justify-center text-neutral-500">
+              <span class="material-symbols-outlined text-3xl">history</span>
             </div>
-            <div class="text-xs font-medium text-[#e5e2e1]">No browsing history yet</div>
-            <div class="text-[11px] text-neutral-500 max-w-[240px]">Websites and documentation pages you visit will appear here in chronological order.</div>
+            <div class="text-sm font-semibold text-[#e5e2e1]">No browsing history yet</div>
+            <div class="text-xs text-neutral-500 max-w-sm">Websites and documentation pages you visit will appear here in chronological order.</div>
           </div>
         `;
       }
@@ -353,17 +366,17 @@ export function createHistoryController(
 
     groups.forEach((itemsInGroup, header) => {
       html += `
-        <div class="history-group space-y-1.5">
-          <div class="flex items-center justify-between px-1 py-1 sticky top-0 bg-[#161618]/95 backdrop-blur-sm z-10">
-            <span class="text-[11px] font-semibold text-[#a09e9d] tracking-wide">${escapeHtml(header)}</span>
-            <span class="text-[10px] font-mono text-neutral-500">${itemsInGroup.length}</span>
+        <div class="history-group flex flex-col gap-2">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-xs font-bold text-[#a09e9d] uppercase tracking-wider">${escapeHtml(header)}</h3>
+            <span class="text-xs font-mono text-[#76757a]">${itemsInGroup.length} items</span>
           </div>
-          <div class="space-y-1">
+
+          <div class="bg-[#18181b] border border-[#28282e] rounded-2xl divide-y divide-[#232328] overflow-hidden shadow-sm">
       `;
 
       for (const item of itemsInGroup) {
         const timeStr = formatTime(item.visited_at);
-        const domain = getDomain(item.url) || item.url;
         const isSelected = selectedIds.has(item.id);
 
         html += `
@@ -371,70 +384,67 @@ export function createHistoryController(
             data-history-id="${escapeHtml(item.id)}"
             data-history-url="${escapeHtml(item.url)}"
             data-history-title="${escapeHtml(item.title)}"
-            class="history-row group relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-[#1c1c20] hover:bg-[#25252b] border border-[#2c2c32]/60 hover:border-[#3d3d46] transition-all cursor-pointer ${
-              isSelected ? "border-[#f85e2a] bg-[#221c1a]" : ""
+            class="history-row group relative flex items-center gap-3.5 px-4 py-3 hover:bg-[#222227] transition-all cursor-pointer ${
+              isSelected ? "bg-[#f85e2a]/10" : ""
             }"
           >
             ${
               isSelectionMode
-                ? `<input type="checkbox" class="history-item-checkbox accent-[#f85e2a] w-3.5 h-3.5 rounded cursor-pointer shrink-0" ${
+                ? `<input type="checkbox" class="history-item-checkbox accent-[#f85e2a] w-4 h-4 rounded cursor-pointer shrink-0" ${
                     isSelected ? "checked" : ""
                   } />`
                 : ""
             }
 
             <!-- Favicon Box -->
-            ${renderSiteLogoHtml(item.url, item.icon_data_url, "w-7 h-7", "16px")}
+            ${renderSiteLogoHtml(item.url, item.icon_data_url, "w-8 h-8", "18px")}
 
             <!-- Title & Domain / URL -->
-            <div class="min-w-0 flex-1 flex flex-col justify-center">
-              <div class="text-xs font-medium text-[#e5e2e1] group-hover:text-white truncate" title="${escapeHtml(item.title)}">
+            <div class="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
+              <div class="text-xs font-semibold text-[#e5e2e1] group-hover:text-[#ffb59e] truncate transition-colors" title="${escapeHtml(item.title)}">
                 ${escapeHtml(item.title)}
               </div>
-              <div class="flex items-center gap-1.5 text-[10px] text-[#8e8a88] font-mono truncate">
-                <span class="truncate">${escapeHtml(domain)}</span>
-                <span class="text-neutral-600">•</span>
-                <span class="shrink-0 text-neutral-400">${timeStr}</span>
-                ${
-                  item.visit_count > 1
-                    ? `<span class="shrink-0 px-1 rounded bg-[#2b2b30] text-[9px] text-[#ffb59e] font-sans font-medium">${item.visit_count}x</span>`
-                    : ""
-                }
+              <div class="flex items-center gap-2 text-[11px] text-[#8e8d91] font-mono truncate">
+                <span class="truncate">${escapeHtml(item.url)}</span>
               </div>
             </div>
 
-            <!-- Hover Action Buttons -->
-            <div class="history-actions opacity-0 group-hover:opacity-100 flex items-center gap-0.5 shrink-0 transition-opacity">
-              ${
-                onOpenSplitUrl
-                  ? `
+            <!-- Time and Quick Actions -->
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-xs font-mono text-[#76757a] whitespace-nowrap">${timeStr}</span>
+
+              <div class="history-actions opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
+                ${
+                  onOpenSplitUrl
+                    ? `
+                  <button
+                    type="button"
+                    data-action="split"
+                    title="Open in split view"
+                    class="w-7 h-7 rounded-lg flex items-center justify-center text-neutral-400 hover:text-white hover:bg-[#2e2e36] transition-colors cursor-pointer"
+                  >
+                    <span class="material-symbols-outlined text-[16px]">vertical_split</span>
+                  </button>
+                `
+                    : ""
+                }
                 <button
                   type="button"
-                  data-action="split"
-                  title="Open in split view"
-                  class="w-6 h-6 rounded flex items-center justify-center text-neutral-400 hover:text-white hover:bg-[#34343c] transition-colors cursor-pointer"
+                  data-action="copy"
+                  title="Copy URL"
+                  class="w-7 h-7 rounded-lg flex items-center justify-center text-neutral-400 hover:text-white hover:bg-[#2e2e36] transition-colors cursor-pointer"
                 >
-                  <span class="material-symbols-outlined text-[15px]">vertical_split</span>
+                  <span class="material-symbols-outlined text-[16px]">content_copy</span>
                 </button>
-              `
-                  : ""
-              }
-              <button
-                type="button"
-                data-action="copy"
-                title="Copy URL"
-                class="w-6 h-6 rounded flex items-center justify-center text-neutral-400 hover:text-white hover:bg-[#34343c] transition-colors cursor-pointer"
-              >
-                <span class="material-symbols-outlined text-[15px]">content_copy</span>
-              </button>
-              <button
-                type="button"
-                data-action="delete"
-                title="Delete from history"
-                class="w-6 h-6 rounded flex items-center justify-center text-neutral-400 hover:text-[#ffb4ab] hover:bg-[#93000a]/30 transition-colors cursor-pointer"
-              >
-                <span class="material-symbols-outlined text-[15px]">delete</span>
-              </button>
+                <button
+                  type="button"
+                  data-action="delete"
+                  title="Delete from history"
+                  class="w-7 h-7 rounded-lg flex items-center justify-center text-neutral-400 hover:text-[#ffb4ab] hover:bg-[#93000a]/30 transition-colors cursor-pointer"
+                >
+                  <span class="material-symbols-outlined text-[16px]">delete</span>
+                </button>
+              </div>
             </div>
           </div>
         `;
@@ -456,7 +466,7 @@ export function createHistoryController(
       const url = row.getAttribute("data-history-url") || "";
       const title = row.getAttribute("data-history-title") || "";
 
-      // Click to open URL (unless in selection mode or clicking on action button)
+      // Click row to open URL
       row.addEventListener("click", (e) => {
         const target = e.target as HTMLElement;
         if (target.closest(".history-actions") || target.closest("input[type='checkbox']")) {
@@ -475,19 +485,19 @@ export function createHistoryController(
         }
 
         if (url) {
-          onOpenUrl?.(url, title);
+          onOpenUrl(url, title);
         }
       });
 
-      // Split button
+      // Split action button
       row.querySelector("[data-action='split']")?.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (url) {
-          onOpenSplitUrl?.(url, title);
+        if (url && onOpenSplitUrl) {
+          onOpenSplitUrl(url, title);
         }
       });
 
-      // Copy button
+      // Copy action button
       row.querySelector("[data-action='copy']")?.addEventListener("click", async (e) => {
         e.stopPropagation();
         try {
@@ -535,6 +545,11 @@ export function createHistoryController(
     deleteSelectedBtn.disabled = selectedIds.size === 0;
   }
 
+  // Back button
+  backBtn.addEventListener("click", () => {
+    onBack();
+  });
+
   // Search input handler
   searchInput.addEventListener("input", () => {
     searchQuery = searchInput.value;
@@ -557,10 +572,10 @@ export function createHistoryController(
       activeFilter = filter;
       filterBtns.forEach((b) => {
         b.className =
-          "history-filter-btn px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer bg-[#202024] text-[#a09e9d] hover:text-[#e5e2e1] hover:bg-[#29292e]";
+          "history-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer bg-[#222227] text-[#a09e9d] hover:text-[#e5e2e1] hover:bg-[#2e2e36]";
       });
       btn.className =
-        "history-filter-btn px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer bg-[#f85e2a] text-black font-semibold";
+        "history-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer bg-[#f85e2a] text-black";
       renderList();
     });
   });
@@ -569,7 +584,7 @@ export function createHistoryController(
   toggleSelectBtn.addEventListener("click", () => {
     isSelectionMode = !isSelectionMode;
     batchToolbar.classList.toggle("hidden", !isSelectionMode);
-    toggleSelectBtn.textContent = isSelectionMode ? "Cancel" : "Select";
+    selectLabel.textContent = isSelectionMode ? "Cancel" : "Select";
     if (!isSelectionMode) {
       selectedIds.clear();
       updateSelectionToolbar();
@@ -610,7 +625,7 @@ export function createHistoryController(
   });
 
   // Clear range buttons
-  sidebar.querySelectorAll(".btn-clear-range").forEach((btn) => {
+  container.querySelectorAll(".btn-clear-range").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const range = btn.getAttribute("data-clear-range") as HistoryTimeRange;
       await tauriIpc.clearHistory(range);
@@ -619,15 +634,9 @@ export function createHistoryController(
     });
   });
 
-  // Close drawer button
-  sidebar.querySelector("#btn-close-history")?.addEventListener("click", () => {
-    hide();
-    onClose?.();
-  });
-
   // Listen for favicon cached events to update icons in real time
   const unsubscribeFavicon = onFaviconCached((origin, dataUrl) => {
-    if (!isDrawerVisible) return;
+    if (!isVisibleState) return;
     let anyChanged = false;
     for (const item of historyItems) {
       if (item.url.startsWith(origin)) {
@@ -642,6 +651,13 @@ export function createHistoryController(
     }
   });
 
+  function cancelTimers() {
+    if (hideTimer !== null) {
+      window.clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+  }
+
   async function refresh(): Promise<void> {
     try {
       const result = await tauriIpc.listHistory(undefined, 500, 0);
@@ -653,50 +669,66 @@ export function createHistoryController(
   }
 
   function show(): void {
-    sidebar.classList.remove("hidden");
-    isDrawerVisible = true;
+    cancelTimers();
+    isVisibleState = true;
     clearPopover.classList.add("hidden");
-    refresh().then(() => {
+
+    container.classList.remove("hidden", "pointer-events-none", "opacity-100");
+    container.classList.add("opacity-0");
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!isVisibleState) return;
+        container.classList.remove("opacity-0");
+        container.classList.add("opacity-100");
+      });
+    });
+
+    void refresh().then(() => {
       searchInput.focus();
     });
   }
 
-  function hide(): void {
-    sidebar.classList.add("hidden");
-    isDrawerVisible = false;
+  function hide(onHidden?: () => void, immediate = false): void {
+    cancelTimers();
+    isVisibleState = false;
     clearPopover.classList.add("hidden");
+
     if (isSelectionMode) {
       isSelectionMode = false;
       batchToolbar.classList.add("hidden");
-      toggleSelectBtn.textContent = "Select";
+      selectLabel.textContent = "Select";
       selectedIds.clear();
     }
-  }
 
-  function toggle(): void {
-    if (isDrawerVisible) {
-      hide();
-      onClose?.();
-    } else {
-      show();
+    if (immediate || container.classList.contains("hidden")) {
+      container.classList.add("hidden", "opacity-0");
+      container.classList.remove("opacity-100", "pointer-events-none");
+      onHidden?.();
+      return;
     }
-  }
 
-  function setLeftOffset(offset: number): void {
-    sidebar.style.left = `${offset}px`;
+    container.classList.remove("opacity-100");
+    container.classList.add("opacity-0", "pointer-events-none");
+    hideTimer = window.setTimeout(() => {
+      hideTimer = null;
+      if (isVisibleState) return;
+      container.classList.add("hidden");
+      container.classList.remove("pointer-events-none");
+      onHidden?.();
+    }, 200);
   }
 
   return {
-    element: sidebar,
+    element: container,
     show,
     hide,
-    toggle,
-    isOpen: () => isDrawerVisible,
-    setLeftOffset,
+    isOpen: () => isVisibleState,
     refresh,
     destroy: () => {
       unsubscribeFavicon();
-      sidebar.remove();
+      container.remove();
     },
   };
 }
+
+export const createHistoryController = createHistoryPage;
