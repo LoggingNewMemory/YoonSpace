@@ -310,19 +310,6 @@ pub fn set_performance_preset(preset: &str) -> Result<PerformanceInfo, String> {
         log::warn!("powerprofilesctl execution notice: {}", e);
     }
 
-    // 2. Adjust WebKit2GTK cache model for low power consumption when on battery
-    #[cfg(target_os = "linux")]
-    {
-        use webkit2gtk::WebContextExt;
-        if let Some(context) = webkit2gtk::WebContext::default() {
-            if clean_preset == "battery" {
-                context.set_cache_model(webkit2gtk::CacheModel::DocumentViewer);
-            } else {
-                context.set_cache_model(webkit2gtk::CacheModel::WebBrowser);
-            }
-        }
-    }
-
     Ok(get_performance_info())
 }
 
@@ -330,16 +317,7 @@ pub fn set_performance_preset(preset: &str) -> Result<PerformanceInfo, String> {
 pub fn optimize_memory() -> MemoryOptimizationResult {
     let before = crate::core::telemetry::get_process_memory().total_rss_mb;
 
-    // 1. Release WebKit memory caches
-    #[cfg(target_os = "linux")]
-    {
-        use webkit2gtk::WebContextExt;
-        if let Some(context) = webkit2gtk::WebContext::default() {
-            context.clear_cache();
-        }
-    }
-
-    // 2. Free unused heap memory pages back to Linux kernel via malloc_trim
+    // Free unused heap memory pages back to Linux kernel via malloc_trim
     #[cfg(target_os = "linux")]
     unsafe {
         let _ = malloc_trim(0);

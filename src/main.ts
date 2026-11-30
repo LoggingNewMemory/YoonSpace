@@ -1482,11 +1482,6 @@ async function init() {
     },
     (preset) => {
       dock.setPerformancePreset(preset);
-      tauriIpc.showOverlayNotification(
-        "Yoon Performance",
-        `Preset switched to ${preset.charAt(0).toUpperCase() + preset.slice(1)}`,
-        "info"
-      );
     }
   );
   performanceController.setLeftOffset(dock.getWidth());
