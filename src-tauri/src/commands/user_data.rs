@@ -16,7 +16,7 @@
 
 use tauri::AppHandle;
 use crate::core::user_data::{
-    clear_cookies_db, clear_vault_data as core_clear_vault_data,
+    clear_vault_data as core_clear_vault_data,
     delete_credential as core_delete_credential,
     delete_engineer_token as core_delete_engineer_token,
     get_vault_stats as core_get_vault_stats,
@@ -78,6 +78,7 @@ pub fn clear_vault_data() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn clear_persistent_cookies(_app: AppHandle) -> Result<(), String> {
-    clear_cookies_db()
+pub fn clear_persistent_cookies(app: AppHandle) -> Result<(), String> {
+    crate::core::webview::cache::clear_browser_cache(&app, Some("cookies"))?;
+    Ok(())
 }

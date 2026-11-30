@@ -54,6 +54,7 @@ pub struct CacheInfo {
 pub enum CacheClearScope {
     HttpCache,
     SiteData,
+    Cookies,
     Favicons,
     History,
     All,
@@ -64,6 +65,7 @@ impl CacheClearScope {
         match scope.map(|s| s.trim().to_lowercase()).as_deref() {
             Some("http_cache") | Some("http") | Some("cache") => Self::HttpCache,
             Some("site_data") | Some("site") | Some("storage") => Self::SiteData,
+            Some("cookies") | Some("cookie") => Self::Cookies,
             Some("favicons") | Some("favicon") | Some("icons") => Self::Favicons,
             Some("history") => Self::History,
             Some("all") | None => Self::All,
@@ -366,10 +368,17 @@ pub fn clear_browser_cache(app: &AppHandle, scope: Option<&str>) -> Result<Cache
             | WebsiteDataTypes::DOM_CACHE;
     }
 
-    // Purge WebKit engine caches & databases cleanly
+    if matches!(parsed_scope, CacheClearScope::Cookies | CacheClearScope::All) {
+        data_types |= WebsiteDataTypes::COOKIES;
+    }
+
+    // Purge WebKit engine caches & databases cleanly via WebKit WebsiteDataManager API.
+    // NOTE: We rely on WebKit's native dm.clear() so SQLite databases (cookies, localstorage, indexeddb)
+    // are emptied gracefully without unlinking active file descriptors, avoiding SQLite's
+    // 'attempt to write a readonly database' error.
     clear_webkit_website_data(app, data_types, clear_context_cache)?;
 
-    // 2. Clean up filesystem remnants
+    // 2. Clean up filesystem remnants (only raw asset caches, never live SQLite databases)
     if matches!(parsed_scope, CacheClearScope::HttpCache | CacheClearScope::All) {
         clean_dir_contents(&webkit_base.join("WebKitCache"));
         let legacy_dir = get_legacy_webkit_cache_dir();
@@ -379,7 +388,8 @@ pub fn clear_browser_cache(app: &AppHandle, scope: Option<&str>) -> Result<Cache
     }
 
     if matches!(parsed_scope, CacheClearScope::SiteData | CacheClearScope::All) {
-        for sub in ["CacheStorage", "databases", "localstorage", "serviceworkers", "storage"] {
+        // CacheStorage and serviceworkers are disk-based raw blobs, safe to purge
+        for sub in ["CacheStorage", "serviceworkers"] {
             clean_dir_contents(&webkit_base.join(sub));
         }
     }
