@@ -169,10 +169,6 @@ export function createPerformanceController(
           <div class="w-full h-1.5 rounded-full bg-[#26262a] overflow-hidden">
             <div id="perf-cpu-progress" class="h-full bg-gradient-to-r from-[#38bdf8] to-[#f85e2a] rounded-full transition-all duration-500" style="width: 0%"></div>
           </div>
-          <div class="flex items-center justify-between text-[10px] text-neutral-500 font-mono">
-            <span id="perf-cpu-cores">Cores: --</span>
-            <span id="perf-cpu-gov">Governor: --</span>
-          </div>
         </div>
 
         <!-- RAM Stats -->
@@ -231,8 +227,6 @@ export function createPerformanceController(
   const cpuName = sidebar.querySelector("#perf-cpu-name") as HTMLElement;
   const cpuUsageVal = sidebar.querySelector("#perf-cpu-usage-val") as HTMLElement;
   const cpuProgress = sidebar.querySelector("#perf-cpu-progress") as HTMLElement;
-  const cpuCores = sidebar.querySelector("#perf-cpu-cores") as HTMLElement;
-  const cpuGov = sidebar.querySelector("#perf-cpu-gov") as HTMLElement;
   const ramUsageVal = sidebar.querySelector("#perf-ram-usage-val") as HTMLElement;
   const ramProgress = sidebar.querySelector("#perf-ram-progress") as HTMLElement;
   const batteryIcon = sidebar.querySelector("#perf-battery-icon") as HTMLElement;
@@ -289,13 +283,6 @@ export function createPerformanceController(
     }
     if (cpuProgress) {
       cpuProgress.style.width = `${Math.min(100, Math.max(2, info.cpu_usage_pct))}%`;
-    }
-    if (cpuCores) {
-      cpuCores.textContent = `${info.cpu_cores} Cores @ ${info.cpu_freq_mhz > 0 ? (info.cpu_freq_mhz / 1000).toFixed(1) + " GHz" : "Dynamic"}`;
-    }
-    if (cpuGov) {
-      const epp = info.cpu_epp ? ` (${info.cpu_epp})` : "";
-      cpuGov.textContent = `${info.cpu_governor}${epp}`;
     }
 
     // RAM
