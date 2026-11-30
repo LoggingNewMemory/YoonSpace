@@ -215,8 +215,6 @@ async function handleSpawnPreset(preset: SplitPreset) {
     webBar.setZoomLevel(initialZoom, "left");
     webBar.setZoomLevel(initialZoom, "right");
     webBar.show();
-    headerEl?.setZoom?.(initialZoom);
-    headerEl?.setZoomVisible?.(true);
     updateShieldForTab(activeTab);
   } catch (e) {
     console.error("Failed to spawn preset:", e);
@@ -297,8 +295,6 @@ async function handleSearch(query: string, engineId: string) {
     webBar.setSingleMode(displayTitle);
     webBar.setZoomLevel(initialZoom, "single");
     webBar.show();
-    headerEl?.setZoom?.(initialZoom);
-    headerEl?.setZoomVisible?.(true);
 
     setOmnibarText(query);
 
@@ -647,8 +643,6 @@ async function handleRestoreTab(tab: MinimizedTab) {
       webBar.setZoomLevel(tabZoom, "single");
       webBar.show();
     }
-    headerEl?.setZoom?.(tabZoom);
-    headerEl?.setZoomVisible?.(true);
 
     isViewOpen = true;
 
@@ -901,8 +895,6 @@ async function handleHomeClick() {
     }
 
     webBar.hide();
-    const headerEl = document.querySelector("header") as any;
-    headerEl?.setZoomVisible?.(false);
     updateShieldForTab(null);
   }
 
@@ -984,8 +976,6 @@ async function handleOpenBookmark(rawUrl: string, title?: string) {
     webBar.setSingleMode(displayTitle);
     webBar.setZoomLevel(initialZoom, "single");
     webBar.show();
-    headerEl?.setZoom?.(initialZoom);
-    headerEl?.setZoomVisible?.(true);
     setOmnibarText(targetUrl);
     updateShieldForTab(activeTab);
   } catch (e) {
@@ -1238,23 +1228,6 @@ async function init() {
     updateLayoutOffset();
   };
 
-  const handleZoomChange = async (zoom: number, pane?: "single" | "left" | "right") => {
-    if (!activeTab) return;
-    const targetZoom = Math.max(0.25, Math.min(5.0, zoom));
-    const newZoom = await tauriIpc.setWebviewZoom(activeTab.id, targetZoom, pane);
-    if (pane === "left") {
-      activeTab.leftZoomLevel = newZoom;
-      webBar.setZoomLevel(newZoom, "left");
-    } else if (pane === "right") {
-      activeTab.rightZoomLevel = newZoom;
-      webBar.setZoomLevel(newZoom, "right");
-    } else {
-      activeTab.zoomLevel = newZoom;
-      webBar.setZoomLevel(newZoom, "single");
-      (titlebar as any)?.setZoom?.(newZoom);
-    }
-  };
-
   const handleZoomIn = async (pane?: "single" | "left" | "right") => {
     if (!activeTab) return;
     const newZoom = await tauriIpc.zoomIn(activeTab.id, pane);
@@ -1267,7 +1240,6 @@ async function init() {
     } else {
       activeTab.zoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "single");
-      (titlebar as any)?.setZoom?.(newZoom);
     }
   };
 
@@ -1283,7 +1255,6 @@ async function init() {
     } else {
       activeTab.zoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "single");
-      (titlebar as any)?.setZoom?.(newZoom);
     }
   };
 
@@ -1299,7 +1270,6 @@ async function init() {
     } else {
       activeTab.zoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "single");
-      (titlebar as any)?.setZoom?.(newZoom);
     }
   };
 
@@ -1324,12 +1294,6 @@ async function init() {
           void handleRestoreTab(tab);
         }
       },
-    },
-    {
-      onZoomChange: (z) => void handleZoomChange(z),
-      onZoomIn: () => void handleZoomIn(),
-      onZoomOut: () => void handleZoomOut(),
-      onZoomReset: () => void handleZoomReset(),
     }
   );
   app.appendChild(titlebar);
@@ -1892,7 +1856,6 @@ async function init() {
       } else {
         activeTab.zoomLevel = zoom;
         webBar.setZoomLevel(zoom, "single");
-        (titlebar as any)?.setZoom?.(zoom);
       }
     }
   );

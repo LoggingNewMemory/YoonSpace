@@ -28,16 +28,6 @@ export interface TitlebarElement extends HTMLElement {
   setLoading?: (loading: boolean) => void;
   focusOmnibar?: () => void;
   setOmnibarValue?: (val: string) => void;
-  setZoom?: (zoom: number) => void;
-  getZoom?: () => number;
-  setZoomVisible?: (visible: boolean) => void;
-}
-
-export interface TitlebarZoomCallbacks {
-  onZoomChange?: (zoom: number) => void;
-  onZoomIn?: () => void;
-  onZoomOut?: () => void;
-  onZoomReset?: () => void;
 }
 
 export function createTitlebar(
@@ -49,8 +39,7 @@ export function createTitlebar(
   onShieldToggle?: (isOpen: boolean) => void,
   onDownloadToggle?: (isOpen: boolean) => void,
   onOpenSettings?: () => void,
-  autocompleteContext?: AutocompleteContext,
-  zoomCallbacks?: TitlebarZoomCallbacks
+  autocompleteContext?: AutocompleteContext
 ) {
   const container = document.createElement("header");
   container.className =
@@ -173,20 +162,8 @@ export function createTitlebar(
         </div>
       </form>
 
-      <!-- Right Edge: Quick Actions (Zoom, Downloads & Shields) -->
+      <!-- Right Edge: Quick Actions (Downloads & Shields) -->
       <div class="absolute right-2.5 flex items-center gap-1.5 z-10">
-        <!-- Zoom Button -->
-        <button
-          id="omnibar-zoom-btn"
-          type="button"
-          aria-label="Zoom Level"
-          title="Zoom Level (Click for options, Ctrl +/-)"
-          class="h-7 px-2 rounded-lg flex items-center gap-1 text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0 relative"
-        >
-          <span class="material-symbols-outlined text-[17px]">zoom_in</span>
-          <span id="omnibar-zoom-text" class="text-[11px] font-mono font-medium text-[#e5e2e1]">100%</span>
-        </button>
-
         <!-- Downloads Button -->
         <button
           id="omnibar-downloads-btn"
@@ -484,168 +461,6 @@ export function createTitlebar(
     );
     (container as TitlebarElement).downloadController = downloadController;
   }
-
-  // Initialize Zoom Popover & Controller
-  const zoomBtn = container.querySelector("#omnibar-zoom-btn") as HTMLButtonElement | null;
-  const zoomText = container.querySelector("#omnibar-zoom-text") as HTMLElement | null;
-
-  const zoomPopover = document.createElement("div");
-  zoomPopover.id = "yoonspace-zoom-popover";
-  zoomPopover.className =
-    "hidden fixed right-24 top-[56px] z-50 w-64 p-3 rounded-xl bg-[#1e1e22]/95 backdrop-blur-xl border border-[#38383e] shadow-[0_12px_36px_rgba(0,0,0,0.6)] text-xs text-[#e5e2e1] select-none flex flex-col gap-3 transition-opacity duration-150 ease-out";
-  zoomPopover.innerHTML = `
-    <!-- Header -->
-    <div class="flex items-center justify-between border-b border-[#2e2e34] pb-2">
-      <div class="flex items-center gap-1.5">
-        <span class="material-symbols-outlined text-[16px] text-[#f85e2a]">zoom_in</span>
-        <span class="font-semibold text-xs text-[#e5e2e1]">Zoom</span>
-      </div>
-      <button
-        id="zoom-popover-reset"
-        type="button"
-        title="Reset to 100%"
-        class="text-[11px] text-[#f85e2a] hover:text-[#ff7e4f] font-medium cursor-pointer transition-colors"
-      >
-        Reset (100%)
-      </button>
-    </div>
-
-    <!-- Stepper row: [-] [ 100% ] [+] -->
-    <div class="flex items-center justify-between bg-[#141416] p-1.5 rounded-lg border border-[#2a2a2e]">
-      <button
-        id="zoom-popover-out"
-        type="button"
-        title="Zoom Out (Ctrl -)"
-        class="w-8 h-7 rounded flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
-      >
-        <span class="material-symbols-outlined text-[16px]">remove</span>
-      </button>
-      <span id="zoom-popover-percent" class="font-mono font-bold text-sm text-white px-2">100%</span>
-      <button
-        id="zoom-popover-in"
-        type="button"
-        title="Zoom In (Ctrl +)"
-        class="w-8 h-7 rounded flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
-      >
-        <span class="material-symbols-outlined text-[16px]">add</span>
-      </button>
-    </div>
-
-    <!-- Preset Buttons -->
-    <div class="grid grid-cols-4 gap-1.5" id="zoom-popover-presets">
-      <button data-zoom="0.5" type="button" class="zoom-preset-btn py-1 px-1 rounded bg-[#252528] hover:bg-[#35353a] hover:text-white text-[11px] font-mono text-center text-[#d1d5db] border border-transparent transition-colors cursor-pointer">50%</button>
-      <button data-zoom="0.75" type="button" class="zoom-preset-btn py-1 px-1 rounded bg-[#252528] hover:bg-[#35353a] hover:text-white text-[11px] font-mono text-center text-[#d1d5db] border border-transparent transition-colors cursor-pointer">75%</button>
-      <button data-zoom="0.9" type="button" class="zoom-preset-btn py-1 px-1 rounded bg-[#252528] hover:bg-[#35353a] hover:text-white text-[11px] font-mono text-center text-[#d1d5db] border border-transparent transition-colors cursor-pointer">90%</button>
-      <button data-zoom="1.0" type="button" class="zoom-preset-btn py-1 px-1 rounded bg-[#f85e2a]/20 text-[#f85e2a] border border-[#f85e2a]/40 font-bold hover:bg-[#f85e2a]/30 text-[11px] font-mono text-center transition-colors cursor-pointer">100%</button>
-      <button data-zoom="1.1" type="button" class="zoom-preset-btn py-1 px-1 rounded bg-[#252528] hover:bg-[#35353a] hover:text-white text-[11px] font-mono text-center text-[#d1d5db] border border-transparent transition-colors cursor-pointer">110%</button>
-      <button data-zoom="1.25" type="button" class="zoom-preset-btn py-1 px-1 rounded bg-[#252528] hover:bg-[#35353a] hover:text-white text-[11px] font-mono text-center text-[#d1d5db] border border-transparent transition-colors cursor-pointer">125%</button>
-      <button data-zoom="1.5" type="button" class="zoom-preset-btn py-1 px-1 rounded bg-[#252528] hover:bg-[#35353a] hover:text-white text-[11px] font-mono text-center text-[#d1d5db] border border-transparent transition-colors cursor-pointer">150%</button>
-      <button data-zoom="2.0" type="button" class="zoom-preset-btn py-1 px-1 rounded bg-[#252528] hover:bg-[#35353a] hover:text-white text-[11px] font-mono text-center text-[#d1d5db] border border-transparent transition-colors cursor-pointer">200%</button>
-    </div>
-  `;
-  document.body.appendChild(zoomPopover);
-
-  let currentZoomLevel = 1.0;
-  const zoomPercentEl = zoomPopover.querySelector("#zoom-popover-percent") as HTMLElement | null;
-  const presetButtons = zoomPopover.querySelectorAll<HTMLButtonElement>(".zoom-preset-btn");
-
-  const updateZoomUI = (zoom: number) => {
-    currentZoomLevel = zoom;
-    const pct = Math.round(zoom * 100);
-    if (zoomText) zoomText.textContent = `${pct}%`;
-    if (zoomPercentEl) zoomPercentEl.textContent = `${pct}%`;
-
-    if (zoomBtn) {
-      if (Math.abs(zoom - 1.0) > 0.01) {
-        zoomBtn.classList.add("text-[#f85e2a]", "border", "border-[#f85e2a]/30", "bg-[#f85e2a]/10");
-        zoomBtn.classList.remove("text-[#9c9a98]");
-      } else {
-        zoomBtn.classList.remove("text-[#f85e2a]", "border", "border-[#f85e2a]/30", "bg-[#f85e2a]/10");
-        zoomBtn.classList.add("text-[#9c9a98]");
-      }
-    }
-
-    presetButtons.forEach((btn) => {
-      const btnZoom = parseFloat(btn.getAttribute("data-zoom") || "1.0");
-      if (Math.abs(btnZoom - zoom) < 0.02) {
-        btn.className =
-          "zoom-preset-btn py-1 px-1 rounded bg-[#f85e2a]/20 text-[#f85e2a] border border-[#f85e2a]/40 font-bold hover:bg-[#f85e2a]/30 text-[11px] font-mono text-center transition-colors cursor-pointer";
-      } else {
-        btn.className =
-          "zoom-preset-btn py-1 px-1 rounded bg-[#252528] hover:bg-[#35353a] hover:text-white text-[11px] font-mono text-center text-[#d1d5db] border border-transparent transition-colors cursor-pointer";
-      }
-    });
-  };
-
-  const closeZoomPopover = () => {
-    zoomPopover.classList.add("hidden");
-    window.removeEventListener("pointerdown", handleOutsideClick);
-  };
-
-  const handleOutsideClick = (e: MouseEvent) => {
-    if (
-      !zoomPopover.contains(e.target as Node) &&
-      zoomBtn &&
-      !zoomBtn.contains(e.target as Node)
-    ) {
-      closeZoomPopover();
-    }
-  };
-
-  zoomBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const isHidden = zoomPopover.classList.contains("hidden");
-    if (isHidden) {
-      // Position popover aligned with zoom button
-      const rect = zoomBtn.getBoundingClientRect();
-      zoomPopover.style.top = `${rect.bottom + 6}px`;
-      zoomPopover.style.right = `${window.innerWidth - rect.right}px`;
-      zoomPopover.classList.remove("hidden");
-      window.addEventListener("pointerdown", handleOutsideClick);
-    } else {
-      closeZoomPopover();
-    }
-  });
-
-  zoomPopover.querySelector("#zoom-popover-out")?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    zoomCallbacks?.onZoomOut?.();
-  });
-
-  zoomPopover.querySelector("#zoom-popover-in")?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    zoomCallbacks?.onZoomIn?.();
-  });
-
-  zoomPopover.querySelector("#zoom-popover-reset")?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    zoomCallbacks?.onZoomReset?.();
-  });
-
-  presetButtons.forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const zoom = parseFloat(btn.getAttribute("data-zoom") || "1.0");
-      zoomCallbacks?.onZoomChange?.(zoom);
-    });
-  });
-
-  (container as TitlebarElement).setZoom = (zoom: number) => {
-    updateZoomUI(zoom);
-  };
-
-  (container as TitlebarElement).getZoom = () => currentZoomLevel;
-
-  (container as TitlebarElement).setZoomVisible = (visible: boolean) => {
-    if (zoomBtn) {
-      if (visible) {
-        zoomBtn.classList.remove("hidden");
-      } else {
-        zoomBtn.classList.add("hidden");
-        closeZoomPopover();
-      }
-    }
-  };
 
   return container as TitlebarElement;
 }
