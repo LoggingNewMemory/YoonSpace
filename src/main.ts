@@ -326,15 +326,10 @@ async function handleSearch(query: string, engineId: string) {
 
 async function refreshTelemetry() {
   const ramBadge = document.getElementById("telemetry-ram");
-  const badgeContainer = document.getElementById("telemetry-badge");
   try {
     const stats = await tauriIpc.getTelemetry();
     if (ramBadge) {
-      ramBadge.textContent = `${stats.resident_mb.toFixed(0)} MB RAM`;
-    }
-    if (badgeContainer) {
-      const gpuInfo = stats.gpu_renderer ? `\nGPU: ${stats.gpu_renderer}` : "";
-      badgeContainer.title = `Private RAM: ${stats.resident_mb} MB\nTotal RSS: ${stats.total_rss_mb} MB (incl. shared OS libs)\nShared Libs: ${stats.shared_mb} MB${gpuInfo}`;
+      ramBadge.textContent = `${stats.total_rss_mb.toFixed(0)} MB RAM`;
     }
   } catch {
     // ignore
@@ -1025,16 +1020,11 @@ async function handleOpenBookmark(rawUrl: string, title?: string) {
 
 async function startTelemetryLoop() {
   const ramBadge = document.getElementById("telemetry-ram");
-  const badgeContainer = document.getElementById("telemetry-badge");
 
   const update = async () => {
     const stats = await tauriIpc.getTelemetry();
     if (ramBadge) {
-      ramBadge.textContent = `${stats.resident_mb.toFixed(0)} MB RAM`;
-    }
-    if (badgeContainer) {
-      const gpuInfo = stats.gpu_renderer ? `\nGPU: ${stats.gpu_renderer}` : "";
-      badgeContainer.title = `Private RAM: ${stats.resident_mb} MB\nTotal RSS: ${stats.total_rss_mb} MB (incl. shared OS libs)\nShared Libs: ${stats.shared_mb} MB${gpuInfo}`;
+      ramBadge.textContent = `${stats.total_rss_mb.toFixed(0)} MB RAM`;
     }
   };
 

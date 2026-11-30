@@ -184,10 +184,6 @@ export function createPerformanceController(
           <div class="w-full h-1.5 rounded-full bg-[#26262a] overflow-hidden">
             <div id="perf-ram-progress" class="h-full bg-[#f85e2a] rounded-full transition-all duration-500" style="width: 0%"></div>
           </div>
-          <div class="flex items-center justify-between text-[10px] text-neutral-500 font-mono">
-            <span>YoonSpace RAM: <strong id="perf-yoon-ram" class="text-neutral-300">-- MB</strong></span>
-            <span id="perf-ram-percent">--% used</span>
-          </div>
         </div>
       </div>
 
@@ -239,8 +235,6 @@ export function createPerformanceController(
   const cpuGov = sidebar.querySelector("#perf-cpu-gov") as HTMLElement;
   const ramUsageVal = sidebar.querySelector("#perf-ram-usage-val") as HTMLElement;
   const ramProgress = sidebar.querySelector("#perf-ram-progress") as HTMLElement;
-  const ramPercent = sidebar.querySelector("#perf-ram-percent") as HTMLElement;
-  const yoonRam = sidebar.querySelector("#perf-yoon-ram") as HTMLElement;
   const batteryIcon = sidebar.querySelector("#perf-battery-icon") as HTMLElement;
   const batteryBadge = sidebar.querySelector("#perf-battery-badge") as HTMLElement;
   const btnOptimizeRam = sidebar.querySelector("#btn-optimize-ram") as HTMLButtonElement;
@@ -313,12 +307,6 @@ export function createPerformanceController(
     }
     if (ramProgress) {
       ramProgress.style.width = `${Math.min(100, ramPct)}%`;
-    }
-    if (ramPercent) {
-      ramPercent.textContent = `${ramPct}% used`;
-    }
-    if (yoonRam) {
-      yoonRam.textContent = `${info.yoonspace_ram_mb.toFixed(1)} MB`;
     }
 
     // Battery / AC
