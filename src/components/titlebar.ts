@@ -224,12 +224,9 @@ export function createTitlebar(
       <!-- Header -->
       <div class="flex items-center justify-between px-4 py-3 border-b border-[#2e2e30] bg-[#1a1a1c]">
         <div class="flex items-center gap-2.5">
-          <div>
-            <div class="flex items-center gap-2">
-              <h2 class="font-label-code-md text-sm font-semibold text-white tracking-tight">YoonSpace Shields</h2>
-              <span id="shield-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#e95420]/20 text-[#e95420] border border-[#e95420]/30">SHIELDS UP</span>
-            </div>
-            <p id="shield-site-domain" class="text-[11px] text-neutral-400 font-mono flex items-center gap-1 mt-0.5 truncate max-w-[240px]">Current Website</p>
+          <div class="flex items-center gap-2">
+            <h2 class="font-label-code-md text-sm font-semibold text-white tracking-tight">YoonSpace Shields</h2>
+            <span id="shield-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#e95420]/20 text-[#e95420] border border-[#e95420]/30">SHIELDS UP</span>
           </div>
         </div>
         <button
@@ -262,7 +259,7 @@ export function createTitlebar(
           <div class="flex items-center justify-between py-1 px-1">
             <div class="flex flex-col justify-center text-left">
               <span class="text-xs text-neutral-300 font-medium leading-tight">Blocked on this page</span>
-              <p class="text-[10px] text-neutral-400 mt-0.5 leading-tight">ads, trackers &amp; video interruptions</p>
+              <p class="text-[10px] text-neutral-400 mt-0.5 leading-tight">ads, trackers, cryptominers</p>
             </div>
             <span id="shield-stat-count" class="text-3xl font-extrabold text-[#e95420] font-mono leading-none">0</span>
           </div>
@@ -334,13 +331,8 @@ export function createTitlebar(
         </div>
 
         <!-- Engine Attribution Card -->
-        <div class="p-3 rounded-xl bg-[#1c1c1e] border border-[#2a2a2e] flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <div>
-              <div class="text-xs font-semibold text-neutral-200 font-mono">Brave adblock-rust</div>
-            </div>
-          </div>
-          <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-neutral-800 text-neutral-300 border border-neutral-700">MPL-2.0</span>
+        <div class="p-3 rounded-xl bg-[#1c1c1e] border border-[#2a2a2e] flex items-center justify-center text-center">
+          <div class="text-xs font-semibold text-neutral-200 font-mono">Powered by: Brave Rust Adblock</div>
         </div>
       </div>
   `;
