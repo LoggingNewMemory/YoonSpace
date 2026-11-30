@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import type { BookmarkItem, MinimizedTab } from "../types";
+import type { BookmarkItem, HistoryItem, MinimizedTab } from "../types";
 
 export type AutocompleteKind = "history" | "bookmark" | "tab" | "search";
 
@@ -159,7 +159,8 @@ export function getLocalSuggestions(
   rawQuery: string,
   bookmarks: BookmarkItem[],
   tabs: MinimizedTab[],
-  maxResults = 8
+  maxResults = 8,
+  historyItems?: HistoryItem[]
 ): AutocompleteItem[] {
   const q = rawQuery.trim().toLowerCase();
   const seen = new Set<string>();
@@ -212,7 +213,31 @@ export function getLocalSuggestions(
     }
   }
 
-  // 3. Past searches & visited URLs
+  // 3. Persistent Browsing History (from YoonSpace history)
+  if (historyItems && historyItems.length > 0) {
+    for (const h of historyItems) {
+      const displayUrl = stripProtocol(h.url);
+      const s1 = matchScore(q, displayUrl, 150 + Math.min(40, h.visit_count * 5));
+      const s2 = matchScore(q, h.title, 140 + Math.min(40, h.visit_count * 5));
+      const best = Math.max(s1, s2);
+      if (best > 0) {
+        const dedupeKey = h.url.toLowerCase();
+        if (!seen.has(dedupeKey)) {
+          seen.add(dedupeKey);
+          candidates.push({
+            id: `hist:${h.id}`,
+            value: h.url,
+            title: h.title || displayUrl,
+            subtitle: displayUrl,
+            kind: "history",
+            score: best,
+          });
+        }
+      }
+    }
+  }
+
+  // 4. Past searches & visited URLs (local storage cache)
   for (const entry of loadHistory()) {
     const frecency = computeFrecency(entry.count, entry.lastUsed);
     const s1 = matchScore(q, entry.value, 120 + frecency);

@@ -38,6 +38,7 @@ export interface DockController {
   setMediaActive: (active: boolean) => void;
   setMediaPlaying: (playing: boolean) => void;
   setBookmarkActive: (active: boolean) => void;
+  setHistoryActive: (active: boolean) => void;
   setPerformanceActive: (active: boolean) => void;
   setPerformancePreset: (preset: "battery" | "balanced" | "performance") => void;
   refreshIcons: () => void;
@@ -111,7 +112,7 @@ function renderSplitIcons(tab: MinimizedTab): string {
 }
 
 export function createDock(
-  onSelectTab: (tabId: "workspaces" | "bookmarks" | "settings" | "home") => void,
+  onSelectTab: (tabId: "workspaces" | "bookmarks" | "history" | "settings" | "home") => void,
   onActivateTab?: (tab: MinimizedTab) => void,
   onCloseTab?: (tabId: string) => void,
   onNewTab?: () => void,
@@ -134,6 +135,7 @@ export function createDock(
   let isMediaActiveState = false;
   let isMediaPlayingState = false;
   let isBookmarkActiveState = false;
+  let isHistoryActiveState = false;
   let isPerformanceActiveState = false;
   let currentPerformancePreset: "battery" | "balanced" | "performance" = "balanced";
 
@@ -211,6 +213,18 @@ export function createDock(
     }
   };
 
+  const updateHistoryButtonUI = () => {
+    const histBtn = aside.querySelector("#dock-btn-history");
+    if (!histBtn) return;
+    if (isHistoryActiveState) {
+      histBtn.classList.add("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
+      histBtn.classList.remove("text-[#e2bfb4]");
+    } else {
+      histBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
+      histBtn.classList.add("text-[#e2bfb4]");
+    }
+  };
+
   const updateMediaButtonUI = () => {
     const mediaBtn = aside.querySelector("#dock-btn-media");
     const indicator = aside.querySelector("#dock-media-indicator");
@@ -265,6 +279,15 @@ export function createDock(
               class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
             >
               <span class="material-symbols-outlined text-[22px]">bookmarks</span>
+            </button>
+
+            <!-- History Button -->
+            <button
+              id="dock-btn-history"
+              title="History (Ctrl+H)"
+              class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
+            >
+              <span class="material-symbols-outlined text-[22px]">history</span>
             </button>
 
             <!-- Expand Toggle Button -->
@@ -353,6 +376,16 @@ export function createDock(
             <span class="truncate">Bookmarks</span>
           </button>
 
+          <!-- History full row button -->
+          <button
+            id="dock-btn-history"
+            title="History (Ctrl+H)"
+            class="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] border border-[#2b2b2e] hover:border-[#3d3d42] transition-colors cursor-pointer text-xs font-medium shrink-0"
+          >
+            <span class="material-symbols-outlined text-[17px]">history</span>
+            <span class="truncate">History</span>
+          </button>
+
           <!-- Divider line below top buttons -->
           <div class="w-full h-px bg-[#202020] my-0.5 shrink-0"></div>
 
@@ -411,6 +444,10 @@ export function createDock(
       }
     });
 
+    aside.querySelector("#dock-btn-history")?.addEventListener("click", () => {
+      onSelectTab("history");
+    });
+
     aside.querySelector("#dock-btn-performance")?.addEventListener("click", () => {
       onTogglePerformance?.();
     });
@@ -430,6 +467,7 @@ export function createDock(
     updatePerformanceButtonUI();
     updateMediaButtonUI();
     updateBookmarkButtonUI();
+    updateHistoryButtonUI();
   };
 
   const updateDockDropHighlight = (x: number, y: number, sourceWrapper: HTMLElement) => {
@@ -833,6 +871,9 @@ export function createDock(
     setBookmarkActive: (active: boolean) => {
       isBookmarkActiveState = active;
       updateBookmarkButtonUI();
+    },
+    setHistoryActive: (_active: boolean) => {
+      // History is now only accessed via Settings
     },
     setPerformanceActive: (active: boolean) => {
       isPerformanceActiveState = active;

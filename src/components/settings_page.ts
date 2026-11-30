@@ -19,6 +19,7 @@ import type {
   AppConfig,
   CacheClearScope,
   CacheInfo,
+  HistoryTimeRange,
   StorageCategoryInfo,
   WallpaperOrder,
 } from "../types";
@@ -30,12 +31,14 @@ export interface SettingsPageController {
   isOpen: () => boolean;
   refreshCacheSize: () => Promise<void>;
   refreshVault: () => Promise<void>;
+  refreshHistoryStats: () => Promise<void>;
 }
 
 export function createSettingsPage(
   config: AppConfig,
   onConfigUpdated: (newConfig: AppConfig) => void,
-  onBack: () => void
+  onBack: () => void,
+  onOpenHistory?: () => void
 ): SettingsPageController {
   const container = document.createElement("div");
   container.id = "settings-page";
@@ -309,43 +312,6 @@ export function createSettingsPage(
         </div>
       </section>
 
-      <!-- 2b. Page Zoom -->
-      <section class="flex flex-col gap-3.5">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
-            <span class="material-symbols-outlined text-lg">zoom_in</span>
-          </div>
-          <div>
-            <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">Page Zoom</h2>
-          </div>
-        </div>
-
-        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-          <div class="max-w-xl">
-            <div class="text-sm font-semibold text-[#e5e2e1]">Default Zoom Level</div>
-            <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
-              Set the default zoom percentage applied to newly opened websites and zoom reset actions.
-            </p>
-          </div>
-          <div class="flex items-center gap-2.5">
-            <select
-              id="settings-default-zoom-select"
-              class="bg-[#202024] border border-[#38383e] hover:border-[#52525c] rounded-xl px-3.5 py-2 text-xs font-mono font-medium text-[#e5e2e1] outline-none focus:border-[#f85e2a] transition-colors cursor-pointer"
-            >
-              <option value="0.5">50%</option>
-              <option value="0.75">75%</option>
-              <option value="0.9">90%</option>
-              <option value="1">100% (Default)</option>
-              <option value="1.1">110%</option>
-              <option value="1.25">125%</option>
-              <option value="1.5">150%</option>
-              <option value="1.75">175%</option>
-              <option value="2">200%</option>
-            </select>
-          </div>
-        </div>
-      </section>
-
       <!-- 3. User Data -->
       <section class="flex flex-col gap-3.5">
         <div class="flex items-center gap-2.5">
@@ -383,7 +349,159 @@ export function createSettingsPage(
         </div>
       </section>
 
-      <!-- 4. Downloads Section -->
+      <!-- 4. Browsing History Section -->
+      <section class="flex flex-col gap-3.5">
+        <div class="flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
+              <span class="material-symbols-outlined text-lg">history</span>
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">Browsing History</h2>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span
+              id="settings-history-stats-badge"
+              class="px-2.5 py-1 rounded-lg bg-[#222227] border border-[#34343d] text-[11px] font-mono text-[#a09e9d]"
+            >0 visits</span>
+          </div>
+        </div>
+
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col gap-5 shadow-sm">
+          <!-- Toggle: Record History -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="max-w-xl">
+              <div class="text-sm font-semibold text-[#e5e2e1]">Record Browsing History</div>
+              <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+                Save visited websites and page titles locally. When disabled, newly visited sites are not recorded.
+              </p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input type="checkbox" id="settings-history-enabled" class="sr-only peer" />
+              <div class="w-11 h-6 bg-[#2a2a30] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#f85e2a]"></div>
+            </label>
+          </div>
+
+          <div class="h-px bg-[#26262b] w-full"></div>
+
+          <!-- Retention Period -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="max-w-xl">
+              <div class="text-sm font-semibold text-[#e5e2e1]">History Retention Limit</div>
+              <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+                Automatically discard history entries older than the selected retention period.
+              </p>
+            </div>
+            <div class="relative shrink-0" id="settings-history-retention-dropdown">
+              <button
+                type="button"
+                id="settings-history-retention-btn"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                class="min-w-[170px] px-3 py-2 rounded-xl bg-[#222227] hover:bg-[#2a2a30] border border-[#34343d] hover:border-[#464652] text-xs font-semibold text-[#e5e2e1] flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              >
+                <span id="settings-history-retention-label">90 Days</span>
+                <span class="material-symbols-outlined text-base text-[#a09e9d]">expand_more</span>
+              </button>
+              <div
+                id="settings-history-retention-menu"
+                role="listbox"
+                class="hidden absolute right-0 mt-1.5 w-full min-w-[170px] rounded-xl bg-[#222227] border border-[#34343d] shadow-xl py-1 z-30 overflow-hidden"
+              >
+                <button type="button" data-days="0" class="history-retention-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>Forever (Keep all)</span>
+                </button>
+                <button type="button" data-days="90" class="history-retention-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>90 Days</span>
+                </button>
+                <button type="button" data-days="30" class="history-retention-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>30 Days</span>
+                </button>
+                <button type="button" data-days="7" class="history-retention-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>7 Days</span>
+                </button>
+                <button type="button" data-days="1" class="history-retention-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>1 Day</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="h-px bg-[#26262b] w-full"></div>
+
+          <!-- Storage Details & Management -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="max-w-xl">
+              <div class="text-sm font-semibold text-[#e5e2e1]">History Storage & Management</div>
+              <div class="flex items-center gap-3 mt-1.5 text-xs text-[#a09e9d] flex-wrap">
+                <span>Total: <strong id="settings-history-count" class="text-white font-mono">0</strong> visits</span>
+                <span>•</span>
+                <span>Domains: <strong id="settings-history-domains" class="text-white font-mono">0</strong></span>
+                <span>•</span>
+                <span>Disk Size: <strong id="settings-history-size" class="text-[#ffb59e] font-mono">0 B</strong></span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
+              <button
+                type="button"
+                id="btn-settings-view-history"
+                class="px-3.5 py-2 rounded-xl bg-[#202025] hover:bg-[#2c2c34] text-[#e5e2e1] border border-[#32323c] hover:border-[#484856] text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
+              >
+                <span class="material-symbols-outlined text-sm text-[#f85e2a]">history</span>
+                <span>View History</span>
+              </button>
+
+              <div class="relative shrink-0" id="settings-history-range-dropdown">
+                <button
+                  type="button"
+                  id="settings-history-range-btn"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  class="min-w-[130px] px-3 py-2 rounded-xl bg-[#222227] hover:bg-[#2a2a30] border border-[#34343d] hover:border-[#464652] text-xs font-semibold text-[#e5e2e1] flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                >
+                  <span id="settings-history-range-label">All time</span>
+                  <span class="material-symbols-outlined text-base text-[#a09e9d]">expand_more</span>
+                </button>
+                <div
+                  id="settings-history-range-menu"
+                  role="listbox"
+                  class="hidden absolute right-0 mt-1.5 w-full min-w-[130px] rounded-xl bg-[#222227] border border-[#34343d] shadow-xl py-1 z-30 overflow-hidden"
+                >
+                  <button type="button" data-range="hour" class="history-range-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                    <span>Last hour</span>
+                  </button>
+                  <button type="button" data-range="day" class="history-range-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                    <span>Last 24 hours</span>
+                  </button>
+                  <button type="button" data-range="week" class="history-range-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                    <span>Last 7 days</span>
+                  </button>
+                  <button type="button" data-range="month" class="history-range-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                    <span>Last 4 weeks</span>
+                  </button>
+                  <button type="button" data-range="all" class="history-range-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                    <span>All time</span>
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                id="btn-settings-clear-history"
+                class="px-3.5 py-2 rounded-xl bg-[#28282e] hover:bg-[#93000a]/40 text-[#ffb4ab] border border-[#383842] hover:border-[#ff5449] text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
+              >
+                <span id="settings-clear-history-icon" class="material-symbols-outlined text-sm">delete_sweep</span>
+                <span id="settings-clear-history-text">Clear History</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Downloads Section -->
       <section class="flex flex-col gap-3.5">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
@@ -457,26 +575,29 @@ export function createSettingsPage(
   const cacheFeedback = container.querySelector("#settings-cache-feedback") as HTMLElement;
   const cacheNote = container.querySelector("#settings-cache-note") as HTMLElement;
   const engineListEl = container.querySelector("#settings-page-engine-list") as HTMLElement;
-  const defaultZoomSelect = container.querySelector("#settings-default-zoom-select") as HTMLSelectElement | null;
-
-  if (defaultZoomSelect) {
-    const currentDefaultZoom = config.default_zoom || 1.0;
-    defaultZoomSelect.value = currentDefaultZoom.toString();
-    defaultZoomSelect.addEventListener("change", async () => {
-      const zoom = parseFloat(defaultZoomSelect.value) || 1.0;
-      config.default_zoom = zoom;
-      try {
-        await tauriIpc.updateAppConfig(config);
-        onConfigUpdated(config);
-      } catch (e) {
-        console.error("Failed to save default zoom setting:", e);
-      }
-    });
-  }
 
   // User Data Elements
   const vaultCookiesSizeEl = container.querySelector("#vault-cookies-size") as HTMLElement;
   const btnClearCookies = container.querySelector("#btn-clear-cookies") as HTMLButtonElement;
+
+  // History Settings Elements
+  const historyEnabledInput = container.querySelector("#settings-history-enabled") as HTMLInputElement | null;
+  const historyRetentionDropdown = container.querySelector("#settings-history-retention-dropdown") as HTMLElement | null;
+  const historyRetentionBtn = container.querySelector("#settings-history-retention-btn") as HTMLButtonElement | null;
+  const historyRetentionLabel = container.querySelector("#settings-history-retention-label") as HTMLElement | null;
+  const historyRetentionMenu = container.querySelector("#settings-history-retention-menu") as HTMLElement | null;
+  const historyStatsBadge = container.querySelector("#settings-history-stats-badge") as HTMLElement | null;
+  const historyCountEl = container.querySelector("#settings-history-count") as HTMLElement | null;
+  const historyDomainsEl = container.querySelector("#settings-history-domains") as HTMLElement | null;
+  const historySizeEl = container.querySelector("#settings-history-size") as HTMLElement | null;
+  const btnViewHistory = container.querySelector("#btn-settings-view-history") as HTMLButtonElement | null;
+  const historyRangeDropdown = container.querySelector("#settings-history-range-dropdown") as HTMLElement | null;
+  const historyRangeBtn = container.querySelector("#settings-history-range-btn") as HTMLButtonElement | null;
+  const historyRangeLabel = container.querySelector("#settings-history-range-label") as HTMLElement | null;
+  const historyRangeMenu = container.querySelector("#settings-history-range-menu") as HTMLElement | null;
+  const btnClearHistory = container.querySelector("#btn-settings-clear-history") as HTMLButtonElement | null;
+  const clearHistoryIcon = container.querySelector("#settings-clear-history-icon") as HTMLElement | null;
+  const clearHistoryText = container.querySelector("#settings-clear-history-text") as HTMLElement | null;
 
   // Local Wallpaper Elements
   const wallpaperPathEl = container.querySelector("#settings-wallpaper-path") as HTMLElement;
@@ -617,6 +738,102 @@ export function createSettingsPage(
     }
   }
 
+  const RETENTION_LABELS: Record<number, string> = {
+    0: "Forever (Keep all)",
+    90: "90 Days",
+    30: "30 Days",
+    7: "7 Days",
+    1: "1 Day",
+  };
+
+  function renderHistoryRetention(days: number) {
+    const normalized = days in RETENTION_LABELS ? days : 90;
+    if (historyRetentionLabel) {
+      historyRetentionLabel.textContent = RETENTION_LABELS[normalized];
+    }
+    historyRetentionMenu?.querySelectorAll(".history-retention-opt").forEach((optEl) => {
+      const optVal = Number(optEl.getAttribute("data-days"));
+      const isActive = optVal === normalized;
+      optEl.className = `history-retention-opt w-full px-3 py-2 text-left text-xs flex items-center justify-between cursor-pointer transition-colors ${
+        isActive
+          ? "bg-[#f85e2a]/15 text-[#ffb59e] font-semibold"
+          : "text-[#e5e2e1] hover:bg-[#2e2e36]"
+      }`;
+      const existingCheck = optEl.querySelector(".retention-check");
+      if (isActive && !existingCheck) {
+        const icon = document.createElement("span");
+        icon.className = "retention-check material-symbols-outlined text-sm text-[#f85e2a]";
+        icon.textContent = "check";
+        optEl.appendChild(icon);
+      } else if (!isActive && existingCheck) {
+        existingCheck.remove();
+      }
+    });
+  }
+
+  let selectedClearRange: HistoryTimeRange = "all";
+
+  const RANGE_LABELS: Record<HistoryTimeRange, string> = {
+    hour: "Last hour",
+    day: "Last 24 hours",
+    week: "Last 7 days",
+    month: "Last 4 weeks",
+    all: "All time",
+  };
+
+  function renderClearHistoryRange(range: HistoryTimeRange) {
+    selectedClearRange = range;
+    if (historyRangeLabel) {
+      historyRangeLabel.textContent = RANGE_LABELS[range] || "All time";
+    }
+    historyRangeMenu?.querySelectorAll(".history-range-opt").forEach((optEl) => {
+      const optVal = (optEl.getAttribute("data-range") || "all") as HistoryTimeRange;
+      const isActive = optVal === range;
+      optEl.className = `history-range-opt w-full px-3 py-2 text-left text-xs flex items-center justify-between cursor-pointer transition-colors ${
+        isActive
+          ? "bg-[#f85e2a]/15 text-[#ffb59e] font-semibold"
+          : "text-[#e5e2e1] hover:bg-[#2e2e36]"
+      }`;
+      const existingCheck = optEl.querySelector(".range-check");
+      if (isActive && !existingCheck) {
+        const icon = document.createElement("span");
+        icon.className = "range-check material-symbols-outlined text-sm text-[#f85e2a]";
+        icon.textContent = "check";
+        optEl.appendChild(icon);
+      } else if (!isActive && existingCheck) {
+        existingCheck.remove();
+      }
+    });
+  }
+
+  function renderHistorySettings() {
+    if (historyEnabledInput) {
+      historyEnabledInput.checked = config.history_settings?.enabled ?? true;
+    }
+    renderHistoryRetention(config.history_settings?.retention_days ?? 90);
+    renderClearHistoryRange(selectedClearRange);
+  }
+
+  async function refreshHistoryStats(): Promise<void> {
+    try {
+      const stats = await tauriIpc.getHistoryStats();
+      if (historyStatsBadge) {
+        historyStatsBadge.textContent = `${stats.total_entries} visits`;
+      }
+      if (historyCountEl) {
+        historyCountEl.textContent = String(stats.total_entries);
+      }
+      if (historyDomainsEl) {
+        historyDomainsEl.textContent = String(stats.unique_domains);
+      }
+      if (historySizeEl) {
+        historySizeEl.textContent = stats.formatted_size;
+      }
+    } catch (e) {
+      console.warn("Failed to refresh history stats:", e);
+    }
+  }
+
   function renderSearchEngines() {
     engineListEl.innerHTML = "";
     config.search_engines.forEach((engine) => {
@@ -660,6 +877,7 @@ export function createSettingsPage(
     http_cache: "#f85e2a",
     site_data: "#60a5fa",
     favicons: "#34d399",
+    history: "#f59e0b",
     shield_cache: "#a78bfa",
   };
 
@@ -887,6 +1105,14 @@ export function createSettingsPage(
       wallpaperIntervalMenu?.classList.add("hidden");
       wallpaperIntervalBtn?.setAttribute("aria-expanded", "false");
     }
+    if (historyRetentionDropdown && !historyRetentionDropdown.contains(e.target as Node)) {
+      historyRetentionMenu?.classList.add("hidden");
+      historyRetentionBtn?.setAttribute("aria-expanded", "false");
+    }
+    if (historyRangeDropdown && !historyRangeDropdown.contains(e.target as Node)) {
+      historyRangeMenu?.classList.add("hidden");
+      historyRangeBtn?.setAttribute("aria-expanded", "false");
+    }
   });
 
   wallpaperTransparencyInput?.addEventListener("input", () => {
@@ -949,14 +1175,101 @@ export function createSettingsPage(
     onConfigUpdated(config);
   });
 
+  // History Settings Event Listeners
+  historyEnabledInput?.addEventListener("change", async () => {
+    if (!config.history_settings) {
+      config.history_settings = {
+        enabled: historyEnabledInput.checked,
+        retention_days: 90,
+        max_entries: 10000,
+      };
+    } else {
+      config.history_settings.enabled = historyEnabledInput.checked;
+    }
+    await tauriIpc.updateAppConfig(config);
+    onConfigUpdated(config);
+  });
+
+  historyRetentionBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isHidden = historyRetentionMenu?.classList.contains("hidden");
+    historyRetentionMenu?.classList.toggle("hidden", !isHidden);
+    historyRetentionBtn.setAttribute("aria-expanded", String(isHidden));
+  });
+
+  historyRetentionMenu?.querySelectorAll(".history-retention-opt").forEach((optEl) => {
+    optEl.addEventListener("click", async () => {
+      const days = Number(optEl.getAttribute("data-days")) || 0;
+      historyRetentionMenu.classList.add("hidden");
+      historyRetentionBtn?.setAttribute("aria-expanded", "false");
+      if (!config.history_settings) {
+        config.history_settings = {
+          enabled: true,
+          retention_days: days,
+          max_entries: 10000,
+        };
+      } else {
+        config.history_settings.retention_days = days;
+      }
+      renderHistoryRetention(days);
+      await tauriIpc.updateAppConfig(config);
+      onConfigUpdated(config);
+    });
+  });
+
+  historyRangeBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isHidden = historyRangeMenu?.classList.contains("hidden");
+    historyRangeMenu?.classList.toggle("hidden", !isHidden);
+    historyRangeBtn.setAttribute("aria-expanded", String(isHidden));
+  });
+
+  historyRangeMenu?.querySelectorAll(".history-range-opt").forEach((optEl) => {
+    optEl.addEventListener("click", () => {
+      const range = (optEl.getAttribute("data-range") || "all") as HistoryTimeRange;
+      historyRangeMenu.classList.add("hidden");
+      historyRangeBtn?.setAttribute("aria-expanded", "false");
+      renderClearHistoryRange(range);
+    });
+  });
+
+  btnViewHistory?.addEventListener("click", () => {
+    onOpenHistory?.();
+  });
+
+  btnClearHistory?.addEventListener("click", async () => {
+    const range = selectedClearRange;
+    if (btnClearHistory) btnClearHistory.disabled = true;
+    if (clearHistoryIcon) clearHistoryIcon.textContent = "hourglass_empty";
+    if (clearHistoryText) clearHistoryText.textContent = "Clearing...";
+
+    try {
+      await tauriIpc.clearHistory(range);
+      if (clearHistoryIcon) clearHistoryIcon.textContent = "check";
+      if (clearHistoryText) clearHistoryText.textContent = "Cleared!";
+      await refreshHistoryStats();
+      await refreshCacheSize();
+    } catch (e) {
+      console.warn("Failed to clear history:", e);
+    } finally {
+      setTimeout(() => {
+        if (btnClearHistory) btnClearHistory.disabled = false;
+        if (clearHistoryIcon) clearHistoryIcon.textContent = "delete_sweep";
+        if (clearHistoryText) clearHistoryText.textContent = "Clear History";
+      }, 1500);
+    }
+  });
+
   // Pre-populate Settings sections in the background shortly after startup
   // so opening Settings the first time has zero layout/text shift.
   window.setTimeout(() => {
     renderSearchEngines();
     renderDownloadSettings();
+    renderHistorySettings();
     void renderWallpaperSettings();
     void refreshCacheSize();
     void refreshVault();
+    void refreshHistoryStats();
   }, 250);
 
   let hideTimer: number | null = null;
@@ -980,6 +1293,7 @@ export function createSettingsPage(
 
     renderSearchEngines();
     renderDownloadSettings();
+    renderHistorySettings();
     void renderWallpaperSettings();
     cacheFeedback.classList.add("hidden");
     cacheFeedback.innerHTML = "";
@@ -1002,6 +1316,7 @@ export function createSettingsPage(
       void renderWallpaperSettings();
       void refreshCacheSize();
       void refreshVault();
+      void refreshHistoryStats();
       tauriIpc
         .getAppConfig()
         .then((fresh) => {
@@ -1010,6 +1325,7 @@ export function createSettingsPage(
             currentEngineId = fresh.active_search_engine;
             renderSearchEngines();
             renderDownloadSettings();
+            renderHistorySettings();
             void renderWallpaperSettings();
           }
         })
@@ -1046,5 +1362,6 @@ export function createSettingsPage(
     isOpen: () => isVisibleState,
     refreshCacheSize,
     refreshVault,
+    refreshHistoryStats,
   };
 }

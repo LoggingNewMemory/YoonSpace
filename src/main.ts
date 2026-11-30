@@ -63,7 +63,12 @@ import {
   createWelcomeBookmarksSection,
   type BookmarksController,
 } from "./components/bookmarks";
+import {
+  createHistoryController,
+  type HistoryController,
+} from "./components/history";
 import { createHomepageWallpaper } from "./components/wallpaper";
+import type { HistoryItem } from "./types";
 
 let currentConfig: AppConfig;
 let isViewOpen = false;
@@ -74,9 +79,12 @@ let isShieldOpen = false;
 let isDownloadOpen = false;
 let isMediaOpen = false;
 let isBookmarkOpen = false;
+let isHistoryOpen = false;
 let isPerformanceOpen = false;
 let mediaController: MediaController;
 let bookmarksController: BookmarksController;
+let historyController: HistoryController;
+let cachedRecentHistory: HistoryItem[] = [];
 let performanceController: PerformanceController;
 let isSpawning = false;
 let dragOverlay: DragSplitOverlayController;
@@ -85,10 +93,11 @@ let isSettingsOpen = false;
 let previousViewBeforeSettings: "tab" | "welcome" = "welcome";
 let isDropHandled = false;
 let mainWrapper: HTMLElement;
+let updateLayoutOffset: () => void = () => {};
 
 function getSplitBounds(): SplitBounds {
   const dockWidth = dock ? dock.getWidth() : 64;
-  const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
+  const leftOffset = isMediaOpen || isBookmarkOpen || isHistoryOpen || isPerformanceOpen ? (isHistoryOpen ? 380 : 360) : 0;
   const rightOffset = isShieldOpen || isDownloadOpen ? 360 : 0;
   const headerHeight = 80;
   const webBarHeight = 28;
@@ -227,6 +236,12 @@ async function handleSearch(query: string, engineId: string) {
   if (isSettingsOpen) {
     isSettingsOpen = false;
     settingsPage?.hide();
+  }
+  if (isHistoryOpen) {
+    historyController?.hide();
+    isHistoryOpen = false;
+    dock?.setHistoryActive(false);
+    updateLayoutOffset();
   }
   const targetUrl = normalizeUrl(query, engineId);
   const displayTitle = deriveTitleFromInput(query);
@@ -602,6 +617,12 @@ async function handleRestoreTab(tab: MinimizedTab) {
     isSettingsOpen = false;
     settingsPage?.hide();
   }
+  if (isHistoryOpen) {
+    historyController?.hide();
+    isHistoryOpen = false;
+    dock?.setHistoryActive(false);
+    updateLayoutOffset();
+  }
   activeTab = tab;
   dock.setActiveTabId(tab.id);
 
@@ -881,6 +902,12 @@ async function handleHomeClick() {
   if (isSettingsOpen) {
     isSettingsOpen = false;
   }
+  if (isHistoryOpen) {
+    historyController?.hide();
+    isHistoryOpen = false;
+    dock?.setHistoryActive(false);
+    updateLayoutOffset();
+  }
   const wasViewOpen = isViewOpen;
   isViewOpen = false;
   activeTab = null;
@@ -933,6 +960,12 @@ async function handleOpenBookmark(rawUrl: string, title?: string) {
   if (isSettingsOpen) {
     isSettingsOpen = false;
     settingsPage?.hide();
+  }
+  if (isHistoryOpen) {
+    historyController?.hide();
+    isHistoryOpen = false;
+    dock?.setHistoryActive(false);
+    updateLayoutOffset();
   }
   if (isSpawning) {
     console.warn("[YoonSpace] Open bookmark ignored: already initializing a view");
@@ -1044,6 +1077,13 @@ async function handleBackFromSettings() {
 
   isSettingsOpen = false;
 
+  if (isHistoryOpen) {
+    historyController?.hide();
+    isHistoryOpen = false;
+    dock?.setHistoryActive(false);
+    updateLayoutOffset();
+  }
+
   if (previousViewBeforeSettings === "tab" && activeTab) {
     settingsPage.hide(undefined, true);
     isViewOpen = true;
@@ -1124,12 +1164,13 @@ async function init() {
     }
   };
 
-  const updateLayoutOffset = () => {
+  updateLayoutOffset = () => {
     const dockWidth = dock ? dock.getWidth() : 64;
-    const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
+    const leftOffset = isMediaOpen || isBookmarkOpen || isHistoryOpen || isPerformanceOpen ? (isHistoryOpen ? 380 : 360) : 0;
     const rightOffset = isShieldOpen || isDownloadOpen ? 360 : 0;
     mediaController?.setLeftOffset(dockWidth);
     bookmarksController?.setLeftOffset(dockWidth);
+    historyController?.setLeftOffset(dockWidth);
     performanceController?.setLeftOffset(dockWidth);
     webBar.setLeftOffset(dockWidth + leftOffset);
     webBar.setRightOffset(rightOffset);
@@ -1156,6 +1197,11 @@ async function init() {
         isBookmarkOpen = false;
         dock?.setBookmarkActive(false);
       }
+      if (isHistoryOpen) {
+        historyController?.hide();
+        isHistoryOpen = false;
+        dock?.setHistoryActive(false);
+      }
       performanceController?.show();
       dock?.setPerformanceActive(true);
     } else {
@@ -1177,6 +1223,11 @@ async function init() {
         bookmarksController?.hide();
         isBookmarkOpen = false;
         dock?.setBookmarkActive(false);
+      }
+      if (isHistoryOpen) {
+        historyController?.hide();
+        isHistoryOpen = false;
+        dock?.setHistoryActive(false);
       }
       mediaController?.show();
       dock?.setMediaActive(true);
@@ -1200,12 +1251,47 @@ async function init() {
         isMediaOpen = false;
         dock?.setMediaActive(false);
       }
+      if (isHistoryOpen) {
+        historyController?.hide();
+        isHistoryOpen = false;
+        dock?.setHistoryActive(false);
+      }
       bookmarksController?.updateActiveSite(isViewOpen ? activeTab : null, isViewOpen);
       bookmarksController?.show();
       dock?.setBookmarkActive(true);
     } else {
       bookmarksController?.hide();
       dock?.setBookmarkActive(false);
+    }
+    updateLayoutOffset();
+  };
+
+  const handleHistoryToggle = (isOpen?: boolean) => {
+    isHistoryOpen = typeof isOpen === "boolean" ? isOpen : !isHistoryOpen;
+    if (isHistoryOpen) {
+      if (!isSettingsOpen) {
+        handleOpenSettings();
+      }
+      if (isPerformanceOpen) {
+        performanceController?.hide();
+        isPerformanceOpen = false;
+        dock?.setPerformanceActive(false);
+      }
+      if (isMediaOpen) {
+        mediaController?.hide();
+        isMediaOpen = false;
+        dock?.setMediaActive(false);
+      }
+      if (isBookmarkOpen) {
+        bookmarksController?.hide();
+        isBookmarkOpen = false;
+        dock?.setBookmarkActive(false);
+      }
+      historyController?.show();
+      dock?.setHistoryActive(true);
+    } else {
+      historyController?.hide();
+      dock?.setHistoryActive(false);
     }
     updateLayoutOffset();
   };
@@ -1285,6 +1371,7 @@ async function init() {
     handleOpenSettings,
     {
       getBookmarks: () => bookmarksController?.getBookmarks() || [],
+      getHistory: () => cachedRecentHistory,
       getTabs: () => dock?.getTabs() || [],
       getEngineId: () => currentConfig.active_search_engine,
       canShowDropdown: () => !isViewOpen || isSettingsOpen,
@@ -1325,9 +1412,17 @@ async function init() {
           isSettingsOpen = false;
           settingsPage?.hide();
         }
+        if (isHistoryOpen) {
+          historyController?.hide();
+          isHistoryOpen = false;
+          dock?.setHistoryActive(false);
+          updateLayoutOffset();
+        }
         handleHomeClick();
       } else if (tabId === "bookmarks") {
         handleBookmarkToggle();
+      } else if (tabId === "history") {
+        handleHistoryToggle();
       } else if (tabId === "settings") {
         if (isSettingsOpen) {
           handleBackFromSettings();
@@ -1343,8 +1438,9 @@ async function init() {
       const dockWidth = isExpanded ? 220 : 64;
       mediaController?.setLeftOffset(dockWidth);
       bookmarksController?.setLeftOffset(dockWidth);
+      historyController?.setLeftOffset(dockWidth);
       performanceController?.setLeftOffset(dockWidth);
-      const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
+      const leftOffset = isMediaOpen || isBookmarkOpen || isHistoryOpen || isPerformanceOpen ? (isHistoryOpen ? 380 : 360) : 0;
       webBar.setLeftOffset(dockWidth + leftOffset);
       mainWrapper.style.paddingLeft = `${dockWidth + leftOffset}px`;
       if (isViewOpen) {
@@ -1436,6 +1532,35 @@ async function init() {
   );
   bookmarksController.setLeftOffset(dock.getWidth());
 
+  // History Drawer (Left Drawer adjacent to Dock, triggered by History button / Ctrl+H)
+  historyController = createHistoryController(
+    () => {
+      isHistoryOpen = false;
+      dock.setHistoryActive(false);
+      updateLayoutOffset();
+    },
+    (url, title) => {
+      historyController?.hide();
+      isHistoryOpen = false;
+      dock.setHistoryActive(false);
+      updateLayoutOffset();
+      void handleOpenBookmark(url, title);
+    },
+    (url, title) => {
+      historyController?.hide();
+      isHistoryOpen = false;
+      dock.setHistoryActive(false);
+      updateLayoutOffset();
+      void handleOpenBookmark(url, title);
+    }
+  );
+  historyController.setLeftOffset(dock.getWidth());
+
+  // Prime cached recent history for instant address bar completions
+  void tauriIpc.listHistory(undefined, 100, 0).then((res) => {
+    cachedRecentHistory = res.items || [];
+  });
+
   // Synchronize initial Linux performance preset with dock
   void tauriIpc.getPerformanceInfo().then((info) => {
     if (info?.current_preset) {
@@ -1473,7 +1598,8 @@ async function init() {
       (titlebar as any).downloadController?.refresh();
       void homepageWallpaper.applySettings(newConfig.wallpaper_settings);
     },
-    handleBackFromSettings
+    handleBackFromSettings,
+    () => handleHistoryToggle(true)
   );
   mainWrapper.appendChild(settingsPage.element);
 
@@ -1493,11 +1619,19 @@ async function init() {
       e.preventDefault();
       handleBookmarkToggle();
     }
-    // Escape closes Bookmarks, Media, Performance, or Settings if open
+    // 0c. History (Ctrl+H / Cmd+H)
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "h" || e.key === "H")) {
+      e.preventDefault();
+      handleHistoryToggle();
+    }
+    // Escape closes Bookmarks, History, Media, Performance, or Settings if open
     else if (e.key === "Escape") {
       if (isBookmarkOpen) {
         e.preventDefault();
         handleBookmarkToggle(false);
+      } else if (isHistoryOpen) {
+        e.preventDefault();
+        handleHistoryToggle(false);
       } else if (isMediaOpen) {
         e.preventDefault();
         handleMediaToggle(false);
@@ -1591,6 +1725,7 @@ async function init() {
     },
     {
       getBookmarks: () => bookmarksController?.getBookmarks() || [],
+      getHistory: () => cachedRecentHistory,
       getTabs: () => dock?.getTabs() || [],
       getEngineId: () => currentConfig.active_search_engine,
       onSelectTab: (tabId) => {
@@ -1636,6 +1771,12 @@ async function init() {
       dock.updateTabTitle(activeTab.id, event.payload);
       mediaController?.updateActiveTab(activeTab);
       bookmarksController?.updateActiveSite(activeTab, isViewOpen);
+      if (activeTab.url) {
+        void tauriIpc.updateHistoryTitle(activeTab.url, event.payload);
+        if (isHistoryOpen) {
+          void historyController?.refresh();
+        }
+      }
     }
   });
 
@@ -1648,6 +1789,9 @@ async function init() {
       dock.updateTabTitle(activeTab.id, combined, event.payload, activeTab.rightTitle);
       mediaController?.updateActiveTab(activeTab);
       bookmarksController?.updateActiveSite(activeTab, isViewOpen);
+      if (activeTab.leftUrl) {
+        void tauriIpc.updateHistoryTitle(activeTab.leftUrl, event.payload);
+      }
     }
   });
 
@@ -1660,6 +1804,9 @@ async function init() {
       dock.updateTabTitle(activeTab.id, combined, activeTab.leftTitle, event.payload);
       mediaController?.updateActiveTab(activeTab);
       bookmarksController?.updateActiveSite(activeTab, isViewOpen);
+      if (activeTab.rightUrl) {
+        void tauriIpc.updateHistoryTitle(activeTab.rightUrl, event.payload);
+      }
     }
   });
 
@@ -1668,6 +1815,7 @@ async function init() {
     const payload = event.payload;
     if (!payload?.url || !payload?.data_url) return;
     setCachedFaviconDataUrl(payload.url, payload.data_url);
+    void tauriIpc.updateHistoryFavicon(payload.url, payload.data_url);
     if (payload.tab_id) {
       const rootTabId = payload.tab_id.replace(/_(left|right)$/, "");
       dock.updateTabIcon?.(rootTabId);
@@ -1713,6 +1861,16 @@ async function init() {
       if (!isSearchResultUrl) {
         recordSearchHistory(url, url);
       }
+      void tauriIpc.recordHistory(url, activeTab?.title);
+      void tauriIpc.listHistory(undefined, 100, 0).then((res) => {
+        cachedRecentHistory = res.items || [];
+      });
+      if (isHistoryOpen) {
+        void historyController?.refresh();
+      }
+      if (isSettingsOpen) {
+        void settingsPage?.refreshHistoryStats();
+      }
     }
     dock.updateTabUrl(tab_id, url);
     if (isViewOpen && activeTab && activeTab.id === tab_id) {
@@ -1729,6 +1887,19 @@ async function init() {
 
   tauriIpc.listen<{ tab_id: string; pane: "left" | "right"; url: string }>("webview-split-url-changed", (event) => {
     const { tab_id, pane, url } = event.payload;
+    if (url && /^https?:\/\//i.test(url)) {
+      const paneTitle = pane === "left" ? activeTab?.leftTitle : activeTab?.rightTitle;
+      void tauriIpc.recordHistory(url, paneTitle);
+      void tauriIpc.listHistory(undefined, 100, 0).then((res) => {
+        cachedRecentHistory = res.items || [];
+      });
+      if (isHistoryOpen) {
+        void historyController?.refresh();
+      }
+      if (isSettingsOpen) {
+        void settingsPage?.refreshHistoryStats();
+      }
+    }
     dock.updateTabUrl(tab_id, url, pane);
     if (isViewOpen && activeTab && activeTab.id === tab_id) {
       if (pane === "left") activeTab.leftUrl = url;

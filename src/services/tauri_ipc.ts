@@ -22,6 +22,9 @@ import type {
   CacheInfo,
   DownloadItem,
   EngineerToken,
+  HistoryItem,
+  HistoryQueryResult,
+  HistoryStats,
   MemoryOptimizationResult,
   MemoryStats,
   PerformanceInfo,
@@ -887,6 +890,101 @@ export const tauriIpc = {
     } catch (e) {
       console.warn("set_tab_saver_mode failed:", e);
       return enabled;
+    }
+  },
+
+  // Browsing History
+  async recordHistory(
+    url: string,
+    title?: string,
+    candidateIcon?: string
+  ): Promise<HistoryItem | null> {
+    try {
+      return await invoke<HistoryItem | null>("record_history", {
+        url,
+        title,
+        candidateIcon,
+      });
+    } catch (e) {
+      console.warn("record_history failed:", e);
+      return null;
+    }
+  },
+
+  async updateHistoryTitle(url: string, title: string): Promise<boolean> {
+    try {
+      return await invoke<boolean>("update_history_title", { url, title });
+    } catch (e) {
+      console.warn("update_history_title failed:", e);
+      return false;
+    }
+  },
+
+  async updateHistoryFavicon(url: string, dataUrl: string): Promise<boolean> {
+    try {
+      return await invoke<boolean>("update_history_favicon", { url, dataUrl });
+    } catch (e) {
+      console.warn("update_history_favicon failed:", e);
+      return false;
+    }
+  },
+
+  async listHistory(
+    search?: string,
+    limit?: number,
+    offset?: number
+  ): Promise<HistoryQueryResult> {
+    try {
+      return await invoke<HistoryQueryResult>("list_history", {
+        search,
+        limit,
+        offset,
+      });
+    } catch (e) {
+      console.warn("list_history failed:", e);
+      return { items: [], total: 0, has_more: false };
+    }
+  },
+
+  async deleteHistoryItem(id: string): Promise<boolean> {
+    try {
+      return await invoke<boolean>("delete_history_item", { id });
+    } catch (e) {
+      console.warn("delete_history_item failed:", e);
+      return false;
+    }
+  },
+
+  async deleteHistoryItems(ids: string[]): Promise<number> {
+    try {
+      return await invoke<number>("delete_history_items", { ids });
+    } catch (e) {
+      console.warn("delete_history_items failed:", e);
+      return 0;
+    }
+  },
+
+  async clearHistory(timeRange?: string): Promise<number> {
+    try {
+      return await invoke<number>("clear_history", { timeRange });
+    } catch (e) {
+      console.warn("clear_history failed:", e);
+      return 0;
+    }
+  },
+
+  async getHistoryStats(): Promise<HistoryStats> {
+    try {
+      return await invoke<HistoryStats>("get_history_stats");
+    } catch (e) {
+      console.warn("get_history_stats failed:", e);
+      return {
+        total_entries: 0,
+        unique_domains: 0,
+        file_size_bytes: 0,
+        formatted_size: "0 B",
+        is_enabled: true,
+      };
     }
   },
 };

@@ -19,6 +19,7 @@ pub mod config;
 pub mod download;
 pub mod favicon_cache;
 pub mod gpu;
+pub mod history;
 pub mod overlay;
 pub mod performance;
 pub mod shield;

@@ -55,6 +55,7 @@ pub enum CacheClearScope {
     HttpCache,
     SiteData,
     Favicons,
+    History,
     All,
 }
 
@@ -64,6 +65,7 @@ impl CacheClearScope {
             Some("http_cache") | Some("http") | Some("cache") => Self::HttpCache,
             Some("site_data") | Some("site") | Some("storage") => Self::SiteData,
             Some("favicons") | Some("favicon") | Some("icons") => Self::Favicons,
+            Some("history") => Self::History,
             Some("all") | None => Self::All,
             Some(_) => Self::HttpCache,
         }
@@ -195,7 +197,10 @@ pub fn get_cache_info(app: &AppHandle) -> CacheInfo {
     let yoon_cache_root = get_yoonspace_cache_dir();
     let (shield_bytes, shield_files) = calculate_shield_cache_stats(&yoon_cache_root);
 
-    let total_bytes = http_bytes + site_bytes + favicon_bytes + shield_bytes;
+    // 5. Browsing History
+    let history_stats = crate::core::history::get_history_stats();
+
+    let total_bytes = http_bytes + site_bytes + favicon_bytes + shield_bytes + history_stats.file_size_bytes;
 
     let categories = vec![
         StorageCategoryInfo {
@@ -226,6 +231,16 @@ pub fn get_cache_info(app: &AppHandle) -> CacheInfo {
             formatted_size: format_bytes(favicon_bytes),
             file_count: favicon_files,
             path: favicon_dir.to_string_lossy().to_string(),
+            clearable: true,
+        },
+        StorageCategoryInfo {
+            id: "history".to_string(),
+            label: "Browsing History".to_string(),
+            description: "Visited website URLs, timestamps, titles, and visit counts.".to_string(),
+            size_bytes: history_stats.file_size_bytes,
+            formatted_size: history_stats.formatted_size,
+            file_count: history_stats.total_entries as u64,
+            path: crate::core::user_data::get_user_data_dir().join("history.json").to_string_lossy().to_string(),
             clearable: true,
         },
         StorageCategoryInfo {
@@ -373,6 +388,10 @@ pub fn clear_browser_cache(app: &AppHandle, scope: Option<&str>) -> Result<Cache
         crate::core::favicon_cache::clear_favicon_cache()?;
     }
 
+    if matches!(parsed_scope, CacheClearScope::History | CacheClearScope::All) {
+        let _ = crate::core::history::clear_history(None);
+    }
+
     // Clean up obsolete shield engine v1/v2 cache files if v3 exists
     if matches!(parsed_scope, CacheClearScope::All) {
         let yoon_cache = get_yoonspace_cache_dir();
@@ -421,6 +440,7 @@ mod tests {
         assert_eq!(CacheClearScope::parse(Some("site")), CacheClearScope::SiteData);
         assert_eq!(CacheClearScope::parse(Some("favicons")), CacheClearScope::Favicons);
         assert_eq!(CacheClearScope::parse(Some("icons")), CacheClearScope::Favicons);
+        assert_eq!(CacheClearScope::parse(Some("history")), CacheClearScope::History);
     }
 
     #[test]

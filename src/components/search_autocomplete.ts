@@ -15,7 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { tauriIpc } from "../services/tauri_ipc";
-import type { BookmarkItem, MinimizedTab } from "../types";
+import type { BookmarkItem, HistoryItem, MinimizedTab } from "../types";
 import {
   getInlineCompletion,
   getLocalSuggestions,
@@ -26,6 +26,7 @@ import {
 
 export interface AutocompleteContext {
   getBookmarks?: () => BookmarkItem[];
+  getHistory?: () => HistoryItem[];
   getTabs?: () => MinimizedTab[];
   getEngineId?: () => string;
   canShowDropdown?: () => boolean;
@@ -239,7 +240,8 @@ export function attachSearchAutocomplete(
 
     const bookmarks = context?.getBookmarks?.() || [];
     const tabs = context?.getTabs?.() || [];
-    const local = getLocalSuggestions(querySnapshot, bookmarks, tabs, 5);
+    const history = context?.getHistory?.() || [];
+    const local = getLocalSuggestions(querySnapshot, bookmarks, tabs, 5, history);
     const seen = new Set(local.map((i) => i.title.toLowerCase()));
     const seenValues = new Set(local.map((i) => i.value.toLowerCase()));
 
@@ -281,7 +283,8 @@ export function attachSearchAutocomplete(
 
     const bookmarks = context?.getBookmarks?.() || [];
     const tabs = context?.getTabs?.() || [];
-    const local = getLocalSuggestions(trimmed, bookmarks, tabs, 5);
+    const history = context?.getHistory?.() || [];
+    const local = getLocalSuggestions(trimmed, bookmarks, tabs, 5, history);
     items = local;
     activeIndex = -1;
 

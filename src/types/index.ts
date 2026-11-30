@@ -102,8 +102,15 @@ export interface AppConfig {
   shield_settings?: ShieldSettings;
   download_settings?: DownloadSettings;
   wallpaper_settings?: WallpaperSettings;
+  history_settings?: HistorySettings;
   media_volume?: number;
   default_zoom?: number;
+}
+
+export interface HistorySettings {
+  enabled: boolean;
+  retention_days: number;
+  max_entries: number;
 }
 
 export interface SplitBounds {
@@ -282,3 +289,31 @@ export interface FaviconCachedEvent {
   title?: string;
   from_cache: boolean;
 }
+
+export interface HistoryItem {
+  id: string;
+  url: string;
+  title: string;
+  visited_at: number;
+  visit_count: number;
+  icon_url?: string;
+  icon_data_url?: string;
+}
+
+export interface HistoryQueryResult {
+  items: HistoryItem[];
+  total: number;
+  has_more: boolean;
+}
+
+export interface HistoryStats {
+  total_entries: number;
+  unique_domains: number;
+  earliest_visited_at?: number;
+  latest_visited_at?: number;
+  file_size_bytes: number;
+  formatted_size: string;
+  is_enabled: boolean;
+}
+
+export type HistoryTimeRange = "hour" | "day" | "week" | "month" | "all";

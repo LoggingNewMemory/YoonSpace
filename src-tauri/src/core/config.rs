@@ -175,6 +175,39 @@ impl Default for DownloadSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HistorySettings {
+    #[serde(default = "default_history_enabled")]
+    pub enabled: bool,
+    #[serde(default = "default_history_retention_days")]
+    pub retention_days: u32,
+    #[serde(default = "default_history_max_entries")]
+    pub max_entries: usize,
+}
+
+fn default_history_enabled() -> bool {
+    true
+}
+
+fn default_history_retention_days() -> u32 {
+    90
+}
+
+fn default_history_max_entries() -> usize {
+    10000
+}
+
+impl Default for HistorySettings {
+    fn default() -> Self {
+        Self {
+            enabled: default_history_enabled(),
+            retention_days: default_history_retention_days(),
+            max_entries: default_history_max_entries(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     pub active_search_engine: String,
     pub search_engines: Vec<SearchEngine>,
@@ -189,6 +222,8 @@ pub struct AppConfig {
     pub media_volume: u8,
     #[serde(default = "default_page_zoom")]
     pub default_zoom: f64,
+    #[serde(default)]
+    pub history_settings: HistorySettings,
 }
 
 impl Default for AppConfig {
@@ -196,6 +231,7 @@ impl Default for AppConfig {
         Self {
             active_search_engine: "google".to_string(),
             default_zoom: 1.0,
+            history_settings: HistorySettings::default(),
             search_engines: vec![
                 SearchEngine {
                     id: "google".to_string(),
