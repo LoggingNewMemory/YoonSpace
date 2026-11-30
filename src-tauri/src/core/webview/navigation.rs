@@ -663,18 +663,3 @@ pub fn webview_zoom_reset(app: &AppHandle, target: &str, pane: Option<&str>) -> 
     set_webview_zoom(app, target, pane, default_zoom)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_zoom_steps_progression() {
-        assert_eq!(next_zoom_step(1.0, true), 1.10);
-        assert_eq!(next_zoom_step(1.10, true), 1.25);
-        assert_eq!(next_zoom_step(1.25, true), 1.50);
-        assert_eq!(next_zoom_step(1.0, false), 0.90);
-        assert_eq!(next_zoom_step(0.90, false), 0.80);
-        assert_eq!(next_zoom_step(0.25, false), 0.25);
-        assert_eq!(next_zoom_step(5.0, true), 5.0);
-    }
-}

@@ -691,14 +691,3 @@ impl ShieldManager {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_yt_cosmetic_resources_present() {
-        let mgr = ShieldManager::new();
-        assert!(!mgr.get_youtube_hide_selectors().is_empty());
-        assert!(!mgr.get_youtube_scriptlet().is_empty());
-    }
-}

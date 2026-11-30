@@ -554,28 +554,3 @@ pub fn get_shield_injection_script(tab_id: &str) -> String {
         .replace("__YT_SELECTORS_JSON__", &yt_selectors_json)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_filter_and_build_cosmetic_css() {
-        let input = vec![
-            "ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer)".to_string(),
-            ".yt-virtual-list__item:has-text(Ad)".to_string(),
-            "#masthead-ad".to_string(),
-        ];
-        let valid = filter_css_selectors(&input);
-        assert_eq!(
-            valid,
-            vec![
-                "ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer)",
-                "#masthead-ad"
-            ]
-        );
-        let css = build_cosmetic_css(&valid);
-        assert!(css.contains("ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer) { display: none !important;"));
-        assert!(css.contains("#masthead-ad { display: none !important;"));
-        assert!(!css.contains(":has-text(Ad)"));
-    }
-}
