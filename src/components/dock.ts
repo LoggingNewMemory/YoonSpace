@@ -135,7 +135,6 @@ export function createDock(
 
   const updatePerformanceButtonUI = () => {
     const perfBtn = aside.querySelector("#dock-btn-performance") as HTMLElement | null;
-    const indicator = aside.querySelector("#dock-performance-indicator") as HTMLElement | null;
     const icon = aside.querySelector("#dock-performance-icon") as HTMLElement | null;
     const badge = aside.querySelector("#dock-performance-badge") as HTMLElement | null;
 
@@ -171,15 +170,6 @@ export function createDock(
         icon.style.color = accentColor;
       } else {
         icon.style.color = "";
-      }
-    }
-
-    if (indicator) {
-      indicator.style.backgroundColor = accentColor;
-      if (isPerformanceActiveState) {
-        indicator.classList.remove("hidden");
-      } else {
-        indicator.classList.add("hidden");
       }
     }
 
@@ -276,10 +266,9 @@ export function createDock(
         <button
           id="dock-btn-performance"
           title="Yoon Performance"
-          class="dock-item relative w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
+          class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
         >
           <span id="dock-performance-icon" class="material-symbols-outlined text-[22px]">speed</span>
-          <span id="dock-performance-indicator" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-[#38bdf8] ring-2 ring-[#0e0e0e]"></span>
         </button>
 
         <!-- Music / Media Control Button -->
