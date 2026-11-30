@@ -155,8 +155,7 @@ export function createPerformanceController(
       <!-- Section: System Telemetry & Hardware -->
       <div class="rounded-xl border border-[#2b2b2e] bg-[#1a1a1c] p-3 space-y-3">
         <div class="flex items-center justify-between">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-[15px] text-[#ffb59e]">analytics</span>
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
             Live Diagnostics
           </span>
         </div>
@@ -194,10 +193,11 @@ export function createPerformanceController(
 
       <!-- Section: Linux System Optimizations -->
       <div class="rounded-xl border border-[#2b2b2e] bg-[#1a1a1c] p-3 space-y-3">
-        <span class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
-          <span class="material-symbols-outlined text-[15px] text-[#4ade80]">tune</span>
-          Performance Actions
-        </span>
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+            Performance Actions
+          </span>
+        </div>
 
         <!-- One-click RAM Cleanup -->
         <div class="flex items-center justify-between gap-3">
