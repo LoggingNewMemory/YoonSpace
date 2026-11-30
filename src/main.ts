@@ -98,7 +98,7 @@ let updateLayoutOffset: () => void = () => {};
 
 function getSplitBounds(): SplitBounds {
   const dockWidth = dock ? dock.getWidth() : 64;
-  const leftOffset = isMediaOpen || isBookmarkOpen || isHistoryOpen || isPerformanceOpen ? (isHistoryOpen ? 380 : 360) : 0;
+  const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
   const rightOffset = isShieldOpen || isDownloadOpen ? 360 : 0;
   const headerHeight = 80;
   const webBarHeight = 28;
@@ -225,6 +225,8 @@ async function handleSpawnPreset(preset: SplitPreset) {
     webBar.setZoomLevel(initialZoom, "left");
     webBar.setZoomLevel(initialZoom, "right");
     webBar.show();
+    headerEl?.setZoom?.(initialZoom);
+    headerEl?.setZoomVisible?.(true);
     updateShieldForTab(activeTab);
   } catch (e) {
     console.error("Failed to spawn preset:", e);
@@ -309,6 +311,8 @@ async function handleSearch(query: string, engineId: string) {
     webBar.setSingleMode(displayTitle);
     webBar.setZoomLevel(initialZoom, "single");
     webBar.show();
+    headerEl?.setZoom?.(initialZoom);
+    headerEl?.setZoomVisible?.(true);
 
     setOmnibarText(query);
 
@@ -661,6 +665,8 @@ async function handleRestoreTab(tab: MinimizedTab) {
       webBar.setZoomLevel(tabZoom, "single");
       webBar.show();
     }
+    headerEl?.setZoom?.(tabZoom);
+    headerEl?.setZoomVisible?.(true);
 
     isViewOpen = true;
 
@@ -917,6 +923,8 @@ async function handleHomeClick() {
     }
 
     webBar.hide();
+    const headerEl = document.querySelector("header") as any;
+    headerEl?.setZoomVisible?.(false);
     updateShieldForTab(null);
   }
 
@@ -1004,6 +1012,8 @@ async function handleOpenBookmark(rawUrl: string, title?: string) {
     webBar.setSingleMode(displayTitle);
     webBar.setZoomLevel(initialZoom, "single");
     webBar.show();
+    headerEl?.setZoom?.(initialZoom);
+    headerEl?.setZoomVisible?.(true);
     setOmnibarText(targetUrl);
     updateShieldForTab(activeTab);
   } catch (e) {
@@ -1071,13 +1081,6 @@ async function handleBackFromSettings() {
   if (!isSettingsOpen) return;
 
   isSettingsOpen = false;
-
-  if (isHistoryOpen) {
-    historyController?.hide();
-    isHistoryOpen = false;
-    dock?.setHistoryActive(false);
-    updateLayoutOffset();
-  }
 
   if (previousViewBeforeSettings === "tab" && activeTab) {
     settingsPage.hide(undefined, true);
@@ -1242,11 +1245,10 @@ async function init() {
 
   updateLayoutOffset = () => {
     const dockWidth = dock ? dock.getWidth() : 64;
-    const leftOffset = isMediaOpen || isBookmarkOpen || isHistoryOpen || isPerformanceOpen ? (isHistoryOpen ? 380 : 360) : 0;
+    const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
     const rightOffset = isShieldOpen || isDownloadOpen ? 360 : 0;
     mediaController?.setLeftOffset(dockWidth);
     bookmarksController?.setLeftOffset(dockWidth);
-    historyController?.setLeftOffset(dockWidth);
     performanceController?.setLeftOffset(dockWidth);
     webBar.setLeftOffset(dockWidth + leftOffset);
     webBar.setRightOffset(rightOffset);
@@ -1273,11 +1275,6 @@ async function init() {
         isBookmarkOpen = false;
         dock?.setBookmarkActive(false);
       }
-      if (isHistoryOpen) {
-        historyController?.hide();
-        isHistoryOpen = false;
-        dock?.setHistoryActive(false);
-      }
       performanceController?.show();
       dock?.setPerformanceActive(true);
     } else {
@@ -1299,11 +1296,6 @@ async function init() {
         bookmarksController?.hide();
         isBookmarkOpen = false;
         dock?.setBookmarkActive(false);
-      }
-      if (isHistoryOpen) {
-        historyController?.hide();
-        isHistoryOpen = false;
-        dock?.setHistoryActive(false);
       }
       mediaController?.show();
       dock?.setMediaActive(true);
@@ -1327,47 +1319,12 @@ async function init() {
         isMediaOpen = false;
         dock?.setMediaActive(false);
       }
-      if (isHistoryOpen) {
-        historyController?.hide();
-        isHistoryOpen = false;
-        dock?.setHistoryActive(false);
-      }
       bookmarksController?.updateActiveSite(isViewOpen ? activeTab : null, isViewOpen);
       bookmarksController?.show();
       dock?.setBookmarkActive(true);
     } else {
       bookmarksController?.hide();
       dock?.setBookmarkActive(false);
-    }
-    updateLayoutOffset();
-  };
-
-  const handleHistoryToggle = (isOpen?: boolean) => {
-    isHistoryOpen = typeof isOpen === "boolean" ? isOpen : !isHistoryOpen;
-    if (isHistoryOpen) {
-      if (!isSettingsOpen) {
-        handleOpenSettings();
-      }
-      if (isPerformanceOpen) {
-        performanceController?.hide();
-        isPerformanceOpen = false;
-        dock?.setPerformanceActive(false);
-      }
-      if (isMediaOpen) {
-        mediaController?.hide();
-        isMediaOpen = false;
-        dock?.setMediaActive(false);
-      }
-      if (isBookmarkOpen) {
-        bookmarksController?.hide();
-        isBookmarkOpen = false;
-        dock?.setBookmarkActive(false);
-      }
-      historyController?.show();
-      dock?.setHistoryActive(true);
-    } else {
-      historyController?.hide();
-      dock?.setHistoryActive(false);
     }
     updateLayoutOffset();
   };
@@ -1402,6 +1359,7 @@ async function init() {
     } else {
       activeTab.zoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "single");
+      (titlebar as any)?.setZoom?.(newZoom);
     }
   };
 
@@ -1417,6 +1375,7 @@ async function init() {
     } else {
       activeTab.zoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "single");
+      (titlebar as any)?.setZoom?.(newZoom);
     }
   };
 
@@ -1432,6 +1391,7 @@ async function init() {
     } else {
       activeTab.zoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "single");
+      (titlebar as any)?.setZoom?.(newZoom);
     }
   };
 
@@ -1480,7 +1440,7 @@ async function init() {
   mainWrapper.className =
     "pl-16 min-h-screen pt-20 flex flex-col justify-start items-center bg-[#131313] overflow-y-auto transition-[padding] duration-200 ease-out";
 
-  // 3. Dock with Arc / Zen Collapsible Sidebar
+  // 3. Compact Dock (64px)
   dock = createDock(
     (tabId) => {
       if (tabId === "home" || tabId === "workspaces") {
@@ -1495,8 +1455,6 @@ async function init() {
         handleHomeClick();
       } else if (tabId === "bookmarks") {
         handleBookmarkToggle();
-      } else if (tabId === "history") {
-        handleHistoryToggle();
       } else if (tabId === "settings") {
         if (isSettingsOpen) {
           handleBackFromSettings();
@@ -1508,21 +1466,6 @@ async function init() {
     handleRestoreTab,
     handleCloseTab,
     () => handleBookmarkToggle(),
-    (isExpanded) => {
-      const dockWidth = isExpanded ? 220 : 64;
-      mediaController?.setLeftOffset(dockWidth);
-      bookmarksController?.setLeftOffset(dockWidth);
-      historyController?.setLeftOffset(dockWidth);
-      performanceController?.setLeftOffset(dockWidth);
-      const leftOffset = isMediaOpen || isBookmarkOpen || isHistoryOpen || isPerformanceOpen ? (isHistoryOpen ? 380 : 360) : 0;
-      webBar.setLeftOffset(dockWidth + leftOffset);
-      mainWrapper.style.paddingLeft = `${dockWidth + leftOffset}px`;
-      if (isViewOpen) {
-        const bounds = getSplitBounds();
-        tauriIpc.updateSplitLayout(bounds);
-      }
-      dragOverlay?.updateBounds(getSplitBounds());
-    },
     handleTabDragStart,
     handleTabDragEnd,
     handleTabDropOnTab,
@@ -2099,6 +2042,7 @@ async function init() {
       } else {
         activeTab.zoomLevel = zoom;
         webBar.setZoomLevel(zoom, "single");
+        (titlebar as any)?.setZoom?.(zoom);
       }
     }
   );

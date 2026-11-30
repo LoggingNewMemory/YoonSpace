@@ -23,9 +23,6 @@ export { hideDockContextMenu };
 export interface DockController {
   element: HTMLElement;
   getWidth: () => number;
-  isExpanded: () => boolean;
-  toggleExpanded: () => void;
-  setExpanded: (expanded: boolean) => void;
   addTab: (tab: MinimizedTab) => void;
   removeTab: (tabId: string) => void;
   updateTabTitle: (tabId: string, title: string, leftTitle?: string, rightTitle?: string) => void;
@@ -116,7 +113,6 @@ export function createDock(
   onActivateTab?: (tab: MinimizedTab) => void,
   onCloseTab?: (tabId: string) => void,
   onNewTab?: () => void,
-  onToggleExpanded?: (expanded: boolean) => void,
   onTabDragStart?: (tab: MinimizedTab) => void,
   onTabDragEnd?: (tab: MinimizedTab, x: number, y: number, targetTabId?: string) => void,
   _onTabDropOnTab?: (sourceTabId: string, targetTabId: string) => void,
@@ -131,11 +127,9 @@ export function createDock(
 
   const tabsMap = new Map<string, MinimizedTab>();
   let currentActiveTabId: string | null = null;
-  let isExpanded = false;
   let isMediaActiveState = false;
   let isMediaPlayingState = false;
   let isBookmarkActiveState = false;
-  let isHistoryActiveState = false;
   let isPerformanceActiveState = false;
   let currentPerformancePreset: "battery" | "balanced" | "performance" = "balanced";
 
@@ -213,18 +207,6 @@ export function createDock(
     }
   };
 
-  const updateHistoryButtonUI = () => {
-    const histBtn = aside.querySelector("#dock-btn-history");
-    if (!histBtn) return;
-    if (isHistoryActiveState) {
-      histBtn.classList.add("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
-      histBtn.classList.remove("text-[#e2bfb4]");
-    } else {
-      histBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
-      histBtn.classList.add("text-[#e2bfb4]");
-    }
-  };
-
   const updateMediaButtonUI = () => {
     const mediaBtn = aside.querySelector("#dock-btn-media");
     const indicator = aside.querySelector("#dock-media-indicator");
@@ -254,181 +236,72 @@ export function createDock(
   };
 
   const updateShell = () => {
-    if (!isExpanded) {
-      aside.className =
-        "fixed left-0 top-20 bottom-0 w-16 bg-[#0e0e0e] z-40 flex flex-col py-3.5 justify-between border-r border-[#202020] shadow-[2px_0_12px_rgba(0,0,0,0.4)] select-none overflow-hidden transition-[width] duration-200 ease-out";
+    aside.className =
+      "fixed left-0 top-20 bottom-0 w-16 bg-[#0e0e0e] z-40 flex flex-col py-3.5 justify-between border-r border-[#202020] shadow-[2px_0_12px_rgba(0,0,0,0.4)] select-none overflow-hidden";
 
-      aside.innerHTML = `
-        <!-- Top Navigation & Tabs Section -->
-        <div class="flex flex-col items-center w-full px-2 gap-2 flex-1 min-h-0 overflow-y-auto">
-          <!-- 2x2 Grid View, Add & Toggle Buttons -->
-          <nav class="flex flex-col items-center gap-2 w-full shrink-0">
-            <!-- Workspaces 2x2 Grid Button -->
-            <button
-              id="dock-btn-workspaces"
-              title="YoonSpace"
-              class="dock-item relative w-11 h-11 rounded-xl flex items-center justify-center transition-all text-[#FFDBD0] bg-[#222224] hover:bg-[#2c2c30] cursor-pointer shadow-sm shrink-0"
-            >
-              <span class="material-symbols-outlined text-[22px]">grid_view</span>
-            </button>
-
-            <!-- Bookmarks Button -->
-            <button
-              id="dock-btn-add"
-              title="Bookmarks (Ctrl+D)"
-              class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
-            >
-              <span class="material-symbols-outlined text-[22px]">bookmarks</span>
-            </button>
-
-            <!-- History Button -->
-            <button
-              id="dock-btn-history"
-              title="History (Ctrl+H)"
-              class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
-            >
-              <span class="material-symbols-outlined text-[22px]">history</span>
-            </button>
-
-            <!-- Expand Toggle Button -->
-            <button
-              id="dock-btn-toggle"
-              title="Expand Sidebar (Ctrl+B)"
-              class="dock-item w-11 h-6 rounded-md flex items-center justify-center text-[#707076] hover:text-[#e5e2e1] hover:bg-[#202022] transition-colors cursor-pointer shrink-0"
-            >
-              <span class="material-symbols-outlined text-[17px]">dock_to_right</span>
-            </button>
-          </nav>
-
-          <!-- Divider line below top buttons -->
-          <div class="w-11 h-px bg-[#202020] my-0.5 shrink-0"></div>
-
-          <!-- Web Tabs Container -->
-          <div id="dock-tabs-list" class="flex flex-col items-center gap-2 w-full"></div>
-        </div>
-
-        <!-- Bottom Settings & Media Actions -->
-        <div class="flex flex-col items-center w-full px-2 gap-2 pt-2 shrink-0">
-          <!-- Yoon Performance Button -->
+    aside.innerHTML = `
+      <!-- Top Navigation & Tabs Section -->
+      <div class="flex flex-col items-center w-full px-2 gap-2 flex-1 min-h-0 overflow-y-auto">
+        <!-- 2x2 Grid View, Add Buttons -->
+        <nav class="flex flex-col items-center gap-2 w-full shrink-0">
+          <!-- Workspaces 2x2 Grid Button -->
           <button
-            id="dock-btn-performance"
-            title="Yoon Performance"
-            class="dock-item relative w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
+            id="dock-btn-workspaces"
+            title="YoonSpace"
+            class="dock-item relative w-11 h-11 rounded-xl flex items-center justify-center transition-all text-[#FFDBD0] bg-[#222224] hover:bg-[#2c2c30] cursor-pointer shadow-sm shrink-0"
           >
-            <span id="dock-performance-icon" class="material-symbols-outlined text-[22px]">speed</span>
-            <span id="dock-performance-indicator" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-[#38bdf8] ring-2 ring-[#0e0e0e]"></span>
+            <span class="material-symbols-outlined text-[22px]">grid_view</span>
           </button>
 
-          <!-- Music / Media Control Button -->
-          <button
-            id="dock-btn-media"
-            title="Music & Media Control"
-            class="dock-item relative w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
-          >
-            <span id="dock-media-icon" class="material-symbols-outlined text-[22px]">music_note</span>
-            <span id="dock-media-indicator" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-[#f85e2a] ring-2 ring-[#0e0e0e] animate-pulse"></span>
-          </button>
-
-          <!-- Settings Button -->
-          <button
-            id="dock-btn-settings"
-            title="Browser Settings"
-            class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
-          >
-            <span class="material-symbols-outlined text-[22px]">settings</span>
-          </button>
-        </div>
-      `;
-    } else {
-      aside.className =
-        "fixed left-0 top-20 bottom-0 w-[220px] bg-[#0e0e0e] z-40 flex flex-col py-3.5 px-2.5 justify-between border-r border-[#202020] shadow-[2px_0_16px_rgba(0,0,0,0.5)] select-none overflow-hidden transition-[width] duration-200 ease-out";
-
-      aside.innerHTML = `
-        <!-- Top Navigation & Tabs Section (Arc / Zen Style) -->
-        <div class="flex flex-col items-start w-full gap-2 flex-1 min-h-0 overflow-y-auto">
-          <!-- Top Row: Workspaces label + Collapse button -->
-          <div class="flex items-center justify-between w-full shrink-0">
-            <button
-              id="dock-btn-workspaces"
-              title="YoonSpace"
-              class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[#FFDBD0] bg-[#222224] hover:bg-[#2c2c30] transition-colors cursor-pointer text-xs font-semibold shadow-sm"
-            >
-              <span class="material-symbols-outlined text-[19px]">grid_view</span>
-              <span>YoonSpace</span>
-            </button>
-
-            <button
-              id="dock-btn-toggle"
-              title="Collapse Sidebar (Ctrl+B)"
-              class="w-7 h-7 rounded-lg flex items-center justify-center text-[#88888e] hover:text-[#e5e2e1] hover:bg-[#202022] transition-colors cursor-pointer"
-            >
-              <span class="material-symbols-outlined text-[18px]">dock_to_left</span>
-            </button>
-          </div>
-
-          <!-- Bookmarks full row button -->
+          <!-- Bookmarks Button -->
           <button
             id="dock-btn-add"
             title="Bookmarks (Ctrl+D)"
-            class="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] border border-[#2b2b2e] hover:border-[#3d3d42] transition-colors cursor-pointer text-xs font-medium shrink-0"
+            class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
           >
-            <span class="material-symbols-outlined text-[17px]">bookmarks</span>
-            <span class="truncate">Bookmarks</span>
+            <span class="material-symbols-outlined text-[22px]">bookmarks</span>
           </button>
+        </nav>
 
-          <!-- History full row button -->
-          <button
-            id="dock-btn-history"
-            title="History (Ctrl+H)"
-            class="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] border border-[#2b2b2e] hover:border-[#3d3d42] transition-colors cursor-pointer text-xs font-medium shrink-0"
-          >
-            <span class="material-symbols-outlined text-[17px]">history</span>
-            <span class="truncate">History</span>
-          </button>
+        <!-- Divider line below top buttons -->
+        <div class="w-11 h-px bg-[#202020] my-0.5 shrink-0"></div>
 
-          <!-- Divider line below top buttons -->
-          <div class="w-full h-px bg-[#202020] my-0.5 shrink-0"></div>
+        <!-- Web Tabs Container -->
+        <div id="dock-tabs-list" class="flex flex-col items-center gap-2 w-full"></div>
+      </div>
 
-          <!-- Web Tabs Container -->
-          <div id="dock-tabs-list" class="flex flex-col items-start gap-1.5 w-full"></div>
-        </div>
+      <!-- Bottom Settings & Media Actions -->
+      <div class="flex flex-col items-center w-full px-2 gap-2 pt-2 shrink-0">
+        <!-- Yoon Performance Button -->
+        <button
+          id="dock-btn-performance"
+          title="Yoon Performance"
+          class="dock-item relative w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
+        >
+          <span id="dock-performance-icon" class="material-symbols-outlined text-[22px]">speed</span>
+          <span id="dock-performance-indicator" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-[#38bdf8] ring-2 ring-[#0e0e0e]"></span>
+        </button>
 
-        <!-- Bottom Settings & Media Actions -->
-        <div class="flex flex-col items-start w-full gap-1.5 pt-2 shrink-0">
-          <!-- Yoon Performance Button -->
-          <button
-            id="dock-btn-performance"
-            title="Yoon Performance"
-            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] transition-colors cursor-pointer text-xs font-medium relative"
-          >
-            <span id="dock-performance-icon" class="material-symbols-outlined text-[18px]">speed</span>
-            <span class="flex-1 text-left truncate">Performance</span>
-            <span id="dock-performance-badge" class="px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-[#132838] text-[#38bdf8] border border-[#1e4868]">Balanced</span>
-          </button>
+        <!-- Music / Media Control Button -->
+        <button
+          id="dock-btn-media"
+          title="Music & Media Control"
+          class="dock-item relative w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
+        >
+          <span id="dock-media-icon" class="material-symbols-outlined text-[22px]">music_note</span>
+          <span id="dock-media-indicator" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-[#f85e2a] ring-2 ring-[#0e0e0e] animate-pulse"></span>
+        </button>
 
-          <!-- Music / Media Control Button -->
-          <button
-            id="dock-btn-media"
-            title="Music & Media Control"
-            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] transition-colors cursor-pointer text-xs font-medium relative"
-          >
-            <span id="dock-media-icon" class="material-symbols-outlined text-[18px]">music_note</span>
-            <span class="flex-1 text-left truncate">Music &amp; Media</span>
-            <span id="dock-media-indicator" class="hidden w-2 h-2 rounded-full bg-[#f85e2a] animate-pulse mr-1"></span>
-          </button>
-
-          <!-- Settings Button -->
-          <button
-            id="dock-btn-settings"
-            title="Browser Settings"
-            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] transition-colors cursor-pointer text-xs font-medium"
-          >
-            <span class="material-symbols-outlined text-[18px]">settings</span>
-            <span>Settings</span>
-          </button>
-        </div>
-      `;
-    }
+        <!-- Settings Button -->
+        <button
+          id="dock-btn-settings"
+          title="Browser Settings"
+          class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
+        >
+          <span class="material-symbols-outlined text-[22px]">settings</span>
+        </button>
+      </div>
+    `;
 
     // Attach common navigation button handlers
     aside.querySelector("#dock-btn-workspaces")?.addEventListener("click", () => {
@@ -444,10 +317,6 @@ export function createDock(
       }
     });
 
-    aside.querySelector("#dock-btn-history")?.addEventListener("click", () => {
-      onSelectTab("history");
-    });
-
     aside.querySelector("#dock-btn-performance")?.addEventListener("click", () => {
       onTogglePerformance?.();
     });
@@ -460,14 +329,9 @@ export function createDock(
       onSelectTab("settings");
     });
 
-    aside.querySelector("#dock-btn-toggle")?.addEventListener("click", () => {
-      toggleExpanded();
-    });
-
     updatePerformanceButtonUI();
     updateMediaButtonUI();
     updateBookmarkButtonUI();
-    updateHistoryButtonUI();
   };
 
   const updateDockDropHighlight = (x: number, y: number, sourceWrapper: HTMLElement) => {
@@ -621,112 +485,52 @@ export function createDock(
       p.addEventListener("click", handleTabClick);
     };
 
-    if (!isExpanded) {
-      // COMPACT ICON RAIL (64px)
-      wrapper.className = "dock-tab-wrapper relative w-11 h-11 shrink-0 group select-none touch-none cursor-grab active:cursor-grabbing";
-      const pill = document.createElement("div");
-      pill.id = `dock-tab-${tab.id}`;
-      pill.className = `dock-tab-pill relative w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer select-none touch-none transition-all duration-150 overflow-hidden ${
-        isActive
-          ? "bg-[#f85e2a]/15 border-2 border-[#f85e2a] text-[#e5e2e1] shadow-[0_0_12px_rgba(248,94,42,0.25)]"
-          : "bg-[#1a1a1c] border border-[#2b2b2e] text-[#e2bfb4] hover:border-[#3d3d42] hover:bg-[#202022]"
-      }`;
+    // COMPACT ICON RAIL (64px)
+    wrapper.className = "dock-tab-wrapper relative w-11 h-11 shrink-0 group select-none touch-none cursor-grab active:cursor-grabbing";
+    const pill = document.createElement("div");
+    pill.id = `dock-tab-${tab.id}`;
+    pill.className = `dock-tab-pill relative w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer select-none touch-none transition-all duration-150 overflow-hidden ${
+      isActive
+        ? "bg-[#f85e2a]/15 border-2 border-[#f85e2a] text-[#e5e2e1] shadow-[0_0_12px_rgba(248,94,42,0.25)]"
+        : "bg-[#1a1a1c] border border-[#2b2b2e] text-[#e2bfb4] hover:border-[#3d3d42] hover:bg-[#202022]"
+    }`;
 
-      pill.innerHTML = `
-        <div class="dock-tab-icon-container flex items-center justify-center shrink-0 w-10 h-10">
-          ${iconsHtml}
-        </div>
-        <button
-          type="button"
-          class="tab-close-btn absolute top-1 right-1 w-4 h-4 rounded-full bg-[#242428] border border-[#45454a] text-[#aa8a80] hover:text-[#ffb4ab] hover:bg-[#93000a] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150 shadow-sm cursor-pointer z-30"
-          title="Close tab"
-          draggable="false"
-        >
-          <svg width="7" height="7" viewBox="0 0 10 10" fill="none">
-            <path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-          </svg>
-        </button>
-      `;
+    pill.innerHTML = `
+      <div class="dock-tab-icon-container flex items-center justify-center shrink-0 w-10 h-10">
+        ${iconsHtml}
+      </div>
+      <button
+        type="button"
+        class="tab-close-btn absolute top-1 right-1 w-4 h-4 rounded-full bg-[#242428] border border-[#45454a] text-[#aa8a80] hover:text-[#ffb4ab] hover:bg-[#93000a] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150 shadow-sm cursor-pointer z-30"
+        title="Close tab"
+        draggable="false"
+      >
+        <svg width="7" height="7" viewBox="0 0 10 10" fill="none">
+          <path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </button>
+    `;
 
-      const closeBtn = pill.querySelector(".tab-close-btn") as HTMLElement | null;
-      if (closeBtn) {
-        closeBtn.draggable = false;
-        closeBtn.addEventListener("mousedown", (e) => e.stopPropagation());
-        closeBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          onCloseTab?.(tab.id);
-        });
-      }
-
-      wrapper.addEventListener("auxclick", (e) => {
-        if (e.button === 1) {
-          e.preventDefault();
-          onCloseTab?.(tab.id);
-        }
+    const closeBtn = pill.querySelector(".tab-close-btn") as HTMLElement | null;
+    if (closeBtn) {
+      closeBtn.draggable = false;
+      closeBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+      closeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        onCloseTab?.(tab.id);
       });
-
-      attachPointerAndDrag(pill);
-      wrapper.appendChild(pill);
-      return wrapper;
-    } else {
-      // EXPANDED ARC / ZEN SIDEBAR (220px)
-      wrapper.className = "dock-tab-wrapper relative w-full h-10 shrink-0 group select-none touch-none cursor-grab active:cursor-grabbing";
-      const pill = document.createElement("div");
-      pill.id = `dock-tab-${tab.id}`;
-      pill.className = `dock-tab-pill relative w-full h-10 px-2 rounded-xl flex items-center cursor-pointer select-none touch-none transition-all duration-150 overflow-hidden ${
-        isActive
-          ? "bg-[#261f1c] border-2 border-[#f85e2a] text-[#e5e2e1] shadow-[0_4px_16px_rgba(248,94,42,0.25)]"
-          : "bg-[#161618] border border-[#262629] text-[#c5c2c1] hover:border-[#38383c] hover:bg-[#202022]"
-      }`;
-
-      pill.innerHTML = `
-        <!-- Left Icon Container -->
-        <div class="dock-tab-icon-container flex items-center justify-center shrink-0 w-6 h-6 mr-1.5">
-          ${iconsHtml}
-        </div>
-
-        <!-- Vertical Divider -->
-        <div class="w-px h-3.5 bg-[#3d3d40] mr-2 shrink-0"></div>
-
-        <!-- Truncated Tab Title -->
-        <span class="tab-title-text truncate text-xs font-medium text-[#e5e2e1] flex-1 text-left tracking-tight select-none">
-          ${escapeHtml(tab.title)}
-        </span>
-
-        <!-- Dedicated Close Button ✕ -->
-        <button
-          type="button"
-          class="tab-close-btn w-5 h-5 rounded-md flex items-center justify-center text-[#aa8a80] hover:text-[#ffb4ab] hover:bg-[#93000a]/40 ml-1 shrink-0 opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
-          title="Close tab"
-          draggable="false"
-        >
-          <svg width="8" height="8" viewBox="0 0 10 10" fill="none">
-            <path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-          </svg>
-        </button>
-      `;
-
-      const closeBtn = pill.querySelector(".tab-close-btn") as HTMLElement | null;
-      if (closeBtn) {
-        closeBtn.draggable = false;
-        closeBtn.addEventListener("mousedown", (e) => e.stopPropagation());
-        closeBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          onCloseTab?.(tab.id);
-        });
-      }
-
-      wrapper.addEventListener("auxclick", (e) => {
-        if (e.button === 1) {
-          e.preventDefault();
-          onCloseTab?.(tab.id);
-        }
-      });
-
-      attachPointerAndDrag(pill);
-      wrapper.appendChild(pill);
-      return wrapper;
     }
+
+    wrapper.addEventListener("auxclick", (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        onCloseTab?.(tab.id);
+      }
+    });
+
+    attachPointerAndDrag(pill);
+    wrapper.appendChild(pill);
+    return wrapper;
   };
 
   const renderTabs = () => {
@@ -738,17 +542,6 @@ export function createDock(
       const el = createTabElement(tab, isActive);
       tabsContainer.appendChild(el);
     });
-  };
-
-  const setExpanded = (expanded: boolean) => {
-    isExpanded = expanded;
-    updateShell();
-    renderTabs();
-    onToggleExpanded?.(isExpanded);
-  };
-
-  const toggleExpanded = () => {
-    setExpanded(!isExpanded);
   };
 
   // Initial shell render
@@ -847,10 +640,7 @@ export function createDock(
 
   return {
     element: aside,
-    getWidth: () => (isExpanded ? 220 : 64),
-    isExpanded: () => isExpanded,
-    toggleExpanded,
-    setExpanded,
+    getWidth: () => 64,
     addTab,
     removeTab,
     updateTabTitle,
