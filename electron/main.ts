@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { app, BaseWindow, ipcMain, protocol, WebContentsView } from "electron";
+import { app, BaseWindow, ipcMain, protocol, session, WebContentsView } from "electron";
 import * as fs from "fs";
 import * as path from "path";
 import type {
@@ -510,6 +510,14 @@ function createMainWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  // Strip Electron/yoonspace tokens so sites like WhatsApp Web recognize Chromium as standard Chrome
+  const cleanUa = session.defaultSession
+    .getUserAgent()
+    .replace(/\s*yoonspace\/[^\s]+/gi, "")
+    .replace(/\s*Electron\/[^\s]+/gi, "");
+  session.defaultSession.setUserAgent(cleanUa);
+  app.userAgentFallback = cleanUa;
+
   protocol.handle("wallpaper", (request) => {
     try {
       const u = new URL(request.url);
