@@ -1064,11 +1064,35 @@ export function closeTab(tabId: string): void {
   if (entry.isSplit || activeTabId === tabId) {
     hideSplitDivider();
   }
+  const hadMedia =
+    lastMediaTabId === tabId ||
+    [entry.single, entry.left, entry.right].some(
+      (v) => v && !v.webContents.isDestroyed() && activeTabMediaIds.has(v.webContents.id)
+    );
+  for (const v of [entry.single, entry.left, entry.right]) {
+    if (v && !v.webContents.isDestroyed()) {
+      activeTabMediaIds.delete(v.webContents.id);
+    }
+  }
   destroyView(entry.single);
   destroyView(entry.left);
   destroyView(entry.right);
   tabs.delete(tabId);
   if (activeTabId === tabId) activeTabId = null;
+  if (hadMedia) {
+    if (lastMediaTabId === tabId) lastMediaTabId = null;
+    emitToUI("webview-media-state", {
+      tabId,
+      hasMedia: false,
+      isPlaying: false,
+      currentTime: 0,
+      duration: 0,
+      volume: 1,
+      muted: false,
+      title: "",
+      artist: "",
+    });
+  }
 }
 
 export function closeSplit(): void {

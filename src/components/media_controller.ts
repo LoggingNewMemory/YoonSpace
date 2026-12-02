@@ -717,9 +717,15 @@ export function createMediaController(
 
   function updateMediaState(state: WebviewMediaState) {
     if (!state.hasMedia) {
-      if (isTabMediaPlaying || tabMediaDuration > 0) {
+      if (!state.tabId || state.tabId === mediaSourceTabId || isTabMediaPlaying || tabMediaDuration > 0) {
         mediaSourceTabId = null;
+        isTabMediaPlaying = false;
         resetMediaProgressUI();
+        if (activeTabReference && state.tabId === activeTabReference.id) {
+          activeTabReference = null;
+        }
+        updateTabInfo(activeTabReference);
+        notifyOverallMediaState();
       }
       return;
     }
