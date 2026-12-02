@@ -17,8 +17,20 @@
 
 set -euo pipefail
 
+VERSION="1.0-Alpha"
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
+
+echo "==> Syncing version ($VERSION) to package.json..."
+node -e '
+  const fs = require("fs");
+  const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+  if (pkg.version !== process.argv[1]) {
+    pkg.version = process.argv[1];
+    fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+  }
+' "$VERSION"
 
 REBUILD_SHIELD=0
 if [[ "${1:-}" == "--rebuild-shield" ]]; then

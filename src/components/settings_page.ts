@@ -70,7 +70,7 @@ export function createSettingsPage(
         </div>
       </div>
 
-      <span class="text-xs font-mono text-[#aa8a80] bg-[#1c1c20] border border-[#2e2e34] px-2.5 py-1 rounded-lg">v1.0-Alpha</span>
+      <span class="text-xs font-mono text-[#aa8a80] bg-[#1c1c20] border border-[#2e2e34] px-2.5 py-1 rounded-lg">v${__APP_VERSION__}</span>
     </div>
 
     <!-- Main Content Area -->
