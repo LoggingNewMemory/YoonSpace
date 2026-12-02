@@ -24,6 +24,7 @@ export interface WebBarCallbacks {
   onZoomIn?: (pane?: "single" | "left" | "right") => void;
   onZoomOut?: (pane?: "single" | "left" | "right") => void;
   onResetZoom?: (pane?: "single" | "left" | "right") => void;
+  onSelectPane?: (pane: "left" | "right") => void;
 }
 
 export interface WebBarController {
@@ -32,6 +33,7 @@ export interface WebBarController {
   setSplitMode: (leftTitle: string, rightTitle: string, initialRatio?: number) => void;
   setSplitRatio: (ratio: number) => void;
   getSplitRatio: () => number;
+  setActiveSplitPane: (pane: "left" | "right") => void;
   setTitle: (title: string) => void;
   setLeftTitle: (title: string) => void;
   setRightTitle: (title: string) => void;
@@ -384,6 +386,35 @@ export function createWebBar(
     callbacks.onResetZoom?.("right");
   });
 
+  const setActiveSplitPane = (pane: "left" | "right") => {
+    if (leftTitleEl) {
+      leftTitleEl.classList.toggle("text-[#ffb59e]", pane === "left");
+      leftTitleEl.classList.toggle("text-[#d1d5db]", pane !== "left");
+    }
+    if (rightTitleEl) {
+      rightTitleEl.classList.toggle("text-[#ffb59e]", pane === "right");
+      rightTitleEl.classList.toggle("text-[#d1d5db]", pane !== "right");
+    }
+  };
+
+  leftPaneEl?.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement)?.closest("button")) return;
+    setActiveSplitPane("left");
+    callbacks.onSelectPane?.("left");
+  });
+
+  rightPaneEl?.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement)?.closest("button")) return;
+    setActiveSplitPane("right");
+    callbacks.onSelectPane?.("right");
+  });
+
+  singleTitleEl?.addEventListener("click", () => {
+    const omnibar = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
+    omnibar?.focus();
+    omnibar?.select();
+  });
+
   container.querySelector("#btn-web-left-min")?.addEventListener("click", (e) => {
     e.stopPropagation();
     if (callbacks.onMinimizeLeft) {
@@ -545,6 +576,7 @@ export function createWebBar(
     setSplitMode,
     setSplitRatio,
     getSplitRatio,
+    setActiveSplitPane,
     setTitle: (title: string) => {
       if (currentMode === "split") {
         if (title.includes("|")) {

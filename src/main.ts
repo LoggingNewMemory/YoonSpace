@@ -73,6 +73,7 @@ import type { HistoryItem } from "./types";
 let currentConfig: AppConfig;
 let isViewOpen = false;
 let activeTab: MinimizedTab | null = null;
+let activeSplitPane: "left" | "right" = "left";
 let dock: DockController;
 let webBar: WebBarController;
 let isShieldOpen = false;
@@ -248,7 +249,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
   const displayTitle = deriveTitleFromInput(query);
   recordSearchHistory(query, targetUrl, displayTitle);
 
-  // If a single tab is currently active and open, navigate it in-place instead of creating a new tab!
+  // If a single or split tab is currently active and open, navigate in-place instead of creating a new tab!
   if (!forceNewTab && isViewOpen && activeTab && !activeTab.isSplit) {
     activeTab.url = targetUrl;
     activeTab.query = query;
@@ -268,6 +269,34 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
       updateShieldForTab(activeTab);
     } catch (e) {
       console.error("Failed to navigate current tab:", e);
+    }
+    return;
+  }
+
+  if (!forceNewTab && isViewOpen && activeTab && activeTab.isSplit) {
+    const pane = activeSplitPane;
+    if (pane === "left") {
+      activeTab.leftUrl = targetUrl;
+      activeTab.leftTitle = displayTitle;
+      webBar.setLeftTitle(displayTitle);
+    } else {
+      activeTab.rightUrl = targetUrl;
+      activeTab.rightTitle = displayTitle;
+      webBar.setRightTitle(displayTitle);
+    }
+    const combined = `${activeTab.leftTitle || "Left"} | ${activeTab.rightTitle || "Right"}`;
+    activeTab.title = combined;
+    dock.updateTabTitle(activeTab.id, combined, activeTab.leftTitle, activeTab.rightTitle);
+    webBar.startProgress(pane);
+    const headerEl = document.querySelector("header") as any;
+    headerEl?.setLoading?.(true);
+    setOmnibarText(targetUrl);
+
+    try {
+      await tauriIpc.navigateSplit(pane, targetUrl);
+      updateShieldForTab(activeTab);
+    } catch (e) {
+      console.error(`Failed to navigate split ${pane} pane:`, e);
     }
     return;
   }
@@ -1422,6 +1451,16 @@ async function init() {
     onZoomIn: handleZoomIn,
     onZoomOut: handleZoomOut,
     onResetZoom: handleZoomReset,
+    onSelectPane: (pane) => {
+      activeSplitPane = pane;
+      if (activeTab && activeTab.isSplit) {
+        const url = pane === "left" ? activeTab.leftUrl : activeTab.rightUrl;
+        if (url) setOmnibarText(url);
+      }
+      const omnibar = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
+      omnibar?.focus();
+      omnibar?.select();
+    },
   });
   app.appendChild(webBar.element);
 
@@ -2094,6 +2133,19 @@ async function init() {
       else void handleOpenHistory(isSettingsOpen);
     }
   });
+
+  // 14. Sync active split pane & omnibar URL when clicking inside left/right Chromium pane
+  tauriIpc.listen<{ tab_id: string; pane: "left" | "right" }>(
+    "webview-split-pane-focused",
+    (event) => {
+      const { tab_id, pane } = event.payload || {};
+      if (!isViewOpen || !activeTab || !activeTab.isSplit || activeTab.id !== tab_id) return;
+      activeSplitPane = pane;
+      webBar.setActiveSplitPane(pane);
+      const url = pane === "left" ? activeTab.leftUrl : activeTab.rightUrl;
+      if (url) setOmnibarText(url);
+    }
+  );
 
   startTelemetryLoop();
   (window as any).tauriIpc = tauriIpc;

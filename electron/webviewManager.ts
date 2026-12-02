@@ -439,6 +439,13 @@ function createBrowserView(
     }
   });
 
+  wc.on("focus", () => {
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    if (meta.pane === "left" || meta.pane === "right") {
+      emitToUI("webview-split-pane-focused", { tab_id: meta.tabId, pane: meta.pane });
+    }
+  });
+
   wc.on("destroyed", () => {
     viewMeta.delete(wc.id);
     unregisterShieldWebContents(wc.id);
