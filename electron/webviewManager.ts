@@ -330,13 +330,21 @@ function createBrowserView(
     });
   });
 
-  wc.on("did-fail-load", (_ev, errorCode) => {
-    if (errorCode === -3) return; // ERR_ABORTED
+  wc.on("did-stop-loading", () => {
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     emitToUI("webview-load-progress", {
       tab_id: getFullId(meta),
       progress: 1.0,
-      status: "failed",
+      status: "finished",
+    });
+  });
+
+  wc.on("did-fail-load", (_ev, errorCode) => {
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    emitToUI("webview-load-progress", {
+      tab_id: getFullId(meta),
+      progress: 1.0,
+      status: errorCode === -3 ? "finished" : "failed",
     });
   });
 
