@@ -56,7 +56,7 @@ window.addEventListener("message", (event) => {
 });
 
 const pageUrl = location.href;
-if (pageUrl.startsWith("http://") || pageUrl.startsWith("https://")) {
+if (window === window.top && (pageUrl.startsWith("http://") || pageUrl.startsWith("https://"))) {
   // Ensure navigator.userAgentData never leaks "Electron" or "yoonspace" to auth providers (e.g. Google Sign-In)
   const uaCompatScript = `(() => {
     if (window.__YOONSPACE_UA_COMPAT__) return;

@@ -175,6 +175,7 @@ function createBrowserView(
   const wc = view.webContents;
   wc.setMaxListeners(30);
   setViewMeta(view, initialTabId, initialPane);
+  setupMediaEvents(wc, initialTabId);
   trackExtensionTab(wc, getMainWindow());
 
   wc.setZoomFactor(initialZoom);
@@ -478,6 +479,7 @@ function createBrowserView(
   });
 
   wc.on("destroyed", () => {
+    activeTabMediaIds.delete(wc.id);
     untrackExtensionTab(wc);
     viewMeta.delete(wc.id);
     unregisterShieldWebContents(wc.id);
@@ -486,9 +488,29 @@ function createBrowserView(
   return view;
 }
 
-// Poll media state across all open tabs every 1s so background audio (e.g. YouTube) stays controllable
+const activeTabMediaIds = new Set<number>();
+
+// Event-driven media tracking: avoid polling executeJavaScript on tabs with no media
+function setupMediaEvents(wc: WebContents, rootTabId: string): void {
+  wc.on("media-started-playing", () => {
+    activeTabMediaIds.add(wc.id);
+    lastMediaTabId = rootTabId;
+  });
+  wc.on("media-paused", () => {
+    void wc
+      .executeJavaScript("window.__YOONSPACE_GET_MEDIA_STATE__ && window.__YOONSPACE_GET_MEDIA_STATE__()")
+      .then((state) => {
+        if (state && (state as { hasMedia?: boolean }).hasMedia) {
+          emitToUI("webview-media-state", { ...(state as object), tabId: rootTabId });
+        }
+      })
+      .catch(() => {});
+  });
+}
+
+// Poll media state ONLY for tabs that have active/audible media
 setInterval(() => {
-  if (tabs.size === 0) return;
+  if (tabs.size === 0 || activeTabMediaIds.size === 0) return;
 
   const jobs: Array<Promise<{ rootTabId: string; isActive: boolean; state: { hasMedia?: boolean; isPlaying?: boolean } | null }>> = [];
 
@@ -496,7 +518,8 @@ setInterval(() => {
     if (entry.suspended) continue;
     const wcs = [entry.single, entry.left, entry.right]
       .filter((v): v is WebContentsView => Boolean(v && !v.webContents.isDestroyed()))
-      .map((v) => v.webContents);
+      .map((v) => v.webContents)
+      .filter((wc) => activeTabMediaIds.has(wc.id) || wc.isCurrentlyAudible());
 
     for (const wc of wcs) {
       jobs.push(
@@ -511,6 +534,8 @@ setInterval(() => {
       );
     }
   }
+
+  if (jobs.length === 0) return;
 
   void Promise.all(jobs).then((results) => {
     const withMedia = results.filter((r) => r.state && r.state.hasMedia);

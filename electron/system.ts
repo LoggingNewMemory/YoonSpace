@@ -171,7 +171,14 @@ function collectYoonSpacePids(): number[] {
   return Array.from(pids);
 }
 
+let cachedTelemetry: { at: number; stats: MemoryStats } | null = null;
+
 export function getTelemetry(): MemoryStats {
+  const now = Date.now();
+  if (cachedTelemetry && now - cachedTelemetry.at < 4000) {
+    return cachedTelemetry.stats;
+  }
+
   let totalPssKb = 0;
   let totalPrivateKb = 0;
   let totalRssKb = 0;
@@ -210,13 +217,15 @@ export function getTelemetry(): MemoryStats {
     ? Math.max(0, Math.round((truePssMb - privateMb) * 10) / 10)
     : Math.max(0, Math.round(((totalRssKb - totalPrivateKb) / 1024) * 10) / 10);
 
-  return {
+  const stats: MemoryStats = {
     resident_mb: privateMb,
     total_rss_mb: truePssMb,
     shared_mb: sharedMb,
     virtual_mb: Math.round((totalRssKb / 1024) * 10) / 10,
     gpu_renderer: getActiveGpuName(),
   };
+  cachedTelemetry = { at: now, stats };
+  return stats;
 }
 
 export function getPerformanceInfo(): PerformanceInfo {
