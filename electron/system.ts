@@ -142,31 +142,79 @@ function presetToProfile(preset: PerformancePreset): string {
   return "balanced";
 }
 
+function collectYoonSpacePids(): number[] {
+  const pids = new Set<number>([process.pid]);
+  try {
+    for (const m of app.getAppMetrics()) {
+      if (m.pid) pids.add(m.pid);
+    }
+  } catch {}
+  const queue = Array.from(pids);
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    const taskDir = `/proc/${cur}/task`;
+    try {
+      for (const tid of fs.readdirSync(taskDir)) {
+        const chFile = `${taskDir}/${tid}/children`;
+        if (fs.existsSync(chFile)) {
+          for (const part of fs.readFileSync(chFile, "utf-8").trim().split(/\s+/)) {
+            const childPid = parseInt(part, 10);
+            if (childPid > 0 && !pids.has(childPid)) {
+              pids.add(childPid);
+              queue.push(childPid);
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+  return Array.from(pids);
+}
+
 export function getTelemetry(): MemoryStats {
+  let totalPssKb = 0;
+  let totalPrivateKb = 0;
   let totalRssKb = 0;
-  let totalAnonKb = 0;
-  let totalSharedKb = 0;
-  let totalVmKb = 0;
+  let parsedSmaps = false;
 
   try {
-    const metrics = app.getAppMetrics();
-    for (const m of metrics) {
-      totalRssKb += m.memory.workingSetSize || 0;
-      totalAnonKb += m.memory.privateBytes || m.memory.workingSetSize || 0;
-      totalSharedKb += Math.max(0, (m.memory.workingSetSize || 0) - (m.memory.privateBytes || 0));
-      totalVmKb += m.memory.workingSetSize || 0;
+    const pids = collectYoonSpacePids();
+    for (const pid of pids) {
+      const smapsPath = `/proc/${pid}/smaps_rollup`;
+      if (fs.existsSync(smapsPath)) {
+        try {
+          const raw = fs.readFileSync(smapsPath, "utf-8");
+          parsedSmaps = true;
+          for (const line of raw.split("\n")) {
+            if (line.startsWith("Pss:")) totalPssKb += parseInt(line.split(/\s+/)[1] || "0", 10);
+            else if (line.startsWith("Rss:")) totalRssKb += parseInt(line.split(/\s+/)[1] || "0", 10);
+            else if (line.startsWith("Private_Dirty:") || line.startsWith("Private_Clean:")) {
+              totalPrivateKb += parseInt(line.split(/\s+/)[1] || "0", 10);
+            }
+          }
+        } catch {
+          // ignore unreadable pid
+        }
+      }
     }
   } catch {
     const mem = process.memoryUsage();
     totalRssKb = mem.rss / 1024;
-    totalAnonKb = mem.heapUsed / 1024;
+    totalPrivateKb = mem.heapUsed / 1024;
+    totalPssKb = totalRssKb;
   }
 
+  const truePssMb = Math.round((totalPssKb / 1024) * 10) / 10;
+  const privateMb = Math.round((totalPrivateKb / 1024) * 10) / 10;
+  const sharedMb = parsedSmaps
+    ? Math.max(0, Math.round((truePssMb - privateMb) * 10) / 10)
+    : Math.max(0, Math.round(((totalRssKb - totalPrivateKb) / 1024) * 10) / 10);
+
   return {
-    resident_mb: Math.round((totalAnonKb / 1024) * 10) / 10,
-    total_rss_mb: Math.round((totalRssKb / 1024) * 10) / 10,
-    shared_mb: Math.round((totalSharedKb / 1024) * 10) / 10,
-    virtual_mb: Math.round((totalVmKb / 1024) * 10) / 10,
+    resident_mb: privateMb,
+    total_rss_mb: truePssMb,
+    shared_mb: sharedMb,
+    virtual_mb: Math.round((totalRssKb / 1024) * 10) / 10,
     gpu_renderer: getActiveGpuName(),
   };
 }
