@@ -131,30 +131,35 @@ pub fn attach_single_view(app: &AppHandle, tab_id: &str, bounds: SplitBounds) ->
 }
 
 pub fn is_tab_view_attached(app: &AppHandle, tab_id: &str) -> bool {
+    let check_attached = |app_handle: &AppHandle, tab_id: &str| -> bool {
+        let window = match app_handle.get_window("main") {
+            Some(w) => w,
+            None => return false,
+        };
+        let vbox = match window.default_vbox() {
+            Ok(v) => v,
+            Err(_) => return false,
+        };
+        if let Some(overlay) = vbox.children().into_iter().find_map(|c| c.dynamic_cast::<gtk::Overlay>().ok()) {
+            let main_child = overlay.child();
+            for child in overlay.children() {
+                if main_child.as_ref() != Some(&child) && !is_overlay_layer(&child) && child.widget_name().as_str() == tab_id {
+                    return true;
+                }
+            }
+        }
+        false
+    };
+
+    if gtk::glib::MainContext::default().is_owner() {
+        return check_attached(app, tab_id);
+    }
+
     let (tx, rx) = std::sync::mpsc::channel();
     let app_handle = app.clone();
     let tab_id = tab_id.to_string();
     let _ = app.run_on_main_thread(move || {
-        let res = (|| -> bool {
-            let window = match app_handle.get_window("main") {
-                Some(w) => w,
-                None => return false,
-            };
-            let vbox = match window.default_vbox() {
-                Ok(v) => v,
-                Err(_) => return false,
-            };
-            if let Some(overlay) = vbox.children().into_iter().find_map(|c| c.dynamic_cast::<gtk::Overlay>().ok()) {
-                let main_child = overlay.child();
-                for child in overlay.children() {
-                    if main_child.as_ref() != Some(&child) && !is_overlay_layer(&child) && child.widget_name().as_str() == tab_id.as_str() {
-                        return true;
-                    }
-                }
-            }
-            false
-        })();
-        let _ = tx.send(res);
+        let _ = tx.send(check_attached(&app_handle, &tab_id));
     });
     rx.recv().unwrap_or(false)
 }
@@ -790,29 +795,34 @@ pub fn remove_tab_view(app: &AppHandle, tab_id: &str) -> Result<bool, String> {
 }
 
 pub fn has_any_overlay(app: &AppHandle) -> bool {
+    let check_overlay = |app_handle: &AppHandle| -> bool {
+        let window = match app_handle.get_window("main") {
+            Some(w) => w,
+            None => return false,
+        };
+        let vbox = match window.default_vbox() {
+            Ok(v) => v,
+            Err(_) => return false,
+        };
+        if let Some(overlay) = vbox.children().into_iter().find_map(|c| c.dynamic_cast::<gtk::Overlay>().ok()) {
+            let main_child = overlay.child();
+            for child in overlay.children() {
+                if main_child.as_ref() != Some(&child) && !is_overlay_layer(&child) {
+                    return true;
+                }
+            }
+        }
+        false
+    };
+
+    if gtk::glib::MainContext::default().is_owner() {
+        return check_overlay(app);
+    }
+
     let (tx, rx) = std::sync::mpsc::channel();
     let app_handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let res = (|| -> bool {
-            let window = match app_handle.get_window("main") {
-                Some(w) => w,
-                None => return false,
-            };
-            let vbox = match window.default_vbox() {
-                Ok(v) => v,
-                Err(_) => return false,
-            };
-            if let Some(overlay) = vbox.children().into_iter().find_map(|c| c.dynamic_cast::<gtk::Overlay>().ok()) {
-                let main_child = overlay.child();
-                for child in overlay.children() {
-                    if main_child.as_ref() != Some(&child) && !is_overlay_layer(&child) {
-                        return true;
-                    }
-                }
-            }
-            false
-        })();
-        let _ = tx.send(res);
+        let _ = tx.send(check_overlay(&app_handle));
     });
     rx.recv().unwrap_or(false)
 }

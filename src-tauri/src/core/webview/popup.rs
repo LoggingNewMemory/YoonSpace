@@ -23,7 +23,7 @@ pub(super) fn attach_popup_handler(
 ) {
     use gtk::prelude::*;
     use webkit2gtk::{
-        NavigationPolicyDecisionExt, PolicyDecisionExt, URIRequestExt, WebViewExt,
+        NavigationPolicyDecisionExt, PolicyDecisionExt, SettingsExt, URIRequestExt, WebViewExt,
     };
 
     let app_popup = app_handle.clone();
@@ -55,6 +55,9 @@ pub(super) fn attach_popup_handler(
 
         // Create a related WebView so window.opener, postMessage, cookies, and WebContext are shared
         let popup_wv = webkit2gtk::WebView::with_related_view(wv);
+        if let Some(settings) = WebViewExt::settings(&popup_wv) {
+            settings.set_enable_page_cache(false);
+        }
 
         let popup_win = gtk::Window::new(gtk::WindowType::Toplevel);
         popup_win.set_default_size(520, 680);
@@ -73,43 +76,52 @@ pub(super) fn attach_popup_handler(
 
         popup_win.add(&popup_wv);
 
-        // Sync popup title & domain subtitle for OAuth security visibility
-        let header_title = header.clone();
-        let win_title = popup_win.clone();
+        // Sync popup title & domain subtitle for OAuth security visibility (weak refs avoid GObject cycles)
+        let header_title = header.downgrade();
+        let win_title = popup_win.downgrade();
         popup_wv.connect_title_notify(move |pv| {
             let title = pv
                 .title()
                 .map(|t| t.to_string())
                 .filter(|t| !t.is_empty())
                 .unwrap_or_else(|| "YoonSpace".to_string());
-            header_title.set_title(Some(&title));
-            win_title.set_title(&title);
+            if let Some(h) = header_title.upgrade() {
+                h.set_title(Some(&title));
+            }
+            if let Some(w) = win_title.upgrade() {
+                w.set_title(&title);
+            }
         });
 
-        let header_uri = header.clone();
+        let header_uri = header.downgrade();
         popup_wv.connect_uri_notify(move |pv| {
+            let Some(h) = header_uri.upgrade() else { return };
             if let Some(uri) = pv.uri() {
                 if let Ok(parsed) = url::Url::parse(uri.as_str()) {
                     if let Some(host) = parsed.host_str() {
-                        header_uri.set_subtitle(Some(host));
+                        h.set_subtitle(Some(host));
                         return;
                     }
                 }
             }
-            header_uri.set_subtitle(None);
+            h.set_subtitle(None);
         });
 
-        // Show when WebKit signals ready-to-show (and immediately map the widget)
-        let win_ready = popup_win.clone();
+        // Show when WebKit signals ready-to-show
+        let win_ready = popup_win.downgrade();
         popup_wv.connect_ready_to_show(move |_| {
-            win_ready.show_all();
-            win_ready.present();
+            if let Some(w) = win_ready.upgrade() {
+                w.show_all();
+                w.present();
+            }
         });
 
         // Close window cleanly when page calls window.close()
-        let win_close = popup_win.clone();
+        let win_close = popup_win.downgrade();
         popup_wv.connect_close(move |_| {
-            win_close.close();
+            if let Some(w) = win_close.upgrade() {
+                w.close();
+            }
         });
 
         // Apply HTTPS upgrade inside the popup (matching main webview NavigationAction behavior)
@@ -147,9 +159,6 @@ pub(super) fn attach_popup_handler(
 
         // Allow nested popups if an auth provider opens a secondary popup
         attach_popup_handler(&popup_wv, &app_popup, &tab_id_popup);
-
-        popup_win.show_all();
-        popup_win.present();
 
         Some(popup_wv.upcast())
     });

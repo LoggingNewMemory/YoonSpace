@@ -23,7 +23,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use adblock::cosmetic_filter_cache::UrlSpecificResources;
 use adblock::Engine;
 use adblock::lists::{FilterSet, ParseOptions};
@@ -87,7 +87,7 @@ struct ShieldExtrasCache {
 }
 
 pub struct ShieldManager {
-    engine: Mutex<Engine>,
+    engine: RwLock<Engine>,
     sources: SourceIndices,
     fast_domains_json: String,
     yt_scriptlet: String,
@@ -407,7 +407,7 @@ impl ShieldManager {
         let _ = shared_shield_state();
 
         Self {
-            engine: Mutex::new(engine),
+            engine: RwLock::new(engine),
             sources,
             fast_domains_json,
             yt_scriptlet,
@@ -488,7 +488,7 @@ impl ShieldManager {
         }
 
         if let Ok(req) = Request::new(url, source_url, req_type, "GET") {
-            if let Ok(engine) = self.engine.lock() {
+            if let Ok(engine) = self.engine.read() {
                 let res = engine.check_network_request(&req);
                 if res.should_block() {
                     let category = if let Some(debug_info) = &res.filter {
@@ -526,7 +526,7 @@ impl ShieldManager {
 
     /// Query adblock-rust for cosmetic CSS hide selectors and scriptlets for any given URL.
     pub fn url_cosmetic_resources(&self, url: &str) -> UrlSpecificResources {
-        if let Ok(engine) = self.engine.lock() {
+        if let Ok(engine) = self.engine.read() {
             engine.url_cosmetic_resources(url)
         } else {
             UrlSpecificResources::empty()

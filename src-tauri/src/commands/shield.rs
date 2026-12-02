@@ -119,6 +119,12 @@ pub fn record_and_emit_block(
     category: Option<ShieldCategory>,
     count: u64,
 ) {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+
+    static LAST_EMIT_BY_TAB: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+
     let manager = get_shield_manager();
     let (tab_breakdown, cat) = manager.record_blocks(tab_id, url, category, count);
     let tab_count = tab_breakdown.total;
@@ -131,6 +137,27 @@ pub fn record_and_emit_block(
     } else {
         tab_id
     };
+
+    // Throttle IPC emission per tab to prevent flooding the main UI webview during burst blocks
+    let should_emit = {
+        let map = LAST_EMIT_BY_TAB.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Ok(mut guard) = map.lock() {
+            let now = Instant::now();
+            match guard.get(root_id) {
+                Some(&last) if now.duration_since(last) < Duration::from_millis(150) => false,
+                _ => {
+                    guard.insert(root_id.to_string(), now);
+                    true
+                }
+            }
+        } else {
+            true
+        }
+    };
+
+    if !should_emit {
+        return;
+    }
 
     let _ = app.emit("shield-blocked-event", ShieldBlockEvent {
         tab_id: root_id.to_string(),

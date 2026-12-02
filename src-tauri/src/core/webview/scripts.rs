@@ -28,7 +28,7 @@ pub(super) fn get_media_observer_script(tab_id: &str) -> String {
   let lastSnapshot = "";
   let lastTimeUpdateAt = 0;
   let lastDetachedMedia = null;
-  const TIMEUPDATE_THROTTLE_MS = 300;
+  const TIMEUPDATE_THROTTLE_MS = 500;
   const trackedDetachedMedia = new WeakSet();
 
   const origVolDesc = (() => {{
@@ -109,6 +109,10 @@ pub(super) fn get_media_observer_script(tab_id: &str) -> String {
             return origVolDesc.set.call(this, val);
           }}
           const targetVol = getTargetVolume();
+          const curVol = origVolDesc.get.call(this);
+          if (Number.isFinite(curVol) && Math.abs(curVol - targetVol) <= 0.005) {{
+            return targetVol;
+          }}
           return origVolDesc.set.call(this, targetVol);
         }}
       }});
@@ -213,7 +217,6 @@ pub(super) fn get_media_observer_script(tab_id: &str) -> String {
       return;
     }}
 
-    lastTimeUpdateAt = 0;
     if (evt !== "pause" && evt !== "ended" && evt !== "emptied" && evt !== "seeked") {{
       if (target && (target.tagName === "VIDEO" || target.tagName === "AUDIO")) {{
         applyRememberedVolume(target);
@@ -221,7 +224,7 @@ pub(super) fn get_media_observer_script(tab_id: &str) -> String {
         document.querySelectorAll("video, audio").forEach(applyRememberedVolume);
       }}
     }}
-    reportState(true);
+    reportState(false);
   }}
 
   function trackDetachedMedia(m) {{
@@ -380,15 +383,45 @@ pub(super) fn get_favicon_observer_script(tab_id: &str) -> String {
       }};
     }}
   }});
-  try {{
-    const target = document.head || document.documentElement;
-    if (target && window.MutationObserver) {{
-      const observer = new MutationObserver(() => {{
-        reportFavicon();
+  let reportTimer = null;
+  function scheduleReportFavicon(delayMs) {{
+    if (reportTimer !== null) return;
+    reportTimer = setTimeout(() => {{
+      reportTimer = null;
+      reportFavicon();
+    }}, delayMs || 250);
+  }}
+
+  function attachHeadObserver() {{
+    try {{
+      if (!document.head || !window.MutationObserver) return;
+      const observer = new MutationObserver((mutations) => {{
+        for (let i = 0; i < mutations.length; i++) {{
+          const m = mutations[i];
+          if (m.type === 'attributes') {{
+            if (m.target && m.target.tagName === 'LINK') {{
+              scheduleReportFavicon(250);
+              return;
+            }}
+          }} else if (m.type === 'childList') {{
+            for (let j = 0; j < m.addedNodes.length; j++) {{
+              if (m.addedNodes[j].tagName === 'LINK') {{
+                scheduleReportFavicon(250);
+                return;
+              }}
+            }}
+          }}
+        }}
       }});
-      observer.observe(target, {{ childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'rel'] }});
-    }}
-  }} catch (e) {{}}
+      observer.observe(document.head, {{ childList: true, subtree: false, attributes: true, attributeFilter: ['href', 'rel'] }});
+    }} catch (e) {{}}
+  }}
+
+  if (document.head) {{
+    attachHeadObserver();
+  }} else {{
+    window.addEventListener('DOMContentLoaded', attachHeadObserver, {{ once: true }});
+  }}
 }})();"##,
         tab_id = tab_id_escaped
     )

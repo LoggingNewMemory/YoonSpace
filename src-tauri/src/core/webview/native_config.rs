@@ -44,15 +44,26 @@ pub(super) fn configure_native_webview(app: &AppHandle, webview: &tauri::Webview
             settings.set_enable_webaudio(true);
             settings.set_enable_webgl(true);
             settings.set_enable_smooth_scrolling(true);
-            settings.set_enable_page_cache(true);
+            settings.set_enable_page_cache(false);
             settings.set_enable_fullscreen(true);
         }
 
-        // 1c. Enable WebBrowser CacheModel for aggressive disk & memory caching on the actual WebView context
+        // 1c. Use DocumentBrowser CacheModel + MemoryPressureSettings so WebKitGTK caches
+        // on disk without hoarding gigabytes of decoded resources/buffers in RAM.
         use webkit2gtk::WebContextExt;
         if let Some(context) = WebViewExt::context(&inner_wv) {
-            context.set_cache_model(webkit2gtk::CacheModel::WebBrowser);
+            context.set_cache_model(webkit2gtk::CacheModel::DocumentBrowser);
         }
+        static MEMORY_PRESSURE_INIT: std::sync::Once = std::sync::Once::new();
+        MEMORY_PRESSURE_INIT.call_once(|| {
+            let mut mp_settings = webkit2gtk::MemoryPressureSettings::new();
+            mp_settings.set_memory_limit(768);
+            mp_settings.set_conservative_threshold(0.5);
+            mp_settings.set_strict_threshold(0.75);
+            mp_settings.set_kill_threshold(0.0);
+            mp_settings.set_poll_interval(10.0);
+            webkit2gtk::WebsiteDataManager::set_memory_pressure_settings(&mut mp_settings);
+        });
         if let Some(data_manager) = inner_wv.website_data_manager() {
             // Disable ITP so cross-origin OAuth/SSO handshakes (e.g. Google Sign-In) are not blocked
             data_manager.set_itp_enabled(false);
@@ -381,10 +392,24 @@ pub(super) fn configure_native_webview(app: &AppHandle, webview: &tauri::Webview
         // 5a. Load progress tracking via WebKitGTK estimated load progress
         let app_progress = app_handle.clone();
         let tab_id_progress = tab_id_str.clone();
+        let last_emitted_progress = std::sync::Arc::new(std::sync::Mutex::new(-1.0_f64));
         inner_wv.connect_estimated_load_progress_notify(move |wv| {
             use tauri::Emitter;
             use webkit2gtk::WebViewExt;
             let progress = wv.estimated_load_progress();
+            let should_emit = if let Ok(mut last) = last_emitted_progress.lock() {
+                if progress >= 1.0 || progress <= 0.0 || (progress - *last).abs() >= 0.05 {
+                    *last = progress;
+                    true
+                } else {
+                    false
+                }
+            } else {
+                true
+            };
+            if !should_emit {
+                return;
+            }
             let _ = app_progress.emit(
                 "webview-load-progress",
                 WebviewLoadProgressPayload {

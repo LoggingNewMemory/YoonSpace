@@ -30,6 +30,14 @@ pub fn configure_universal_igpu() {
         }
     }
 
+    // 1b. Disable WebKitGTK DMA-BUF renderer by default on Linux unless overridden:
+    // prevents Wayland/hybrid-GPU freezes, multi-GB buffer leaks, and white/blank popup views.
+    if std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").is_err() {
+        unsafe {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+
     // 2. Opt into discrete GPU only when explicitly requested
     if std::env::var("YOONSPACE_USE_DGPU").is_ok() {
         unsafe {
