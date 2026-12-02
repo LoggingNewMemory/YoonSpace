@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { clipboard, Menu, WebContentsView, type WebContents } from "electron";
+import * as path from "path";
 import type { SplitBounds } from "../src/types";
 import {
   checkShieldUrl,
@@ -148,6 +149,7 @@ function createBrowserView(
 ): WebContentsView {
   const view = new WebContentsView({
     webPreferences: {
+      preload: path.join(__dirname, "tabPreload.js"),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,

@@ -37,9 +37,13 @@ import {
   checkShieldUrl,
   getCosmeticResources,
   getShieldStats,
+  getTabIdForWebContents,
   getTabShieldBreakdown,
   getTabShieldCount,
   initShieldEngine,
+  isAggressiveSandboxEnabled,
+  isBlockTrackersEnabled,
+  isShieldEnabled,
   recordShieldBlock,
   toggleShield,
   toggleShieldHttps,
@@ -151,6 +155,33 @@ function handleCmd(
 }
 
 function registerIpcHandlers(): void {
+  // Synchronous & async shield hooks for tabPreload.ts
+  ipcMain.on("yoonspace:shield:state", (event) => {
+    event.returnValue = {
+      enabled: isShieldEnabled(),
+      blockTrackers: isBlockTrackersEnabled(),
+    };
+  });
+  ipcMain.on("yoonspace:shield:cosmetics", (event, pageUrl: string) => {
+    const enabled = isShieldEnabled();
+    const aggressiveSandbox = isAggressiveSandboxEnabled();
+    const cosmetics = enabled
+      ? getCosmeticResources(pageUrl)
+      : { hideSelectors: [], injectedScript: "", generichide: false };
+    event.returnValue = {
+      enabled,
+      aggressiveSandbox,
+      hideSelectors: cosmetics.hideSelectors,
+      injectedScript: cosmetics.injectedScript,
+    };
+  });
+  ipcMain.on("yoonspace:shield:report-block", (event, data: { url?: string; category?: string }) => {
+    const tabId = getTabIdForWebContents(event.sender.id) || "active";
+    if (data?.url) {
+      recordShieldBlock(tabId, data.url, data.category);
+    }
+  });
+
   // Window controls
   handleCmd("window_minimize", () => {
     getMainWindow()?.minimize();

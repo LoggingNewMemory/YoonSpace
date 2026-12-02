@@ -12,6 +12,8 @@ dist-ssr/
 # Rust
 src-tauri/target/
 src-tauri/gen/
+native/yoonshield/target/
+native/*.node
 
 # Editor / OS
 .DS_Store
