@@ -1036,6 +1036,9 @@ export function mergeTabsToSplit(
 export function closeTab(tabId: string): void {
   const entry = tabs.get(tabId);
   if (!entry) return;
+  if (entry.isSplit || activeTabId === tabId) {
+    hideSplitDivider();
+  }
   destroyView(entry.single);
   destroyView(entry.left);
   destroyView(entry.right);
