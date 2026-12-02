@@ -317,3 +317,17 @@ export interface HistoryStats {
 }
 
 export type HistoryTimeRange = "hour" | "day" | "week" | "month" | "all";
+
+export interface ExtensionItem {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  path: string;
+  enabled: boolean;
+  pinned: boolean;
+  has_popup: boolean;
+  has_options: boolean;
+  icon_data_url?: string;
+  source: "webstore" | "unpacked";
+}

@@ -551,6 +551,60 @@ export function createSettingsPage(
           </label>
         </div>
       </section>
+
+      <!-- Section 7: Chrome Extensions -->
+      <section class="flex flex-col gap-3" id="settings-extensions-section">
+        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#aa8a80] px-1">
+          <span class="material-symbols-outlined text-base text-[#f85e2a]">extension</span>
+          <span>Chrome Extensions</span>
+        </div>
+
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="max-w-xl">
+              <div class="text-sm font-semibold text-[#e5e2e1]">Install Extension</div>
+              <p class="text-xs text-[#a09e9d] mt-1">
+                Paste a Chrome Web Store URL or Extension ID (e.g. Dark Reader) or load an unpacked extension folder.
+              </p>
+            </div>
+            <button
+              type="button"
+              id="btn-settings-load-unpacked"
+              class="px-3 py-1.5 rounded-xl bg-[#25252b] hover:bg-[#32323a] text-[#e2bfb4] hover:text-[#e5e2e1] border border-[#34343e] text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0"
+            >
+              <span class="material-symbols-outlined text-base">folder_open</span>
+              <span>Load Unpacked</span>
+            </button>
+          </div>
+
+          <form id="settings-ext-install-form" class="flex items-center gap-2">
+            <input
+              type="text"
+              id="settings-ext-url-input"
+              placeholder="https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh"
+              autocomplete="off"
+              spellcheck="false"
+              class="flex-1 px-3 py-2 rounded-xl bg-[#121214] border border-[#353535] focus:border-[#f85e2a] focus:ring-1 focus:ring-[#f85e2a] text-xs text-[#e5e2e1] placeholder-[#78655e] outline-none transition-colors"
+            />
+            <button
+              type="submit"
+              id="btn-settings-ext-install"
+              class="px-4 py-2 rounded-xl bg-[#f85e2a] hover:bg-[#ff7d47] text-[#521300] hover:text-black font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0"
+            >
+              <span class="material-symbols-outlined text-base">download</span>
+              <span>Install</span>
+            </button>
+          </form>
+
+          <p id="settings-ext-status" class="hidden text-xs font-medium"></p>
+
+          <div class="w-full h-px bg-[#232328]"></div>
+
+          <div id="settings-ext-list" class="flex flex-col gap-2.5">
+            <div class="text-xs text-[#78655e] py-2">No extensions installed yet.</div>
+          </div>
+        </div>
+      </section>
     </div>
   `;
 
@@ -1243,6 +1297,146 @@ export function createSettingsPage(
   let refreshTimer: number | null = null;
   let isVisibleState = false;
 
+  const extInstallForm = container.querySelector("#settings-ext-install-form") as HTMLFormElement | null;
+  const extUrlInput = container.querySelector("#settings-ext-url-input") as HTMLInputElement | null;
+  const extInstallBtn = container.querySelector("#btn-settings-ext-install") as HTMLButtonElement | null;
+  const extLoadUnpackedBtn = container.querySelector("#btn-settings-load-unpacked") as HTMLButtonElement | null;
+  const extStatusEl = container.querySelector("#settings-ext-status") as HTMLElement | null;
+  const extListEl = container.querySelector("#settings-ext-list") as HTMLElement | null;
+
+  function escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function setExtStatus(msg: string, isError = false) {
+    if (!extStatusEl) return;
+    if (!msg) {
+      extStatusEl.classList.add("hidden");
+      extStatusEl.textContent = "";
+      return;
+    }
+    extStatusEl.textContent = msg;
+    extStatusEl.className = `text-xs font-medium ${isError ? "text-red-400" : "text-emerald-400"}`;
+    extStatusEl.classList.remove("hidden");
+  }
+
+  async function refreshExtensions() {
+    if (!extListEl) return;
+    const items = await tauriIpc.listExtensions();
+    if (items.length === 0) {
+      extListEl.innerHTML = `<div class="text-xs text-[#78655e] py-2">No extensions installed yet.</div>`;
+      return;
+    }
+
+    extListEl.innerHTML = items
+      .map(
+        (ext) => `
+        <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#202025] border border-[#2c2c34]">
+          <div class="flex items-center gap-3 min-w-0">
+            ${
+              ext.icon_data_url
+                ? `<img src="${escapeHtml(ext.icon_data_url)}" alt="" class="w-8 h-8 rounded-lg object-contain bg-[#141416] p-1 shrink-0" />`
+                : `<div class="w-8 h-8 rounded-lg bg-[#141416] flex items-center justify-center text-[#f85e2a] shrink-0"><span class="material-symbols-outlined text-[18px]">extension</span></div>`
+            }
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-[#e5e2e1] truncate">${escapeHtml(ext.name)}</span>
+                <span class="text-[10px] font-mono text-[#aa8a80] bg-[#141416] px-1.5 py-0.5 rounded">v${escapeHtml(ext.version)}</span>
+                <span class="text-[10px] font-mono text-[#78655e] uppercase">${escapeHtml(ext.source)}</span>
+              </div>
+              ${
+                ext.description
+                  ? `<p class="text-[11px] text-[#a09e9d] truncate mt-0.5">${escapeHtml(ext.description)}</p>`
+                  : ""
+              }
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            ${
+              ext.has_popup || ext.has_options
+                ? `<button type="button" data-ext-pin="${escapeHtml(ext.id)}" data-ext-pinned="${ext.pinned ? "1" : "0"}" title="${ext.pinned ? "Unpin from toolbar" : "Pin to toolbar"}" class="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${ext.pinned ? "bg-[#f85e2a]/15 text-[#f85e2a] hover:bg-[#f85e2a]/25" : "bg-[#25252b] text-[#78655e] hover:text-[#e5e2e1]"}"><span class="material-symbols-outlined text-[16px]">push_pin</span></button>`
+                : ""
+            }
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" data-ext-toggle="${escapeHtml(ext.id)}" class="sr-only peer" ${ext.enabled ? "checked" : ""}>
+              <div class="w-9 h-5 bg-[#3a3a3e] peer-checked:bg-[#f85e2a] rounded-full transition-colors"></div>
+              <div class="absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-4 pointer-events-none"></div>
+            </label>
+            <button type="button" data-ext-remove="${escapeHtml(ext.id)}" title="Remove extension" class="w-7 h-7 rounded-lg bg-[#25252b] hover:bg-[#93000a]/50 text-[#aa8a80] hover:text-[#ffb4ab] flex items-center justify-center cursor-pointer transition-colors">
+              <span class="material-symbols-outlined text-[16px]">delete</span>
+            </button>
+          </div>
+        </div>
+      `
+      )
+      .join("");
+
+    extListEl.querySelectorAll("[data-ext-pin]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-ext-pin");
+        const isPinned = btn.getAttribute("data-ext-pinned") === "1";
+        if (!id) return;
+        await tauriIpc.setExtensionPinned(id, !isPinned);
+        await refreshExtensions();
+      });
+    });
+
+    extListEl.querySelectorAll("[data-ext-toggle]").forEach((chk) => {
+      chk.addEventListener("change", async () => {
+        const id = chk.getAttribute("data-ext-toggle");
+        if (!id) return;
+        await tauriIpc.toggleExtension(id, (chk as HTMLInputElement).checked);
+        await refreshExtensions();
+      });
+    });
+
+    extListEl.querySelectorAll("[data-ext-remove]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-ext-remove");
+        if (!id) return;
+        await tauriIpc.removeExtension(id);
+        await refreshExtensions();
+      });
+    });
+  }
+
+  extInstallForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const val = extUrlInput?.value.trim() || "";
+    if (!val) return;
+    if (extInstallBtn) extInstallBtn.disabled = true;
+    setExtStatus("Downloading & unpacking extension...");
+    try {
+      const installed = await tauriIpc.installWebStoreExtension(val);
+      if (extUrlInput) extUrlInput.value = "";
+      setExtStatus(`Installed ${installed.name} (v${installed.version}).`);
+      await refreshExtensions();
+    } catch (err) {
+      setExtStatus(String(err), true);
+    } finally {
+      if (extInstallBtn) extInstallBtn.disabled = false;
+    }
+  });
+
+  extLoadUnpackedBtn?.addEventListener("click", async () => {
+    setExtStatus("");
+    try {
+      const installed = await tauriIpc.installUnpackedExtension();
+      if (installed) {
+        setExtStatus(`Loaded ${installed.name} (v${installed.version}).`);
+        await refreshExtensions();
+      }
+    } catch (err) {
+      setExtStatus(String(err), true);
+    }
+  });
+
   function cancelTimers() {
     if (hideTimer !== null) {
       window.clearTimeout(hideTimer);
@@ -1284,6 +1478,7 @@ export function createSettingsPage(
       void refreshCacheSize();
       void refreshVault();
       void refreshHistoryStats();
+      void refreshExtensions();
       tauriIpc
         .getAppConfig()
         .then((fresh) => {

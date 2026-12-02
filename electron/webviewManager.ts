@@ -14,9 +14,16 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { clipboard, Menu, WebContentsView, type WebContents } from "electron";
+import { clipboard, Menu, MenuItem, WebContentsView, type WebContents } from "electron";
 import * as path from "path";
 import type { SplitBounds } from "../src/types";
+import {
+  closeExtensionPopup,
+  getExtensionContextMenuItems,
+  selectExtensionTab,
+  trackExtensionTab,
+  untrackExtensionTab,
+} from "./extensions";
 import {
   checkShieldUrl,
   isAggressiveSandboxEnabled,
@@ -159,7 +166,9 @@ function createBrowserView(
   });
 
   const wc = view.webContents;
+  wc.setMaxListeners(30);
   setViewMeta(view, initialTabId, initialPane);
+  trackExtensionTab(wc, getMainWindow());
 
   wc.setZoomFactor(initialZoom);
 
@@ -299,6 +308,13 @@ function createBrowserView(
     );
 
     const menu = Menu.buildFromTemplate(template);
+    const extMenuItems = getExtensionContextMenuItems(wc, params);
+    if (extMenuItems.length > 0) {
+      menu.append(new MenuItem({ type: "separator" }));
+      for (const item of extMenuItems) {
+        menu.append(item);
+      }
+    }
     menu.popup({ window: win });
   });
 
@@ -447,6 +463,7 @@ function createBrowserView(
   });
 
   wc.on("destroyed", () => {
+    untrackExtensionTab(wc);
     viewMeta.delete(wc.id);
     unregisterShieldWebContents(wc.id);
   });
@@ -623,6 +640,7 @@ function layoutActiveViews(): void {
     hideSplitDivider();
     ensureChildView(entry.single);
     entry.single.setBounds({ x, y, width: w, height: h });
+    selectExtensionTab(entry.single.webContents);
   } else if (entry.isSplit && entry.left && entry.right) {
     const ratio = Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, entry.splitRatio));
     const gap = 10;
@@ -635,6 +653,7 @@ function layoutActiveViews(): void {
     entry.left.setBounds({ x, y, width: leftW, height: h });
     divider.setBounds({ x: x + leftW, y, width: gap, height: h });
     entry.right.setBounds({ x: x + leftW + gap, y, width: rightW, height: h });
+    selectExtensionTab(entry.left.webContents);
   }
 }
 
@@ -844,6 +863,7 @@ export function checkSplitActive(): boolean {
 }
 
 export function hideWebviews(): void {
+  closeExtensionPopup();
   webviewsHidden = true;
   detachAllViews();
 }

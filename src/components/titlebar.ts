@@ -162,8 +162,11 @@ export function createTitlebar(
         </div>
       </form>
 
-      <!-- Right Edge: Quick Actions (Downloads & Shields) -->
-      <div class="absolute right-2.5 flex items-center gap-1.5 z-10">
+      <!-- Right Edge: Quick Actions (Extensions, Downloads & Shields) -->
+      <div class="absolute right-2.5 flex items-center gap-1.5 z-10 no-drag">
+        <!-- Installed Extensions Tray -->
+        <div id="titlebar-extensions-tray" class="flex items-center gap-1 no-drag"></div>
+
         <!-- Downloads Button -->
         <button
           id="omnibar-downloads-btn"
@@ -461,6 +464,42 @@ export function createTitlebar(
     );
     (container as TitlebarElement).downloadController = downloadController;
   }
+
+  // Initialize Installed Extensions Tray (next to Downloads & Shields)
+  const extensionsTray = container.querySelector("#titlebar-extensions-tray") as HTMLElement | null;
+  const renderExtensionsTray = async () => {
+    if (!extensionsTray) return;
+    const items = await tauriIpc.listExtensions();
+    const visible = items.filter((ext) => ext.enabled && ext.pinned && (ext.has_popup || ext.has_options));
+    extensionsTray.innerHTML = visible
+      .map((ext) => {
+        const safeName = ext.name.replace(/"/g, "&quot;");
+        const iconHtml = ext.icon_data_url
+          ? `<img src="${ext.icon_data_url}" alt="${safeName}" class="w-4 h-4 rounded-sm object-contain pointer-events-none" />`
+          : `<span class="material-symbols-outlined text-[18px] pointer-events-none">extension</span>`;
+        return `<button
+          type="button"
+          data-titlebar-ext-id="${ext.id}"
+          title="${safeName}"
+          aria-label="${safeName}"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
+        >${iconHtml}</button>`;
+      })
+      .join("");
+
+    extensionsTray.querySelectorAll("[data-titlebar-ext-id]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute("data-titlebar-ext-id");
+        if (id) void tauriIpc.openExtensionPopup(id, "popup");
+      });
+    });
+  };
+
+  void renderExtensionsTray();
+  void tauriIpc.listen("extensions-changed", () => {
+    void renderExtensionsTray();
+  });
 
   return container as TitlebarElement;
 }

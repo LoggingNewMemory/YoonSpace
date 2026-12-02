@@ -46,6 +46,7 @@ import type {
   CacheInfo,
   DownloadItem,
   EngineerToken,
+  ExtensionItem,
   HistoryItem,
   HistoryQueryResult,
   HistoryStats,
@@ -1010,5 +1011,38 @@ export const tauriIpc = {
         is_enabled: true,
       };
     }
+  },
+
+  // Chrome Extensions
+  async listExtensions(): Promise<ExtensionItem[]> {
+    try {
+      return await invoke<ExtensionItem[]>("list_extensions");
+    } catch {
+      return [];
+    }
+  },
+
+  async installWebStoreExtension(urlOrId: string): Promise<ExtensionItem> {
+    return await invoke<ExtensionItem>("install_webstore_extension", { urlOrId });
+  },
+
+  async installUnpackedExtension(): Promise<ExtensionItem | null> {
+    return await invoke<ExtensionItem | null>("install_unpacked_extension");
+  },
+
+  async toggleExtension(id: string, enabled: boolean): Promise<boolean> {
+    return await invoke<boolean>("toggle_extension", { id, enabled });
+  },
+
+  async setExtensionPinned(id: string, pinned: boolean): Promise<boolean> {
+    return await invoke<boolean>("set_extension_pinned", { id, pinned });
+  },
+
+  async removeExtension(id: string): Promise<void> {
+    await invoke("remove_extension", { id });
+  },
+
+  async openExtensionPopup(id: string, mode: "popup" | "options" = "popup"): Promise<void> {
+    await invoke("open_extension_popup", { id, mode });
   },
 };

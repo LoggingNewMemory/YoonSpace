@@ -34,6 +34,16 @@ import {
   selectDownloadDir,
 } from "./downloads";
 import {
+  initExtensions,
+  installUnpackedExtension,
+  installWebStoreExtension,
+  listExtensions,
+  openExtensionPopup,
+  removeExtension,
+  setExtensionPinned,
+  toggleExtension,
+} from "./extensions";
+import {
   checkShieldUrl,
   getCosmeticResources,
   getShieldStats,
@@ -444,6 +454,23 @@ function registerIpcHandlers(): void {
   handleCmd("set_overlay_right_offset", ({ offset }) =>
     setOverlayRightOffset(Number(offset ?? 16))
   );
+
+  // Chrome Extensions
+  handleCmd("list_extensions", () => listExtensions());
+  handleCmd("install_webstore_extension", ({ urlOrId }) =>
+    installWebStoreExtension(String(urlOrId ?? ""))
+  );
+  handleCmd("install_unpacked_extension", () => installUnpackedExtension());
+  handleCmd("toggle_extension", ({ id, enabled }) =>
+    toggleExtension(String(id), Boolean(enabled))
+  );
+  handleCmd("set_extension_pinned", ({ id, pinned }) =>
+    setExtensionPinned(String(id), Boolean(pinned))
+  );
+  handleCmd("remove_extension", ({ id }) => removeExtension(String(id)));
+  handleCmd("open_extension_popup", ({ id, mode }) =>
+    openExtensionPopup(String(id), (mode as "popup" | "options") || "popup")
+  );
 }
 
 function createMainWindow(): void {
@@ -542,6 +569,7 @@ app.whenReady().then(async () => {
   initDownloadHandler();
   createMainWindow();
   void initShieldEngine();
+  void initExtensions();
 });
 
 app.on("window-all-closed", () => {
