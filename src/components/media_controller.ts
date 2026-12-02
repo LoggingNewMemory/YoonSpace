@@ -313,7 +313,7 @@ export function createMediaController(
           type="button"
           id="btn-media-pip"
           title="Picture-in-Picture"
-          class="w-full rounded-xl bg-[#1b1b1e] hover:bg-[#242429] border border-[#2b2b2e] hover:border-[#f85e2a]/50 px-3 py-2.5 flex items-center justify-center gap-2 text-xs font-medium text-[#e5e2e1] transition-all cursor-pointer active:scale-[0.99]"
+          class="w-full rounded-xl bg-[#1b1b1e] hover:bg-[#242429] border border-[#2b2b2e] hover:border-[#f85e2a]/50 px-3 py-2.5 flex items-center justify-between text-xs font-medium text-[#e5e2e1] transition-all cursor-pointer active:scale-[0.99]"
         >
           <span class="material-symbols-outlined text-[18px] text-[#ffb59e]">picture_in_picture_alt</span>
           <span>Picture-in-Picture</span>
