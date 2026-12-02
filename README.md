@@ -2,7 +2,7 @@
 
 A lightweight Chromium-based browser for engineers, built with Electron (`BaseWindow` + `WebContentsView`), TypeScript, Tailwind CSS, and a native Rust `adblock-rust` shield engine.
 
-Version: `1.0-Alpha` | License: [GPL-3.0](LICENSE)
+License: [GPL-3.0](LICENSE)
 
 ---
 
