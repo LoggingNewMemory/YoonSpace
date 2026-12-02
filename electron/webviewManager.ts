@@ -1071,6 +1071,17 @@ export function webviewMediaCommand(
       if (window.__YOONSPACE_SET_VOLUME__) window.__YOONSPACE_SET_VOLUME__(norm);
       return;
     }
+    if (cmd === "pip") {
+      const vids = Array.from(document.querySelectorAll("video"));
+      const v = vids.find((el) => !el.paused) || vids[0];
+      if (!v) return;
+      if (document.pictureInPictureElement) {
+        void document.exitPictureInPicture();
+      } else if (typeof v.requestPictureInPicture === "function") {
+        void v.requestPictureInPicture();
+      }
+      return;
+    }
     if (!m) return;
     if (cmd === "play_pause") { if (m.paused) m.play(); else m.pause(); }
     else if (cmd === "play") m.play();
@@ -1087,7 +1098,7 @@ export function webviewMediaCommand(
   })();`;
 
   for (const wc of targets) {
-    void wc.executeJavaScript(script).catch(() => {});
+    void wc.executeJavaScript(script, command === "pip").catch(() => {});
   }
 }
 

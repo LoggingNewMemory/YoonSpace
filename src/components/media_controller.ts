@@ -214,13 +214,7 @@ export function createMediaController(
           <!-- Artwork / Equalizer Banner -->
           <div class="flex items-center gap-3.5 mb-3.5 relative z-10">
             <div id="now-playing-artwork" class="w-14 h-14 rounded-xl bg-[#2b2b30] border border-[#3f3f46] flex items-center justify-center text-neutral-300 shadow-inner shrink-0 relative overflow-hidden">
-              <span class="material-symbols-outlined text-[28px]">graphic_eq</span>
-              <div id="visualizer-bars" class="hidden absolute inset-0 bg-[#000000]/40 flex items-end justify-center gap-1 px-2 pb-2">
-                <span class="w-1 bg-white/90 rounded-t animate-pulse h-5"></span>
-                <span class="w-1 bg-neutral-400 rounded-t animate-pulse h-8 delay-75"></span>
-                <span class="w-1 bg-white/90 rounded-t animate-pulse h-4 delay-150"></span>
-                <span class="w-1 bg-neutral-400 rounded-t animate-pulse h-7 delay-100"></span>
-              </div>
+              <span id="now-playing-artwork-icon" class="material-symbols-outlined text-[24px] transition-colors">music_note</span>
             </div>
 
             <div class="flex-1 min-w-0">
@@ -313,6 +307,17 @@ export function createMediaController(
             <span id="media-volume-label" class="text-[11px] font-mono text-neutral-400 w-8 text-right">${clampedInitialPct}%</span>
           </div>
         </div>
+
+        <!-- Picture-in-Picture Button -->
+        <button
+          type="button"
+          id="btn-media-pip"
+          title="Picture-in-Picture"
+          class="w-full rounded-xl bg-[#1b1b1e] hover:bg-[#242429] border border-[#2b2b2e] hover:border-[#f85e2a]/50 px-3 py-2.5 flex items-center justify-center gap-2 text-xs font-medium text-[#e5e2e1] transition-all cursor-pointer active:scale-[0.99]"
+        >
+          <span class="material-symbols-outlined text-[18px] text-[#ffb59e]">picture_in_picture_alt</span>
+          <span>Picture-in-Picture</span>
+        </button>
       </section>
 
       <!-- 2. QUICK STREAMING APPS SECTION -->
@@ -397,7 +402,7 @@ export function createMediaController(
   const npSub = sidebar.querySelector("#now-playing-sub") as HTMLElement;
   const npDomain = sidebar.querySelector("#now-playing-domain") as HTMLElement;
   const npIcon = sidebar.querySelector("#now-playing-icon") as HTMLElement;
-  const visualizerBars = sidebar.querySelector("#visualizer-bars") as HTMLElement;
+  const artworkIcon = sidebar.querySelector("#now-playing-artwork-icon") as HTMLElement | null;
   const btnJumpTab = sidebar.querySelector("#btn-media-jump-tab") as HTMLButtonElement;
   const seekSlider = sidebar.querySelector("#media-seek-slider") as HTMLInputElement;
   const timeCurrent = sidebar.querySelector("#media-time-current") as HTMLElement;
@@ -407,6 +412,7 @@ export function createMediaController(
   const btnPrev = sidebar.querySelector("#btn-media-prev") as HTMLButtonElement;
   const btnNext = sidebar.querySelector("#btn-media-next") as HTMLButtonElement;
   const btnMute = sidebar.querySelector("#btn-media-mute") as HTMLButtonElement;
+  const btnPip = sidebar.querySelector("#btn-media-pip") as HTMLButtonElement | null;
   const volumeIcon = sidebar.querySelector("#media-volume-icon") as HTMLElement;
   const volumeSlider = sidebar.querySelector("#media-volume-slider") as HTMLInputElement;
   const volumeLabel = sidebar.querySelector("#media-volume-label") as HTMLElement;
@@ -569,16 +575,13 @@ export function createMediaController(
     const isAnyPlaying = isTabMediaPlaying;
     onMediaStateChange?.(isAnyPlaying);
 
-    if (visualizerBars) {
-      if (isAnyPlaying) {
-        visualizerBars.classList.remove("hidden");
-      } else {
-        visualizerBars.classList.add("hidden");
-      }
+    if (artworkIcon) {
+      artworkIcon.classList.toggle("text-[#f85e2a]", isAnyPlaying);
     }
 
     if (headerIcon) {
-      headerIcon.textContent = isAnyPlaying ? "graphic_eq" : "music_note";
+      headerIcon.textContent = "music_note";
+      headerIcon.classList.toggle("text-[#f85e2a]", isAnyPlaying);
     }
   }
 
@@ -653,6 +656,10 @@ export function createMediaController(
     isTabMediaMuted = !isTabMediaMuted;
     syncVolumeUI(tabMediaVolume, isTabMediaMuted);
     await tauriIpc.mediaCommand("mute", getMediaTargetTabId());
+  });
+
+  btnPip?.addEventListener("click", async () => {
+    await tauriIpc.mediaCommand("pip", getMediaTargetTabId());
   });
 
   volumeSlider?.addEventListener("pointerdown", () => {

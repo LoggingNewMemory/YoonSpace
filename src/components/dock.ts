@@ -221,7 +221,8 @@ export function createDock(
     }
 
     if (icon) {
-      icon.textContent = isMediaPlayingState ? "graphic_eq" : "music_note";
+      icon.textContent = "music_note";
+      icon.classList.toggle("text-[#f85e2a]", isMediaPlayingState);
     }
   };
 

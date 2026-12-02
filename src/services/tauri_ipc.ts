@@ -346,7 +346,7 @@ export const tauriIpc = {
   },
 
   async mediaCommand(
-    command: "play_pause" | "play" | "pause" | "next" | "prev" | "seek" | "volume" | "mute",
+    command: "play_pause" | "play" | "pause" | "next" | "prev" | "seek" | "volume" | "mute" | "pip",
     tabId?: string,
     value?: number
   ): Promise<void> {
