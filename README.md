@@ -140,6 +140,13 @@ YoonSpace/
 
 ---
 
+## Developer Notice
+
+This software was built with the help of LLM (Large Language Model). If you want to port it to Windows, MacOS, (Or whatever, as long you still follow GPLv3). PLEASE DO SO! 
+I don't forbid you to learn with LLM. And yes, ignore those anti-AI. Don't listen to them.
+
+---
+
 ## Support Me
 
 - [SociaBuzz (Global)](https://sociabuzz.com/kanagawa_yamada/tribe)
