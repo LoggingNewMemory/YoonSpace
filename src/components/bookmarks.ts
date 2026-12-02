@@ -670,7 +670,6 @@ export function createWelcomeBookmarksSection(
           ${bookmarks
             .map((bm) => {
               const cachedLogo = bm.icon_data_url || getCachedFaviconSync(bm.url);
-              const domain = getDomain(bm.url) || bm.url;
               return `
                 <button
                   type="button"
@@ -682,7 +681,6 @@ export function createWelcomeBookmarksSection(
                   ${renderSiteLogoHtml(bm.url, cachedLogo, "w-7 h-7", "16px")}
                   <div class="min-w-0 flex-1">
                     <div class="text-xs font-semibold text-[#e5e2e1] group-hover:text-white truncate">${escapeHtml(bm.title)}</div>
-                    <div class="text-[10px] text-[#aa8a80] font-mono truncate">${escapeHtml(domain)}</div>
                   </div>
                 </button>
               `;
