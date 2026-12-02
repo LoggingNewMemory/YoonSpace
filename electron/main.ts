@@ -107,6 +107,7 @@ import {
   getActiveWebContents,
   getWebviewZoom,
   handleSplitDragScreenX,
+  handleWebviewWheelZoom,
   hideWebviews,
   mergeTabsToSplit,
   minimizeSplitPane,
@@ -191,6 +192,11 @@ function registerIpcHandlers(): void {
   });
   ipcMain.on("yoonspace:split:reset-ratio", () => {
     resetActiveSplitRatio();
+  });
+  ipcMain.on("yoonspace:zoom:wheel", (event, deltaY: number) => {
+    if (typeof deltaY === "number" && Number.isFinite(deltaY) && deltaY !== 0) {
+      handleWebviewWheelZoom(event.sender.id, deltaY);
+    }
   });
 
   // Window controls

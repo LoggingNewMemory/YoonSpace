@@ -1013,6 +1013,17 @@ export function closeSplit(): void {
   closeTab(activeTabId);
 }
 
+export function handleWebviewWheelZoom(webContentsId: number, deltaY: number): void {
+  const meta = viewMeta.get(webContentsId);
+  if (!meta) return;
+  const paneArg = meta.pane === "single" ? null : meta.pane;
+  if (deltaY < 0) {
+    webviewZoomIn(meta.tabId, paneArg);
+  } else if (deltaY > 0) {
+    webviewZoomOut(meta.tabId, paneArg);
+  }
+}
+
 export function setWebviewZoom(tabId: string, pane: string | null, zoom: number): number {
   const clamped = Math.max(0.25, Math.min(3.0, Math.round(zoom * 100) / 100));
   const entry = tabs.get(tabId);
