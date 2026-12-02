@@ -32,7 +32,14 @@ import {
   registerShieldWebContents,
   unregisterShieldWebContents,
 } from "./shield";
-import { emitToUI, getMainWindow, getUIView } from "./state";
+import {
+  emitToUI,
+  FIREFOX_AUTH_UA,
+  getCleanChromeUa,
+  getMainWindow,
+  getUIView,
+  isGoogleAuthUrl,
+} from "./state";
 import {
   fetchAsDataUrl,
   getSavedMediaVolume,
@@ -196,6 +203,7 @@ function createBrowserView(
           autoHideMenuBar: true,
           backgroundColor: "#0b0d12",
           webPreferences: {
+            preload: path.join(__dirname, "tabPreload.js"),
             contextIsolation: true,
             sandbox: true,
             nodeIntegration: false,
@@ -384,6 +392,13 @@ function createBrowserView(
       emitToUI("webview-split-url-changed", { tab_id: meta.tabId, pane: meta.pane, url: navUrl });
     }
   };
+
+  wc.on("did-start-navigation", (_ev, navUrl, _isInPlace, isMainFrame) => {
+    if (!isMainFrame || !navUrl) return;
+    try {
+      wc.setUserAgent(isGoogleAuthUrl(navUrl) ? FIREFOX_AUTH_UA : getCleanChromeUa());
+    } catch {}
+  });
 
   wc.on("did-navigate", (_ev, url) => handleNav(url));
   wc.on("did-navigate-in-page", (_ev, url, isMainFrame) => {

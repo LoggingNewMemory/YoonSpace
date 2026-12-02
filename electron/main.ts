@@ -61,7 +61,14 @@ import {
   toggleShieldTrackers,
   updateShieldSettings,
 } from "./shield";
-import { getMainWindow, getResourcePath, setMainWindow } from "./state";
+import {
+  FIREFOX_AUTH_UA,
+  getMainWindow,
+  getResourcePath,
+  isGoogleAuthUrl,
+  setCleanChromeUa,
+  setMainWindow,
+} from "./state";
 import {
   addBookmark,
   clearBrowserCache,
@@ -144,6 +151,7 @@ import {
 app.commandLine.appendSwitch("ozone-platform-hint", "auto");
 app.commandLine.appendSwitch("enable-gpu-rasterization");
 app.commandLine.appendSwitch("enable-zero-copy");
+app.commandLine.appendSwitch("disable-blink-features", "AutomationControlled");
 app.commandLine.appendSwitch("disable-features", "WaylandWpColorManager,WaylandColorManagement");
 
 protocol.registerSchemesAsPrivileged([
@@ -537,13 +545,47 @@ function createMainWindow(): void {
 }
 
 app.whenReady().then(async () => {
-  // Strip Electron/yoonspace tokens so sites like WhatsApp Web recognize Chromium as standard Chrome
-  const cleanUa = session.defaultSession
-    .getUserAgent()
+  // Strip Electron/yoonspace tokens so sites like WhatsApp Web & Google Sign-In recognize Chromium as standard Chrome
+  const rawUa = session.defaultSession.getUserAgent();
+  const chromeMatch = rawUa.match(/Chrome\/(\d+)\.[\d.]+/);
+  const chromeMajor = chromeMatch ? chromeMatch[1] : "134";
+  const chromeFull = chromeMatch ? chromeMatch[0].replace("Chrome/", "") : "134.0.0.0";
+  const cleanUa = rawUa
     .replace(/\s*yoonspace\/[^\s]+/gi, "")
     .replace(/\s*Electron\/[^\s]+/gi, "");
+  setCleanChromeUa(cleanUa);
   session.defaultSession.setUserAgent(cleanUa);
   app.userAgentFallback = cleanUa;
+
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["*://*/*"] }, (details, callback) => {
+    const headers = { ...details.requestHeaders };
+    const isGoogleAuth =
+      isGoogleAuthUrl(details.url) ||
+      Boolean(details.referrer && isGoogleAuthUrl(details.referrer));
+
+    if (isGoogleAuth) {
+      headers["User-Agent"] = FIREFOX_AUTH_UA;
+      delete headers["Sec-CH-UA"];
+      delete headers["Sec-CH-UA-Mobile"];
+      delete headers["Sec-CH-UA-Platform"];
+      delete headers["Sec-CH-UA-Full-Version-List"];
+      callback({ requestHeaders: headers });
+      return;
+    }
+
+    if (headers["User-Agent"]) {
+      headers["User-Agent"] = headers["User-Agent"]
+        .replace(/\s*yoonspace\/[^\s]+/gi, "")
+        .replace(/\s*Electron\/[^\s]+/gi, "");
+    }
+    if (headers["Sec-CH-UA"]) {
+      headers["Sec-CH-UA"] = `"Chromium";v="${chromeMajor}", "Google Chrome";v="${chromeMajor}", "Not:A-Brand";v="24"`;
+    }
+    if (headers["Sec-CH-UA-Full-Version-List"]) {
+      headers["Sec-CH-UA-Full-Version-List"] = `"Chromium";v="${chromeFull}", "Google Chrome";v="${chromeFull}", "Not:A-Brand";v="24.0.0.0"`;
+    }
+    callback({ requestHeaders: headers });
+  });
 
   protocol.handle("wallpaper", (request) => {
     try {

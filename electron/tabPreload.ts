@@ -57,6 +57,50 @@ window.addEventListener("message", (event) => {
 
 const pageUrl = location.href;
 if (pageUrl.startsWith("http://") || pageUrl.startsWith("https://")) {
+  // Ensure navigator.userAgentData never leaks "Electron" or "yoonspace" to auth providers (e.g. Google Sign-In)
+  const uaCompatScript = `(() => {
+    if (window.__YOONSPACE_UA_COMPAT__) return;
+    window.__YOONSPACE_UA_COMPAT__ = true;
+    try {
+      if (/^(accounts|myaccount)\.(google|youtube)\./i.test(location.hostname)) {
+        const ffUa = "Mozilla/5.0 (X11; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0";
+        Object.defineProperty(navigator, "userAgent", { get: () => ffUa, configurable: true });
+        Object.defineProperty(navigator, "userAgentData", { get: () => undefined, configurable: true });
+        return;
+      }
+      const uad = navigator.userAgentData;
+      if (uad && Array.isArray(uad.brands)) {
+        const cleanBrands = uad.brands.map((b) =>
+          /electron|yoonspace/i.test(b.brand) ? { brand: "Google Chrome", version: b.version } : b
+        );
+        const patched = {
+          brands: cleanBrands,
+          mobile: Boolean(uad.mobile),
+          platform: uad.platform || "Linux",
+          getHighEntropyValues: async (hints) => {
+            const vals = typeof uad.getHighEntropyValues === "function"
+              ? await uad.getHighEntropyValues(hints)
+              : {};
+            if (Array.isArray(vals.brands)) {
+              vals.brands = vals.brands.map((b) =>
+                /electron|yoonspace/i.test(b.brand) ? { brand: "Google Chrome", version: b.version } : b
+              );
+            }
+            if (Array.isArray(vals.fullVersionList)) {
+              vals.fullVersionList = vals.fullVersionList.map((b) =>
+                /electron|yoonspace/i.test(b.brand) ? { brand: "Google Chrome", version: b.version } : b
+              );
+            }
+            return vals;
+          },
+          toJSON: () => ({ brands: cleanBrands, mobile: Boolean(uad.mobile), platform: uad.platform || "Linux" })
+        };
+        Object.defineProperty(navigator, "userAgentData", { get: () => patched, configurable: true });
+      }
+    } catch (_) {}
+  })();`;
+  void webFrame.executeJavaScript(uaCompatScript).catch(() => {});
+
   const shield = getShieldCosmeticsSync(pageUrl);
 
   if (shield.enabled) {

@@ -84,6 +84,44 @@ export function getResourcePath(...segments: string[]): string {
   return devPath;
 }
 
+export const FIREFOX_AUTH_UA =
+  "Mozilla/5.0 (X11; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0";
+
+let cleanChromeUa =
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
+
+export function setCleanChromeUa(ua: string): void {
+  cleanChromeUa = ua;
+}
+
+export function getCleanChromeUa(): string {
+  return cleanChromeUa;
+}
+
+export function isGoogleAuthUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    return /^(accounts|myaccount)\.(google|youtube)\./i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function isAuthFlowUrl(rawUrl: string): boolean {
+  if (isGoogleAuthUrl(rawUrl)) return true;
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.toLowerCase();
+    const p = u.pathname.toLowerCase();
+    return (
+      /^(login|auth|oauth|sso|accounts|signin)\./.test(host) ||
+      /\/(oauth2?|signin|login\/oauth|auth\/login)/.test(p)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];

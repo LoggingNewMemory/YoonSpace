@@ -23,7 +23,7 @@ import type {
   ShieldStats,
   TabBreakdown,
 } from "../src/types";
-import { emitToUI, ensureDir, getCacheDir, getResourcePath } from "./state";
+import { emitToUI, ensureDir, getCacheDir, getResourcePath, isAuthFlowUrl, isGoogleAuthUrl } from "./state";
 import { loadConfig, saveConfig } from "./storage";
 
 interface NativeCheckResult {
@@ -259,10 +259,12 @@ function attachWebRequestHook(): void {
       return;
     }
 
-    // Never block local dev / localhost
+    // Never block local dev / localhost, Google auth, or subrequests on active OAuth/SSO login pages
     if (
       reqUrl.startsWith("http://127.0.0.1") ||
-      reqUrl.startsWith("http://localhost")
+      reqUrl.startsWith("http://localhost") ||
+      isGoogleAuthUrl(reqUrl) ||
+      (details.referrer && isAuthFlowUrl(details.referrer))
     ) {
       callback({ cancel: false });
       return;
