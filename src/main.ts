@@ -235,7 +235,7 @@ async function handleSpawnPreset(preset: SplitPreset) {
   }
 }
 
-async function handleSearch(query: string, engineId: string) {
+async function handleSearch(query: string, engineId: string, forceNewTab = false) {
   if (isSettingsOpen) {
     isSettingsOpen = false;
     settingsPage?.hide();
@@ -249,7 +249,7 @@ async function handleSearch(query: string, engineId: string) {
   recordSearchHistory(query, targetUrl, displayTitle);
 
   // If a single tab is currently active and open, navigate it in-place instead of creating a new tab!
-  if (isViewOpen && activeTab && !activeTab.isSplit) {
+  if (!forceNewTab && isViewOpen && activeTab && !activeTab.isSplit) {
     activeTab.url = targetUrl;
     activeTab.query = query;
     activeTab.title = displayTitle;
@@ -1693,6 +1693,28 @@ async function init() {
         void handleZoomReset();
       }
     }
+    // 7. Focus Omnibar (Ctrl + L / Cmd + L)
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "l" || e.key === "L")) {
+      e.preventDefault();
+      const omnibar = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
+      omnibar?.focus();
+      omnibar?.select();
+    }
+    // 8. New Tab / Home (Ctrl + T / Cmd + T)
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "t" || e.key === "T")) {
+      e.preventDefault();
+      void handleHomeClick().then(() => {
+        const welcomeInput = document.getElementById("engineerOmniInput") as HTMLInputElement | null;
+        welcomeInput?.focus();
+      });
+    }
+    // 9. Close Active Tab (Ctrl + W / Cmd + W)
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "w" || e.key === "W")) {
+      if (isViewOpen && activeTab) {
+        e.preventDefault();
+        void handleCloseTab(activeTab.id);
+      }
+    }
   });
 
   // Ctrl + Mouse Wheel Zoom
@@ -2031,6 +2053,46 @@ async function init() {
       }
     }
   );
+
+  // 12. New tab requests from webviews (target="_blank", middle-click, context menu)
+  tauriIpc.listen<{ url: string; background?: boolean }>(
+    "webview-new-tab-requested",
+    (event) => {
+      const url = event.payload?.url;
+      if (url && /^https?:\/\//i.test(url)) {
+        void handleSearch(url, currentConfig.active_search_engine, true);
+      }
+    }
+  );
+
+  // 13. Browser shortcuts forwarded from focused webviews
+  tauriIpc.listen<{ key: string }>("webview-shortcut", (event) => {
+    const rawKey = event.payload?.key || "";
+    const key = rawKey.toLowerCase();
+    if (key === "l") {
+      const omnibar = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
+      omnibar?.focus();
+      omnibar?.select();
+    } else if (key === "t") {
+      void handleHomeClick().then(() => {
+        const welcomeInput = document.getElementById("engineerOmniInput") as HTMLInputElement | null;
+        welcomeInput?.focus();
+      });
+    } else if (key === "w") {
+      if (isViewOpen && activeTab) {
+        void handleCloseTab(activeTab.id);
+      }
+    } else if (key === ",") {
+      if (isHistoryOpen) void handleBackFromHistory();
+      else if (isSettingsOpen) handleBackFromSettings();
+      else handleOpenSettings();
+    } else if (key === "d") {
+      handleBookmarkToggle();
+    } else if (key === "h") {
+      if (isHistoryOpen) void handleBackFromHistory();
+      else void handleOpenHistory(isSettingsOpen);
+    }
+  });
 
   startTelemetryLoop();
   (window as any).tauriIpc = tauriIpc;

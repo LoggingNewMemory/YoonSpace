@@ -14,14 +14,17 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { WebContentsView, type WebContents } from "electron";
+import { clipboard, Menu, WebContentsView, type WebContents } from "electron";
 import type { SplitBounds } from "../src/types";
 import {
+  checkShieldUrl,
+  isAggressiveSandboxEnabled,
   isUpgradeHttpsEnabled,
+  recordShieldBlock,
   registerShieldWebContents,
   unregisterShieldWebContents,
 } from "./shield";
-import { emitToUI, getMainWindow } from "./state";
+import { emitToUI, getMainWindow, getUIView } from "./state";
 import {
   fetchAsDataUrl,
   getSavedMediaVolume,
@@ -42,14 +45,35 @@ interface TabEntry {
   zoomSingle: number;
   zoomLeft: number;
   zoomRight: number;
+  lastActiveAt: number;
+  suspended?: boolean;
+  suspendedSingleUrl?: string;
+  suspendedLeftUrl?: string;
+  suspendedRightUrl?: string;
+}
+
+interface ViewMeta {
+  tabId: string;
+  pane: "single" | "left" | "right";
 }
 
 const tabs = new Map<string, TabEntry>();
 const splitRatios = new Map<string, number>();
+const viewMeta = new Map<number, ViewMeta>();
 let activeTabId: string | null = null;
 let currentBounds: SplitBounds = { x: 0, y: 100, width: 1280, height: 740, split_ratio: 0.5 };
 let webviewsHidden = false;
 let dragMode = false;
+
+function getFullId(meta: ViewMeta): string {
+  return meta.pane === "single" ? meta.tabId : `${meta.tabId}_${meta.pane}`;
+}
+
+function setViewMeta(v: WebContentsView, tabId: string, pane: "single" | "left" | "right"): void {
+  const meta: ViewMeta = { tabId, pane };
+  viewMeta.set(v.webContents.id, meta);
+  registerShieldWebContents(v.webContents.id, getFullId(meta));
+}
 
 export function normalizeUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -117,8 +141,8 @@ function getMediaObserverScript(tabId: string): string {
 }
 
 function createBrowserView(
-  tabId: string,
-  pane: "single" | "left" | "right",
+  initialTabId: string,
+  initialPane: "single" | "left" | "right",
   initialZoom: number
 ): WebContentsView {
   const view = new WebContentsView({
@@ -131,50 +155,173 @@ function createBrowserView(
   });
 
   const wc = view.webContents;
-  const fullId = pane === "single" ? tabId : `${tabId}_${pane}`;
-  registerShieldWebContents(wc.id, fullId);
+  setViewMeta(view, initialTabId, initialPane);
 
   wc.setZoomFactor(initialZoom);
 
-  // Open target="_blank" / window.open in the same view or emit new tab
-  wc.setWindowOpenHandler(({ url }) => {
+  // Handle popups (OAuth windows) vs target="_blank" / middle-click new tabs, with Shield checks
+  wc.setWindowOpenHandler(({ url, disposition, features }) => {
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    const fullId = getFullId(meta);
+
     if (url && /^https?:\/\//i.test(url)) {
-      void wc.loadURL(url);
+      if (isAggressiveSandboxEnabled() || checkShieldUrl(url)) {
+        recordShieldBlock(fullId, url);
+        return { action: "deny" };
+      }
+    }
+
+    const isPopup =
+      disposition === "new-window" || /\b(width|height|left|top)=/i.test(features || "");
+    if (isPopup) {
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          width: 540,
+          height: 700,
+          parent: getMainWindow() ?? undefined,
+          autoHideMenuBar: true,
+          backgroundColor: "#0b0d12",
+          webPreferences: {
+            contextIsolation: true,
+            sandbox: true,
+            nodeIntegration: false,
+          },
+        },
+      };
+    }
+
+    if (url && /^https?:\/\//i.test(url)) {
+      emitToUI("webview-new-tab-requested", {
+        url,
+        background: disposition === "background-tab",
+      });
     }
     return { action: "deny" };
   });
 
+  // Native right-click context menu for webviews
+  wc.on("context-menu", (_ev, params) => {
+    const win = getMainWindow();
+    if (!win) return;
+    const template: Electron.MenuItemConstructorOptions[] = [];
+
+    if (params.linkURL) {
+      template.push(
+        {
+          label: "Open Link in New Tab",
+          click: () => {
+            if (/^https?:\/\//i.test(params.linkURL)) {
+              emitToUI("webview-new-tab-requested", { url: params.linkURL, background: false });
+            }
+          },
+        },
+        {
+          label: "Copy Link Address",
+          click: () => clipboard.writeText(params.linkURL),
+        },
+        { type: "separator" }
+      );
+    }
+
+    if (params.mediaType === "image" && params.srcURL) {
+      template.push(
+        {
+          label: "Save Image As...",
+          click: () => wc.downloadURL(params.srcURL),
+        },
+        {
+          label: "Copy Image Address",
+          click: () => clipboard.writeText(params.srcURL),
+        },
+        { type: "separator" }
+      );
+    }
+
+    if (params.isEditable) {
+      template.push(
+        { role: "cut", enabled: params.editFlags.canCut },
+        { role: "copy", enabled: params.editFlags.canCopy },
+        { role: "paste", enabled: params.editFlags.canPaste },
+        { role: "selectAll", enabled: params.editFlags.canSelectAll },
+        { type: "separator" }
+      );
+    } else if (params.selectionText) {
+      template.push(
+        { role: "copy" },
+        { type: "separator" }
+      );
+    }
+
+    template.push(
+      {
+        label: "Back",
+        enabled: wc.navigationHistory.canGoBack(),
+        click: () => wc.navigationHistory.goBack(),
+      },
+      {
+        label: "Forward",
+        enabled: wc.navigationHistory.canGoForward(),
+        click: () => wc.navigationHistory.goForward(),
+      },
+      {
+        label: "Reload",
+        click: () => wc.reload(),
+      },
+      { type: "separator" },
+      {
+        label: "Inspect Element",
+        click: () => wc.inspectElement(params.x, params.y),
+      }
+    );
+
+    const menu = Menu.buildFromTemplate(template);
+    menu.popup({ window: win });
+  });
+
   wc.on("did-start-loading", () => {
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     emitToUI("webview-load-progress", {
-      tab_id: fullId,
-      progress: 15,
+      tab_id: getFullId(meta),
+      progress: 0.15,
       status: "started",
     });
   });
 
   wc.on("did-finish-load", () => {
-    wc.setZoomFactor(initialZoom);
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    const fullId = getFullId(meta);
+    const entry = tabs.get(meta.tabId);
+    const targetZoom =
+      meta.pane === "left"
+        ? entry?.zoomLeft
+        : meta.pane === "right"
+          ? entry?.zoomRight
+          : entry?.zoomSingle;
+    wc.setZoomFactor(targetZoom ?? initialZoom);
     void wc.executeJavaScript(getMediaObserverScript(fullId)).catch(() => {});
     emitToUI("webview-load-progress", {
       tab_id: fullId,
-      progress: 100,
+      progress: 1.0,
       status: "finished",
     });
   });
 
   wc.on("did-fail-load", (_ev, errorCode) => {
     if (errorCode === -3) return; // ERR_ABORTED
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     emitToUI("webview-load-progress", {
-      tab_id: fullId,
-      progress: 100,
+      tab_id: getFullId(meta),
+      progress: 1.0,
       status: "failed",
     });
   });
 
   wc.on("page-title-updated", (_ev, title) => {
-    if (pane === "single") {
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    if (meta.pane === "single") {
       emitToUI("webview-title-changed", title);
-    } else if (pane === "left") {
+    } else if (meta.pane === "left") {
       emitToUI("webview-split-left-title-changed", title);
     } else {
       emitToUI("webview-split-right-title-changed", title);
@@ -183,10 +330,11 @@ function createBrowserView(
 
   const handleNav = (navUrl: string) => {
     if (!navUrl || navUrl === "about:blank") return;
-    if (pane === "single") {
-      emitToUI("webview-url-changed", { tab_id: tabId, url: navUrl });
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    if (meta.pane === "single") {
+      emitToUI("webview-url-changed", { tab_id: meta.tabId, url: navUrl });
     } else {
-      emitToUI("webview-split-url-changed", { tab_id: tabId, pane, url: navUrl });
+      emitToUI("webview-split-url-changed", { tab_id: meta.tabId, pane: meta.pane, url: navUrl });
     }
   };
 
@@ -199,6 +347,8 @@ function createBrowserView(
     const iconUrl = favicons?.[0];
     const pageUrl = wc.getURL();
     if (!iconUrl || !pageUrl) return;
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    const fullId = getFullId(meta);
     void fetchAsDataUrl(iconUrl).then((dataUrl) => {
       if (!dataUrl) return;
       let origin = pageUrl;
@@ -218,15 +368,48 @@ function createBrowserView(
     });
   });
 
-  // Keyboard shortcuts inside webviews (F12 DevTools, Ctrl+R reload)
-  wc.on("before-input-event", (_ev, input) => {
-    if (input.type === "keyDown" && input.key === "F12") {
+  // Keyboard shortcuts inside webviews
+  wc.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    const mod = input.control || input.meta;
+    const key = input.key.toLowerCase();
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    const paneArg = meta.pane === "single" ? null : meta.pane;
+
+    if (input.key === "F12" || (mod && input.shift && key === "i")) {
+      event.preventDefault();
       if (wc.isDevToolsOpened()) wc.closeDevTools();
       else wc.openDevTools({ mode: "detach" });
+    } else if (input.key === "F5" || (mod && key === "r")) {
+      event.preventDefault();
+      if (input.shift) wc.reloadIgnoringCache();
+      else wc.reload();
+    } else if (input.alt && input.key === "ArrowLeft") {
+      event.preventDefault();
+      if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+    } else if (input.alt && input.key === "ArrowRight") {
+      event.preventDefault();
+      if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+    } else if (mod && (input.key === "=" || input.key === "+")) {
+      event.preventDefault();
+      webviewZoomIn(meta.tabId, paneArg);
+    } else if (mod && (input.key === "-" || input.key === "_")) {
+      event.preventDefault();
+      webviewZoomOut(meta.tabId, paneArg);
+    } else if (mod && input.key === "0") {
+      event.preventDefault();
+      webviewZoomReset(meta.tabId, paneArg);
+    } else if (mod && (key === "l" || key === "t" || key === "w" || key === "d" || key === "h" || input.key === ",")) {
+      event.preventDefault();
+      if (key !== "w") {
+        getUIView()?.webContents.focus();
+      }
+      emitToUI("webview-shortcut", { key: input.key });
     }
   });
 
   wc.on("destroyed", () => {
+    viewMeta.delete(wc.id);
     unregisterShieldWebContents(wc.id);
   });
 
@@ -350,6 +533,7 @@ export function spawnSingleView(
     zoomSingle: z,
     zoomLeft: z,
     zoomRight: z,
+    lastActiveAt: Date.now(),
   });
   activeTabId = tabId;
   layoutActiveViews();
@@ -390,6 +574,7 @@ export function spawnSplit(
     zoomSingle: lz,
     zoomLeft: lz,
     zoomRight: rz,
+    lastActiveAt: Date.now(),
   });
   activeTabId = tabId;
   layoutActiveViews();
@@ -501,9 +686,58 @@ export function showTabView(tabId: string, bounds: SplitBounds): boolean {
   if (!entry) return false;
   webviewsHidden = false;
   detachAllViews();
+
+  if (entry.suspended) {
+    entry.suspended = false;
+    if (!entry.isSplit && entry.suspendedSingleUrl) {
+      entry.single = createBrowserView(tabId, "single", entry.zoomSingle);
+      void entry.single.webContents.loadURL(entry.suspendedSingleUrl);
+    } else if (entry.isSplit && entry.suspendedLeftUrl && entry.suspendedRightUrl) {
+      entry.left = createBrowserView(tabId, "left", entry.zoomLeft);
+      entry.right = createBrowserView(tabId, "right", entry.zoomRight);
+      void entry.left.webContents.loadURL(entry.suspendedLeftUrl);
+      void entry.right.webContents.loadURL(entry.suspendedRightUrl);
+    }
+  }
+
+  entry.lastActiveAt = Date.now();
   activeTabId = tabId;
   layoutActiveViews();
   return true;
+}
+
+export function suspendInactiveTabs(minIdleMs = 5 * 60 * 1000): number {
+  const now = Date.now();
+  let suspendedCount = 0;
+  for (const [id, entry] of tabs.entries()) {
+    if (id === activeTabId || entry.suspended) continue;
+    if (now - (entry.lastActiveAt || 0) < minIdleMs) continue;
+
+    if (!entry.isSplit && entry.single && !entry.single.webContents.isDestroyed()) {
+      const url = entry.single.webContents.getURL();
+      if (url && url !== "about:blank") {
+        entry.suspendedSingleUrl = url;
+        destroyView(entry.single);
+        entry.single = undefined;
+        entry.suspended = true;
+        suspendedCount++;
+      }
+    } else if (entry.isSplit && entry.left && entry.right) {
+      const lUrl = !entry.left.webContents.isDestroyed() ? entry.left.webContents.getURL() : "";
+      const rUrl = !entry.right.webContents.isDestroyed() ? entry.right.webContents.getURL() : "";
+      if (lUrl && rUrl) {
+        entry.suspendedLeftUrl = lUrl;
+        entry.suspendedRightUrl = rUrl;
+        destroyView(entry.left);
+        destroyView(entry.right);
+        entry.left = undefined;
+        entry.right = undefined;
+        entry.suspended = true;
+        suspendedCount++;
+      }
+    }
+  }
+  return suspendedCount;
 }
 
 export function minimizeSplitPane(
@@ -520,6 +754,7 @@ export function minimizeSplitPane(
   const minZoom = paneToMinimize === "left" ? entry.zoomLeft : entry.zoomRight;
   const keepZoom = paneToMinimize === "left" ? entry.zoomRight : entry.zoomLeft;
 
+  setViewMeta(minView, minimizedTabId, "single");
   tabs.set(minimizedTabId, {
     tabId: minimizedTabId,
     isSplit: false,
@@ -528,8 +763,10 @@ export function minimizeSplitPane(
     zoomSingle: minZoom,
     zoomLeft: minZoom,
     zoomRight: minZoom,
+    lastActiveAt: Date.now(),
   });
 
+  setViewMeta(keepView, tabId, "single");
   tabs.set(tabId, {
     tabId,
     isSplit: false,
@@ -538,6 +775,7 @@ export function minimizeSplitPane(
     zoomSingle: keepZoom,
     zoomLeft: keepZoom,
     zoomRight: keepZoom,
+    lastActiveAt: Date.now(),
   });
 
   currentBounds = bounds;
@@ -563,6 +801,8 @@ export function mergeTabsToSplit(
   const rz = otherPane === "left" ? activeEntry.zoomSingle : otherEntry.zoomSingle;
 
   tabs.delete(otherTabId);
+  setViewMeta(leftView, activeId, "left");
+  setViewMeta(rightView, activeId, "right");
   tabs.set(activeId, {
     tabId: activeId,
     isSplit: true,
@@ -572,6 +812,7 @@ export function mergeTabsToSplit(
     zoomSingle: lz,
     zoomLeft: lz,
     zoomRight: rz,
+    lastActiveAt: Date.now(),
   });
 
   currentBounds = bounds;

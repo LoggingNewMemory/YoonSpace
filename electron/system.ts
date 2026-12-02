@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { execFileSync } from "child_process";
 import { app, session, WebContentsView } from "electron";
 import * as fs from "fs";
 import * as os from "os";
@@ -24,9 +25,18 @@ import type {
   PerformancePreset,
 } from "../src/types";
 import { getMainWindow } from "./state";
+import { suspendInactiveTabs } from "./webviewManager";
 
 let currentPreset: PerformancePreset = "balanced";
 let tabSaverEnabled = true;
+let prevCpuSample: { total: number; idle: number } | null = null;
+
+// Periodic Tab Saver sweep every 30s for tabs idle > 5 minutes
+setInterval(() => {
+  if (tabSaverEnabled) {
+    suspendInactiveTabs(5 * 60 * 1000);
+  }
+}, 30_000);
 
 export function isTabSaverEnabled(): boolean {
   return tabSaverEnabled;
@@ -48,6 +58,88 @@ function getActiveGpuName(): string {
     // ignore
   }
   return "Chromium Hardware GPU";
+}
+
+function readCpuUsagePct(): number {
+  try {
+    const stat = fs.readFileSync("/proc/stat", "utf-8");
+    const cpuLine = stat.split("\n").find((l) => l.startsWith("cpu "));
+    if (!cpuLine) return 0;
+    const nums = cpuLine
+      .trim()
+      .split(/\s+/)
+      .slice(1)
+      .map((n) => Number(n) || 0);
+    const idle = (nums[3] || 0) + (nums[4] || 0);
+    const total = nums.reduce((a, b) => a + b, 0);
+    if (prevCpuSample && total > prevCpuSample.total) {
+      const dTotal = total - prevCpuSample.total;
+      const dIdle = idle - prevCpuSample.idle;
+      prevCpuSample = { total, idle };
+      return Math.max(0, Math.min(100, Math.round(((dTotal - dIdle) / dTotal) * 1000) / 10));
+    }
+    prevCpuSample = { total, idle };
+  } catch {
+    // ignore
+  }
+  const load1 = os.loadavg()[0] || 0;
+  return Math.min(100, Math.round((load1 / Math.max(1, os.cpus().length)) * 1000) / 10);
+}
+
+function readMemInfoMb(): { totalMb: number; usedMb: number } {
+  try {
+    const raw = fs.readFileSync("/proc/meminfo", "utf-8");
+    let totalKb = 0;
+    let availKb = 0;
+    for (const line of raw.split("\n")) {
+      if (line.startsWith("MemTotal:")) totalKb = parseInt(line.split(/\s+/)[1] || "0", 10);
+      else if (line.startsWith("MemAvailable:")) availKb = parseInt(line.split(/\s+/)[1] || "0", 10);
+    }
+    if (totalKb > 0) {
+      return {
+        totalMb: Math.round(totalKb / 1024),
+        usedMb: Math.max(0, Math.round((totalKb - availKb) / 1024)),
+      };
+    }
+  } catch {
+    // ignore
+  }
+  const totalMb = Math.round(os.totalmem() / (1024 * 1024));
+  const freeMb = Math.round(os.freemem() / (1024 * 1024));
+  return { totalMb, usedMb: Math.max(0, totalMb - freeMb) };
+}
+
+function getSystemPowerProfile(): { active: string; available: string[] } {
+  try {
+    const active = execFileSync("powerprofilesctl", ["get"], { encoding: "utf-8", timeout: 1500 }).trim();
+    const listOut = execFileSync("powerprofilesctl", ["list"], { encoding: "utf-8", timeout: 1500 });
+    const available: string[] = [];
+    for (const line of listOut.split("\n")) {
+      const m = line.match(/^\s*\*?\s*(power-saver|balanced|performance):/);
+      if (m && !available.includes(m[1])) available.push(m[1]);
+    }
+    return {
+      active: active || "balanced",
+      available: available.length > 0 ? available : ["power-saver", "balanced", "performance"],
+    };
+  } catch {
+    return {
+      active: currentPreset === "battery" ? "power-saver" : currentPreset,
+      available: ["power-saver", "balanced", "performance"],
+    };
+  }
+}
+
+function profileToPreset(profile: string): PerformancePreset {
+  if (profile === "power-saver") return "battery";
+  if (profile === "performance") return "performance";
+  return "balanced";
+}
+
+function presetToProfile(preset: PerformancePreset): string {
+  if (preset === "battery") return "power-saver";
+  if (preset === "performance") return "performance";
+  return "balanced";
 }
 
 export function getTelemetry(): MemoryStats {
@@ -81,15 +173,28 @@ export function getTelemetry(): MemoryStats {
 
 export function getPerformanceInfo(): PerformanceInfo {
   const cpus = os.cpus();
-  const totalMemMb = Math.round(os.totalmem() / (1024 * 1024));
-  const freeMemMb = Math.round(os.freemem() / (1024 * 1024));
-  const usedMemMb = Math.max(0, totalMemMb - freeMemMb);
+  const mem = readMemInfoMb();
   const telemetry = getTelemetry();
+  const power = getSystemPowerProfile();
+  currentPreset = profileToPreset(power.active);
 
   let governor = "schedutil";
+  let epp: string | undefined;
+  let freqMhz = cpus[0]?.speed || 2400;
+  let cpuDriver: string | undefined;
+
   try {
-    const p = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";
-    if (fs.existsSync(p)) governor = fs.readFileSync(p, "utf-8").trim();
+    const govP = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";
+    if (fs.existsSync(govP)) governor = fs.readFileSync(govP, "utf-8").trim();
+    const eppP = "/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference";
+    if (fs.existsSync(eppP)) epp = fs.readFileSync(eppP, "utf-8").trim();
+    const freqP = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq";
+    if (fs.existsSync(freqP)) {
+      const khz = parseInt(fs.readFileSync(freqP, "utf-8").trim(), 10);
+      if (khz > 0) freqMhz = Math.round(khz / 1000);
+    }
+    const drvP = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver";
+    if (fs.existsSync(drvP)) cpuDriver = fs.readFileSync(drvP, "utf-8").trim();
   } catch {}
 
   let batterySupported = false;
@@ -115,37 +220,42 @@ export function getPerformanceInfo(): PerformanceInfo {
     }
   } catch {}
 
-  const load1 = os.loadavg()[0] || 0;
-  const cpuUsagePct = Math.min(100, Math.round((load1 / Math.max(1, cpus.length)) * 1000) / 10);
-
   return {
     current_preset: currentPreset,
-    system_profile: currentPreset === "battery" ? "power-saver" : currentPreset,
-    available_profiles: ["power-saver", "balanced", "performance"],
+    system_profile: power.active,
+    available_profiles: power.available,
     cpu_governor: governor,
+    cpu_epp: epp,
     cpu_model: cpus[0]?.model || "Linux CPU",
     cpu_cores: cpus.length || 4,
-    cpu_usage_pct: cpuUsagePct,
-    cpu_freq_mhz: cpus[0]?.speed || 2400,
-    ram_used_mb: usedMemMb,
-    ram_total_mb: totalMemMb,
+    cpu_usage_pct: readCpuUsagePct(),
+    cpu_freq_mhz: freqMhz,
+    ram_used_mb: mem.usedMb,
+    ram_total_mb: mem.totalMb,
     yoonspace_ram_mb: telemetry.total_rss_mb,
     battery_supported: batterySupported,
     battery_percent: batteryPercent,
     battery_status: batteryStatus,
     is_ac_connected: isAcConnected,
-    driver_info: "Chromium Blink + V8",
+    driver_info: cpuDriver ? `${cpuDriver} • Chromium Blink` : "Chromium Blink + V8",
     tab_saver_enabled: tabSaverEnabled,
   };
 }
 
 export function setPerformancePreset(preset: PerformancePreset): PerformanceInfo {
   currentPreset = preset;
+  const targetProfile = presetToProfile(preset);
+  try {
+    execFileSync("powerprofilesctl", ["set", targetProfile], { timeout: 2000 });
+  } catch (err) {
+    console.warn(`powerprofilesctl set ${targetProfile} failed:`, err);
+  }
   return getPerformanceInfo();
 }
 
 export async function optimizeSystemMemory(): Promise<MemoryOptimizationResult> {
   const before = getTelemetry().total_rss_mb;
+  const suspended = suspendInactiveTabs(10_000);
   try {
     await session.defaultSession.clearCache();
     if (typeof global.gc === "function") {
@@ -153,16 +263,23 @@ export async function optimizeSystemMemory(): Promise<MemoryOptimizationResult> 
     }
   } catch {}
   const after = getTelemetry().total_rss_mb;
+  const freed = Math.max(0, Math.round((before - after) * 10) / 10);
   return {
-    freed_mb: Math.max(0, Math.round((before - after) * 10) / 10),
+    freed_mb: freed,
     before_mb: before,
     after_mb: after,
-    status: "Chromium cache & V8 heap trimmed",
+    status:
+      suspended > 0
+        ? `Suspended ${suspended} idle tab(s) & trimmed Chromium cache`
+        : "Chromium cache & V8 heap trimmed",
   };
 }
 
 export function setTabSaverMode(enabled: boolean): boolean {
   tabSaverEnabled = enabled;
+  if (enabled) {
+    suspendInactiveTabs(5 * 60 * 1000);
+  }
   return enabled;
 }
 

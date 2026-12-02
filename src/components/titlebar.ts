@@ -47,7 +47,7 @@ export function createTitlebar(
 
   container.innerHTML = `
     <!-- Window Drag Title Row -->
-    <div id="titlebar-drag-strip" data-tauri-drag-region class="h-8 pl-3 pr-1.5 flex items-center justify-between select-none cursor-default drag-region">
+    <div id="titlebar-drag-strip" class="h-8 pl-3 pr-1.5 flex items-center justify-between select-none cursor-default drag-region">
       <div class="flex items-center gap-2 pointer-events-none">
         <span class="flex items-center gap-2 text-xs text-[#e2bfb4]">
           <img src="./logo.png" alt="YoonSpace" class="w-4 h-4 object-contain bg-transparent" />
@@ -59,7 +59,7 @@ export function createTitlebar(
         </span>
       </div>
 
-      <div class="flex-1 h-full drag-region" data-tauri-drag-region></div>
+      <div class="flex-1 h-full drag-region"></div>
 
       <!-- Modern Crisp Window Controls (Ubuntu Yaru Ergonomics) -->
       <div class="flex items-center gap-1.5 no-drag">

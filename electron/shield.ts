@@ -153,8 +153,15 @@ export async function initShieldEngine(): Promise<void> {
       }
     }
 
-    if (blocker && settings.enabled && !blockerAttached) {
-      attachBlocker();
+    if (blocker) {
+      blocker.on("request-blocked", (request) => {
+        const wcId = (request as unknown as { webContentsId?: number }).webContentsId;
+        const tabId = (wcId !== undefined && webContentsToTab.get(wcId)) || "active";
+        recordShieldBlock(tabId, request.url);
+      });
+      if (settings.enabled && !blockerAttached) {
+        attachBlocker();
+      }
     }
   } catch (err) {
     console.warn("Shield engine init warning:", err);
@@ -165,11 +172,6 @@ function attachBlocker(): void {
   if (!blocker || blockerAttached) return;
   const ses = session.defaultSession;
   blocker.enableBlockingInSession(ses);
-  blocker.on("request-blocked", (request) => {
-    const wcId = (request as unknown as { webContentsId?: number }).webContentsId;
-    const tabId = (wcId !== undefined && webContentsToTab.get(wcId)) || "active";
-    recordShieldBlock(tabId, request.url);
-  });
   blockerAttached = true;
 }
 
@@ -269,4 +271,32 @@ export function checkShieldUrl(rawUrl: string): boolean {
 
 export function isUpgradeHttpsEnabled(): boolean {
   return getSettings().upgrade_https;
+}
+
+export function isAggressiveSandboxEnabled(): boolean {
+  return getSettings().aggressive_sandbox;
+}
+
+export function getCosmeticResources(rawUrl?: string): { styles: string[]; scripts: string[] } {
+  const s = getSettings();
+  if (!s.enabled || !blocker || !rawUrl) {
+    return { styles: [], scripts: [] };
+  }
+  try {
+    const u = new URL(rawUrl);
+    const res = blocker.getCosmeticsFilters({
+      url: rawUrl,
+      domain: u.hostname,
+      hostname: u.hostname,
+      classes: [],
+      ids: [],
+      hrefs: [],
+    });
+    return {
+      styles: res.styles ? [res.styles] : [],
+      scripts: res.scripts ?? [],
+    };
+  } catch {
+    return { styles: [], scripts: [] };
+  }
 }

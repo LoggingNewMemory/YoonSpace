@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { app, BaseWindow, ipcMain, protocol, WebContentsView } from "electron";
+import * as fs from "fs";
 import * as path from "path";
 import type {
   AppConfig,
@@ -34,6 +35,7 @@ import {
 } from "./downloads";
 import {
   checkShieldUrl,
+  getCosmeticResources,
   getShieldStats,
   getTabShieldBreakdown,
   getTabShieldCount,
@@ -45,7 +47,7 @@ import {
   toggleShieldTrackers,
   updateShieldSettings,
 } from "./shield";
-import { getMainWindow, setMainWindow } from "./state";
+import { getMainWindow, getResourcePath, setMainWindow } from "./state";
 import {
   addBookmark,
   clearBrowserCache,
@@ -362,7 +364,9 @@ function registerIpcHandlers(): void {
   handleCmd("get_tab_shield_count", ({ tabId }) => getTabShieldCount(String(tabId)));
   handleCmd("get_tab_shield_breakdown", ({ tabId }) => getTabShieldBreakdown(String(tabId)));
   handleCmd("check_shield_url", ({ url }) => checkShieldUrl(String(url)));
-  handleCmd("get_cosmetic_resources", () => ({}));
+  handleCmd("get_cosmetic_resources", ({ url }) =>
+    getCosmeticResources(url as string | undefined)
+  );
 
   // Downloads
   handleCmd("get_downloads", () => getDownloads());
@@ -394,6 +398,7 @@ function registerIpcHandlers(): void {
 }
 
 function createMainWindow(): void {
+  const iconPath = getResourcePath("icons", "icon.png");
   const win = new BaseWindow({
     title: "YoonSpace",
     width: 1280,
@@ -403,6 +408,7 @@ function createMainWindow(): void {
     frame: false,
     backgroundColor: "#0b0d12",
     show: false,
+    ...(fs.existsSync(iconPath) ? { icon: iconPath } : {}),
   });
 
   const uiView = new WebContentsView({
@@ -424,6 +430,8 @@ function createMainWindow(): void {
   win.on("resize", syncUiBounds);
   win.on("maximize", syncUiBounds);
   win.on("unmaximize", syncUiBounds);
+  win.on("enter-full-screen", syncUiBounds);
+  win.on("leave-full-screen", syncUiBounds);
 
   setMainWindow(win, uiView);
 

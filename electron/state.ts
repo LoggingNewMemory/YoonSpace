@@ -74,9 +74,11 @@ export function getFaviconCacheDir(): string {
 }
 
 export function getResourcePath(...segments: string[]): string {
-  // In dev: project root/src-tauri/resources/...; in packaged app: process.resourcesPath/...
-  const devPath = path.join(process.cwd(), "src-tauri", "resources", ...segments);
+  // In dev: project root/resources/...; in packaged app: process.resourcesPath/resources/...
+  const devPath = path.join(process.cwd(), "resources", ...segments);
   if (fs.existsSync(devPath)) return devPath;
+  const relPath = path.join(__dirname, "..", "..", "resources", ...segments);
+  if (fs.existsSync(relPath)) return relPath;
   const prodPath = path.join(process.resourcesPath || process.cwd(), "resources", ...segments);
   if (fs.existsSync(prodPath)) return prodPath;
   return devPath;
