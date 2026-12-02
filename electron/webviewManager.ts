@@ -61,6 +61,7 @@ const tabs = new Map<string, TabEntry>();
 const splitRatios = new Map<string, number>();
 const viewMeta = new Map<number, ViewMeta>();
 let activeTabId: string | null = null;
+let lastMediaTabId: string | null = null;
 let currentBounds: SplitBounds = { x: 0, y: 100, width: 1280, height: 740, split_ratio: 0.5 };
 let webviewsHidden = false;
 let dragMode = false;
@@ -219,6 +220,25 @@ function createBrowserView(
         {
           label: "Copy Link Address",
           click: () => clipboard.writeText(params.linkURL),
+        },
+        { type: "separator" }
+      );
+    }
+
+    if (params.mediaType === "video") {
+      template.push(
+        {
+          label: "Picture in Picture",
+          click: () => {
+            void wc.executeJavaScript(
+              `(async () => {
+                const v = document.querySelector("video");
+                if (!v) return;
+                if (document.pictureInPictureElement) await document.exitPictureInPicture();
+                else if (v.requestPictureInPicture) await v.requestPictureInPicture();
+              })()`
+            ).catch(() => {});
+          },
         },
         { type: "separator" }
       );
@@ -416,29 +436,51 @@ function createBrowserView(
   return view;
 }
 
-// Poll media state from active tab every 1s so MediaController stays synced
+// Poll media state across all open tabs every 1s so background audio (e.g. YouTube) stays controllable
 setInterval(() => {
-  if (!activeTabId || webviewsHidden) return;
-  const entry = tabs.get(activeTabId);
-  if (!entry) return;
-  const targets: WebContents[] = [];
-  if (entry.single && !entry.single.webContents.isDestroyed()) {
-    targets.push(entry.single.webContents);
+  if (tabs.size === 0) return;
+
+  const jobs: Array<Promise<{ rootTabId: string; isActive: boolean; state: { hasMedia?: boolean; isPlaying?: boolean } | null }>> = [];
+
+  for (const [rootTabId, entry] of tabs.entries()) {
+    if (entry.suspended) continue;
+    const wcs = [entry.single, entry.left, entry.right]
+      .filter((v): v is WebContentsView => Boolean(v && !v.webContents.isDestroyed()))
+      .map((v) => v.webContents);
+
+    for (const wc of wcs) {
+      jobs.push(
+        wc
+          .executeJavaScript("window.__YOONSPACE_GET_MEDIA_STATE__ && window.__YOONSPACE_GET_MEDIA_STATE__()")
+          .then((state) => ({
+            rootTabId,
+            isActive: rootTabId === activeTabId,
+            state: (state as { hasMedia?: boolean; isPlaying?: boolean } | null) ?? null,
+          }))
+          .catch(() => ({ rootTabId, isActive: rootTabId === activeTabId, state: null }))
+      );
+    }
   }
-  if (entry.left && !entry.left.webContents.isDestroyed()) {
-    targets.push(entry.left.webContents);
-  }
-  if (entry.right && !entry.right.webContents.isDestroyed()) {
-    targets.push(entry.right.webContents);
-  }
-  for (const wc of targets) {
-    void wc
-      .executeJavaScript("window.__YOONSPACE_GET_MEDIA_STATE__ && window.__YOONSPACE_GET_MEDIA_STATE__()")
-      .then((state) => {
-        if (state) emitToUI("webview-media-state", state);
-      })
-      .catch(() => {});
-  }
+
+  void Promise.all(jobs).then((results) => {
+    const withMedia = results.filter((r) => r.state && r.state.hasMedia);
+    if (withMedia.length === 0) return;
+
+    const chosen =
+      withMedia.find((r) => r.state?.isPlaying && r.isActive) ||
+      withMedia.find((r) => r.state?.isPlaying) ||
+      withMedia.find((r) => r.rootTabId === lastMediaTabId) ||
+      withMedia.find((r) => r.isActive) ||
+      withMedia[0];
+
+    if (chosen && chosen.state) {
+      lastMediaTabId = chosen.rootTabId;
+      emitToUI("webview-media-state", {
+        ...chosen.state,
+        tabId: chosen.rootTabId,
+      });
+    }
+  });
 }, 1000);
 
 function detachAllViews(): void {
@@ -877,7 +919,7 @@ export function webviewMediaCommand(
   command: string,
   value?: number | null
 ): void {
-  const id = tabId || activeTabId;
+  const id = tabId || lastMediaTabId || activeTabId;
   if (!id) return;
   const entry = tabs.get(id);
   if (!entry) return;
@@ -891,7 +933,8 @@ export function webviewMediaCommand(
     const list = Array.from(document.querySelectorAll("video, audio"));
     const m = list.find((el) => !el.paused) || list[0];
     if (cmd === "volume" && typeof val === "number") {
-      if (window.__YOONSPACE_SET_VOLUME__) window.__YOONSPACE_SET_VOLUME__(val / 100);
+      const norm = val > 1 ? val / 100 : val;
+      if (window.__YOONSPACE_SET_VOLUME__) window.__YOONSPACE_SET_VOLUME__(norm);
       return;
     }
     if (!m) return;
@@ -899,7 +942,12 @@ export function webviewMediaCommand(
     else if (cmd === "play") m.play();
     else if (cmd === "pause") m.pause();
     else if (cmd === "mute") m.muted = !m.muted;
-    else if (cmd === "seek" && typeof val === "number") m.currentTime = Math.max(0, val);
+    else if (cmd === "seek" && typeof val === "number") {
+      const targetTime = (val <= 1 && Number.isFinite(m.duration) && m.duration > 0)
+        ? m.duration * val
+        : val;
+      m.currentTime = Math.max(0, targetTime);
+    }
     else if (cmd === "next") m.currentTime = Math.min(m.duration || 0, (m.currentTime || 0) + 10);
     else if (cmd === "prev") m.currentTime = Math.max(0, (m.currentTime || 0) - 10);
   })();`;

@@ -1850,7 +1850,7 @@ async function init() {
     welcomeBookmarks.render(bookmarksController.getBookmarks());
   });
 
-  // 5b. Real-time HTML5 media playback state from active WebView
+  // 5b. Real-time HTML5 media playback state from active or background playing WebView
   tauriIpc.listen<{
     tabId?: string;
     hasMedia: boolean;
@@ -1863,12 +1863,13 @@ async function init() {
     artist: string;
   }>("webview-media-state", (event) => {
     const payload = event.payload;
-    if (!payload || !activeTab) return;
-    if (
-      !payload.tabId ||
-      payload.tabId === activeTab.id ||
-      payload.tabId.startsWith(`${activeTab.id}_`)
-    ) {
+    if (!payload) return;
+    const isActiveMatch =
+      activeTab &&
+      (!payload.tabId ||
+        payload.tabId === activeTab.id ||
+        payload.tabId.startsWith(`${activeTab.id}_`));
+    if (payload.isPlaying || payload.hasMedia || isActiveMatch) {
       mediaController?.updateMediaState(payload);
     }
   });

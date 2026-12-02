@@ -113,7 +113,12 @@ export function createMediaController(
 
   let isDrawerVisible = false;
   let activeTabReference: MinimizedTab | null = null;
+  let mediaSourceTabId: string | null = null;
   let activeSection: "now-playing" | "apps" = "now-playing";
+
+  function getMediaTargetTabId(): string | undefined {
+    return mediaSourceTabId || activeTabReference?.id;
+  }
   let customApps: QuickApp[] = loadCustomApps();
 
   // Tab media playback state
@@ -609,16 +614,16 @@ export function createMediaController(
     if (playIcon) {
       playIcon.textContent = isTabMediaPlaying ? "pause" : "play_arrow";
     }
-    await tauriIpc.mediaCommand("play_pause", activeTabReference?.id);
+    await tauriIpc.mediaCommand("play_pause", getMediaTargetTabId());
     notifyOverallMediaState();
   });
 
   btnPrev?.addEventListener("click", async () => {
-    await tauriIpc.mediaCommand("prev", activeTabReference?.id);
+    await tauriIpc.mediaCommand("prev", getMediaTargetTabId());
   });
 
   btnNext?.addEventListener("click", async () => {
-    await tauriIpc.mediaCommand("next", activeTabReference?.id);
+    await tauriIpc.mediaCommand("next", getMediaTargetTabId());
   });
 
   seekSlider?.addEventListener("pointerdown", () => {
@@ -641,13 +646,13 @@ export function createMediaController(
     if (timeTotal && timeTotal.textContent === "--:--" && tabMediaDuration > 0) {
       timeTotal.textContent = formatTime(tabMediaDuration);
     }
-    await tauriIpc.mediaCommand("seek", activeTabReference?.id, val);
+    await tauriIpc.mediaCommand("seek", getMediaTargetTabId(), val);
   });
 
   btnMute?.addEventListener("click", async () => {
     isTabMediaMuted = !isTabMediaMuted;
     syncVolumeUI(tabMediaVolume, isTabMediaMuted);
-    await tauriIpc.mediaCommand("mute", activeTabReference?.id);
+    await tauriIpc.mediaCommand("mute", getMediaTargetTabId());
   });
 
   volumeSlider?.addEventListener("pointerdown", () => {
@@ -673,12 +678,13 @@ export function createMediaController(
     isTabMediaMuted = val === 0;
     syncVolumeUI(tabMediaVolume, isTabMediaMuted);
     schedulePersistVolume(val);
-    await tauriIpc.mediaCommand("volume", activeTabReference?.id, tabMediaVolume);
+    await tauriIpc.mediaCommand("volume", getMediaTargetTabId(), tabMediaVolume);
   });
 
   btnJumpTab?.addEventListener("click", () => {
-    if (activeTabReference) {
-      onActivateTab?.(activeTabReference.id);
+    const targetId = getMediaTargetTabId();
+    if (targetId) {
+      onActivateTab?.(targetId);
     }
   });
 
@@ -705,11 +711,15 @@ export function createMediaController(
   function updateMediaState(state: WebviewMediaState) {
     if (!state.hasMedia) {
       if (isTabMediaPlaying || tabMediaDuration > 0) {
+        mediaSourceTabId = null;
         resetMediaProgressUI();
       }
       return;
     }
 
+    if (state.tabId) {
+      mediaSourceTabId = state.tabId;
+    }
     isTabMediaPlaying = state.isPlaying;
     isTabMediaMuted = state.muted;
     tabMediaDuration = state.duration > 0 ? state.duration : 0;
@@ -748,7 +758,11 @@ export function createMediaController(
   function updateTabInfo(tab: MinimizedTab | null) {
     const isSameTab = tab?.id && activeTabReference?.id === tab.id;
     activeTabReference = tab;
+    if (isTabMediaPlaying && mediaSourceTabId && tab?.id !== mediaSourceTabId) {
+      return;
+    }
     if (!isSameTab) {
+      mediaSourceTabId = null;
       resetMediaProgressUI();
     }
     if (!tab) {
