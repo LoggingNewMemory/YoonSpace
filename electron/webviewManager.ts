@@ -523,11 +523,11 @@ function ensureSplitDividerView(): WebContentsView {
       cursor: col-resize; user-select: none; overflow: hidden;
     }
     #handle {
-      width: 3px; height: 40px; border-radius: 999px;
-      background: #3a3a3e; transition: background 0.15s, height 0.15s;
+      width: 4px; height: 36%; min-height: 160px; border-radius: 999px;
+      background: #3a3a3e; transition: background 0.15s;
     }
     body:hover #handle, body.dragging #handle {
-      background: #f85e2a; height: 64px;
+      background: #f85e2a;
     }
   </style></head><body>
     <div id="handle"></div>
@@ -625,7 +625,7 @@ function layoutActiveViews(): void {
     entry.single.setBounds({ x, y, width: w, height: h });
   } else if (entry.isSplit && entry.left && entry.right) {
     const ratio = Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, entry.splitRatio));
-    const gap = 6;
+    const gap = 10;
     const leftW = Math.max(50, Math.round((w - gap) * ratio));
     const rightW = Math.max(50, w - gap - leftW);
     ensureChildView(entry.left);
