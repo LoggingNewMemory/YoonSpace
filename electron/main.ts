@@ -106,11 +106,13 @@ import {
   closeTab,
   getActiveWebContents,
   getWebviewZoom,
+  handleSplitDragScreenX,
   hideWebviews,
   mergeTabsToSplit,
   minimizeSplitPane,
   navigateSplit,
   navigateTab,
+  resetActiveSplitRatio,
   setDragMode,
   setSplitRatio,
   setWebviewZoom,
@@ -180,6 +182,15 @@ function registerIpcHandlers(): void {
     if (data?.url) {
       recordShieldBlock(tabId, data.url, data.category);
     }
+  });
+
+  ipcMain.on("yoonspace:split:drag-screen-x", (_event, screenX: number) => {
+    if (typeof screenX === "number" && Number.isFinite(screenX)) {
+      handleSplitDragScreenX(screenX);
+    }
+  });
+  ipcMain.on("yoonspace:split:reset-ratio", () => {
+    resetActiveSplitRatio();
   });
 
   // Window controls

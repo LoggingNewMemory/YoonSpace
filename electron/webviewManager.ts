@@ -63,6 +63,7 @@ const splitRatios = new Map<string, number>();
 const viewMeta = new Map<number, ViewMeta>();
 let activeTabId: string | null = null;
 let lastMediaTabId: string | null = null;
+let splitDividerView: WebContentsView | null = null;
 let currentBounds: SplitBounds = { x: 0, y: 100, width: 1280, height: 740, split_ratio: 0.5 };
 let webviewsHidden = false;
 let dragMode = false;
@@ -485,9 +486,77 @@ setInterval(() => {
   });
 }, 1000);
 
+function ensureSplitDividerView(): WebContentsView {
+  if (splitDividerView && !splitDividerView.webContents.isDestroyed()) {
+    return splitDividerView;
+  }
+  const divView = new WebContentsView({
+    webPreferences: {
+      preload: path.join(__dirname, "splitDividerPreload.js"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  divView.setBackgroundColor("#141416");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #141416;
+      display: flex; align-items: center; justify-content: center;
+      cursor: col-resize; user-select: none; overflow: hidden;
+    }
+    #handle {
+      width: 3px; height: 40px; border-radius: 999px;
+      background: #3a3a3e; transition: background 0.15s, height 0.15s;
+    }
+    body:hover #handle, body.dragging #handle {
+      background: #f85e2a; height: 64px;
+    }
+  </style></head><body>
+    <div id="handle"></div>
+    <script>
+      let dragging = false;
+      document.body.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        document.body.classList.add("dragging");
+        try { document.body.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      document.body.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        window.yoonspaceSplitDivider?.dragToScreenX(e.screenX);
+      });
+      const stopDrag = () => {
+        dragging = false;
+        document.body.classList.remove("dragging");
+      };
+      document.body.addEventListener("pointerup", stopDrag);
+      document.body.addEventListener("pointercancel", stopDrag);
+      document.body.addEventListener("lostpointercapture", stopDrag);
+      document.body.addEventListener("dblclick", () => {
+        window.yoonspaceSplitDivider?.resetRatio();
+      });
+    </script>
+  </body></html>`;
+  void divView.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  splitDividerView = divView;
+  return divView;
+}
+
+function hideSplitDivider(): void {
+  const win = getMainWindow();
+  if (win && splitDividerView && win.contentView.children.includes(splitDividerView)) {
+    try {
+      win.contentView.removeChildView(splitDividerView);
+    } catch {}
+  }
+}
+
 function detachAllViews(): void {
   const win = getMainWindow();
   if (!win) return;
+  hideSplitDivider();
   for (const entry of tabs.values()) {
     for (const v of [entry.single, entry.left, entry.right]) {
       if (v && win.contentView.children.includes(v)) {
@@ -536,16 +605,20 @@ function layoutActiveViews(): void {
   const h = Math.max(100, Math.round(currentBounds.height));
 
   if (!entry.isSplit && entry.single) {
+    hideSplitDivider();
     ensureChildView(entry.single);
     entry.single.setBounds({ x, y, width: w, height: h });
   } else if (entry.isSplit && entry.left && entry.right) {
     const ratio = Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, entry.splitRatio));
-    const gap = 4;
+    const gap = 6;
     const leftW = Math.max(50, Math.round((w - gap) * ratio));
     const rightW = Math.max(50, w - gap - leftW);
     ensureChildView(entry.left);
     ensureChildView(entry.right);
+    const divider = ensureSplitDividerView();
+    ensureChildView(divider);
     entry.left.setBounds({ x, y, width: leftW, height: h });
+    divider.setBounds({ x: x + leftW, y, width: gap, height: h });
     entry.right.setBounds({ x: x + leftW + gap, y, width: rightW, height: h });
   }
 }
@@ -661,6 +734,25 @@ export function updateSplitLayout(bounds: SplitBounds): void {
     }
   }
   layoutActiveViews();
+}
+
+export function handleSplitDragScreenX(screenX: number): void {
+  const win = getMainWindow();
+  if (!win || !activeTabId) return;
+  const entry = tabs.get(activeTabId);
+  if (!entry || !entry.isSplit) return;
+
+  const winBounds = win.getContentBounds();
+  const splitLeftScreenX = winBounds.x + currentBounds.x;
+  const totalW = Math.max(100, currentBounds.width);
+  const rawRatio = (screenX - splitLeftScreenX) / totalW;
+  const clamped = Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, rawRatio));
+  setSplitRatio(activeTabId, clamped);
+}
+
+export function resetActiveSplitRatio(): void {
+  if (!activeTabId) return;
+  setSplitRatio(activeTabId, 0.5);
 }
 
 export function setSplitRatio(tabId: string | undefined, ratio: number): void {
