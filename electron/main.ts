@@ -127,6 +127,7 @@ import {
 app.commandLine.appendSwitch("ozone-platform-hint", "auto");
 app.commandLine.appendSwitch("enable-gpu-rasterization");
 app.commandLine.appendSwitch("enable-zero-copy");
+app.commandLine.appendSwitch("disable-features", "WaylandWpColorManager,WaylandColorManagement");
 
 protocol.registerSchemesAsPrivileged([
   {

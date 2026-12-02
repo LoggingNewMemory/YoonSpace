@@ -488,12 +488,35 @@ function detachAllViews(): void {
   if (!win) return;
   for (const entry of tabs.values()) {
     for (const v of [entry.single, entry.left, entry.right]) {
-      if (v) {
+      if (v && win.contentView.children.includes(v)) {
         try {
           win.contentView.removeChildView(v);
         } catch {}
       }
     }
+  }
+}
+
+function detachInactiveViews(keepTabId: string | null): void {
+  const win = getMainWindow();
+  if (!win) return;
+  for (const [id, entry] of tabs.entries()) {
+    if (id === keepTabId) continue;
+    for (const v of [entry.single, entry.left, entry.right]) {
+      if (v && win.contentView.children.includes(v)) {
+        try {
+          win.contentView.removeChildView(v);
+        } catch {}
+      }
+    }
+  }
+}
+
+function ensureChildView(v: WebContentsView): void {
+  const win = getMainWindow();
+  if (!win) return;
+  if (!win.contentView.children.includes(v)) {
+    win.contentView.addChildView(v);
   }
 }
 
@@ -503,21 +526,23 @@ function layoutActiveViews(): void {
   const entry = tabs.get(activeTabId);
   if (!entry) return;
 
+  detachInactiveViews(activeTabId);
+
   const x = Math.round(currentBounds.x);
   const y = Math.round(currentBounds.y);
   const w = Math.max(100, Math.round(currentBounds.width));
   const h = Math.max(100, Math.round(currentBounds.height));
 
   if (!entry.isSplit && entry.single) {
-    win.contentView.addChildView(entry.single);
+    ensureChildView(entry.single);
     entry.single.setBounds({ x, y, width: w, height: h });
   } else if (entry.isSplit && entry.left && entry.right) {
     const ratio = Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, entry.splitRatio));
     const gap = 4;
     const leftW = Math.max(50, Math.round((w - gap) * ratio));
     const rightW = Math.max(50, w - gap - leftW);
-    win.contentView.addChildView(entry.left);
-    win.contentView.addChildView(entry.right);
+    ensureChildView(entry.left);
+    ensureChildView(entry.right);
     entry.left.setBounds({ x, y, width: leftW, height: h });
     entry.right.setBounds({ x: x + leftW + gap, y, width: rightW, height: h });
   }
@@ -546,7 +571,6 @@ export function spawnSingleView(
 ): void {
   currentBounds = bounds;
   webviewsHidden = false;
-  detachAllViews();
 
   const existing = tabs.get(tabId);
   if (existing && !existing.isSplit && existing.single) {
@@ -558,6 +582,8 @@ export function spawnSingleView(
     }
     return;
   }
+
+  detachInactiveViews(tabId);
 
   if (existing) {
     destroyView(existing.single);
@@ -727,7 +753,6 @@ export function showTabView(tabId: string, bounds: SplitBounds): boolean {
   const entry = tabs.get(tabId);
   if (!entry) return false;
   webviewsHidden = false;
-  detachAllViews();
 
   if (entry.suspended) {
     entry.suspended = false;
