@@ -1,0 +1,661 @@
+// YoonSpace - A lightweight browser for Engineers
+// Copyright (C) 2026 Kana Wesley Yamada
+
+import { WebContentsView, type WebContents } from "electron";
+import type { SplitBounds } from "../src/types";
+import {
+  isUpgradeHttpsEnabled,
+  registerShieldWebContents,
+  unregisterShieldWebContents,
+} from "./shield";
+import { emitToUI, getMainWindow } from "./state";
+import {
+  fetchAsDataUrl,
+  getSavedMediaVolume,
+  loadConfig,
+  saveFaviconToCache,
+} from "./storage";
+
+const MIN_SPLIT_RATIO = 0.3;
+const MAX_SPLIT_RATIO = 0.7;
+
+interface TabEntry {
+  tabId: string;
+  isSplit: boolean;
+  single?: WebContentsView;
+  left?: WebContentsView;
+  right?: WebContentsView;
+  splitRatio: number;
+  zoomSingle: number;
+  zoomLeft: number;
+  zoomRight: number;
+}
+
+const tabs = new Map<string, TabEntry>();
+const splitRatios = new Map<string, number>();
+let activeTabId: string | null = null;
+let currentBounds: SplitBounds = { x: 0, y: 100, width: 1280, height: 740, split_ratio: 0.5 };
+let webviewsHidden = false;
+let dragMode = false;
+
+export function normalizeUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "about:blank";
+  if (trimmed.startsWith("http://")) {
+    if (
+      isUpgradeHttpsEnabled() &&
+      !trimmed.startsWith("http://localhost") &&
+      !trimmed.startsWith("http://127.0.0.1")
+    ) {
+      return `https://${trimmed.slice(7)}`;
+    }
+    return trimmed;
+  }
+  if (trimmed.startsWith("https://") || trimmed.startsWith("about:") || trimmed.startsWith("data:")) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+
+function getDefaultZoom(): number {
+  const z = loadConfig().default_zoom ?? 1.0;
+  return Math.max(0.25, Math.min(3.0, z));
+}
+
+function getMediaObserverScript(tabId: string): string {
+  const targetVol = (getSavedMediaVolume() / 100).toFixed(4);
+  return `(function() {
+    if (window.__YOONSPACE_MEDIA_OBSERVER__) return;
+    window.__YOONSPACE_MEDIA_OBSERVER__ = true;
+    const TAB_ID = ${JSON.stringify(tabId)};
+    window.__YOONSPACE_TARGET_VOLUME__ = ${targetVol};
+    window.__YOONSPACE_SET_VOLUME__ = function(vol) {
+      const clamped = Math.max(0, Math.min(1, Number.isFinite(vol) ? vol : 1));
+      window.__YOONSPACE_TARGET_VOLUME__ = clamped;
+      document.querySelectorAll("video, audio").forEach((m) => {
+        try { m.volume = clamped; m.muted = (clamped === 0); } catch (_) {}
+      });
+    };
+    window.__YOONSPACE_GET_MEDIA_STATE__ = function() {
+      const list = Array.from(document.querySelectorAll("video, audio"));
+      if (list.length === 0) return null;
+      const m = list.find((el) => !el.paused) || list[0];
+      return {
+        tabId: TAB_ID,
+        hasMedia: true,
+        isPlaying: !m.paused && !m.ended,
+        currentTime: Number.isFinite(m.currentTime) ? m.currentTime : 0,
+        duration: Number.isFinite(m.duration) ? m.duration : 0,
+        volume: typeof m.volume === "number" ? m.volume : 1,
+        muted: Boolean(m.muted),
+        title: (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.title) || document.title || "",
+        artist: (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.artist) || location.hostname || ""
+      };
+    };
+    setInterval(() => {
+      document.querySelectorAll("video, audio").forEach((m) => {
+        if (!m.dataset.__yoonVolInit) {
+          m.dataset.__yoonVolInit = "1";
+          try { m.volume = window.__YOONSPACE_TARGET_VOLUME__; } catch (_) {}
+        }
+      });
+    }, 1000);
+  })();`;
+}
+
+function createBrowserView(
+  tabId: string,
+  pane: "single" | "left" | "right",
+  initialZoom: number
+): WebContentsView {
+  const view = new WebContentsView({
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: true,
+    },
+  });
+
+  const wc = view.webContents;
+  const fullId = pane === "single" ? tabId : `${tabId}_${pane}`;
+  registerShieldWebContents(wc.id, fullId);
+
+  wc.setZoomFactor(initialZoom);
+
+  // Open target="_blank" / window.open in the same view or emit new tab
+  wc.setWindowOpenHandler(({ url }) => {
+    if (url && /^https?:\/\//i.test(url)) {
+      void wc.loadURL(url);
+    }
+    return { action: "deny" };
+  });
+
+  wc.on("did-start-loading", () => {
+    emitToUI("webview-load-progress", {
+      tab_id: fullId,
+      progress: 15,
+      status: "started",
+    });
+  });
+
+  wc.on("did-finish-load", () => {
+    wc.setZoomFactor(initialZoom);
+    void wc.executeJavaScript(getMediaObserverScript(fullId)).catch(() => {});
+    emitToUI("webview-load-progress", {
+      tab_id: fullId,
+      progress: 100,
+      status: "finished",
+    });
+  });
+
+  wc.on("did-fail-load", (_ev, errorCode) => {
+    if (errorCode === -3) return; // ERR_ABORTED
+    emitToUI("webview-load-progress", {
+      tab_id: fullId,
+      progress: 100,
+      status: "failed",
+    });
+  });
+
+  wc.on("page-title-updated", (_ev, title) => {
+    if (pane === "single") {
+      emitToUI("webview-title-changed", title);
+    } else if (pane === "left") {
+      emitToUI("webview-split-left-title-changed", title);
+    } else {
+      emitToUI("webview-split-right-title-changed", title);
+    }
+  });
+
+  const handleNav = (navUrl: string) => {
+    if (!navUrl || navUrl === "about:blank") return;
+    if (pane === "single") {
+      emitToUI("webview-url-changed", { tab_id: tabId, url: navUrl });
+    } else {
+      emitToUI("webview-split-url-changed", { tab_id: tabId, pane, url: navUrl });
+    }
+  };
+
+  wc.on("did-navigate", (_ev, url) => handleNav(url));
+  wc.on("did-navigate-in-page", (_ev, url, isMainFrame) => {
+    if (isMainFrame) handleNav(url);
+  });
+
+  wc.on("page-favicon-updated", (_ev, favicons) => {
+    const iconUrl = favicons?.[0];
+    const pageUrl = wc.getURL();
+    if (!iconUrl || !pageUrl) return;
+    void fetchAsDataUrl(iconUrl).then((dataUrl) => {
+      if (!dataUrl) return;
+      let origin = pageUrl;
+      try {
+        origin = new URL(pageUrl).origin;
+      } catch {}
+      saveFaviconToCache(pageUrl, dataUrl, iconUrl, wc.getTitle());
+      emitToUI("webview-favicon-cached", {
+        tab_id: fullId,
+        url: pageUrl,
+        origin,
+        data_url: dataUrl,
+        icon_url: iconUrl,
+        title: wc.getTitle(),
+        from_cache: false,
+      });
+    });
+  });
+
+  // Keyboard shortcuts inside webviews (F12 DevTools, Ctrl+R reload)
+  wc.on("before-input-event", (_ev, input) => {
+    if (input.type === "keyDown" && input.key === "F12") {
+      if (wc.isDevToolsOpened()) wc.closeDevTools();
+      else wc.openDevTools({ mode: "detach" });
+    }
+  });
+
+  wc.on("destroyed", () => {
+    unregisterShieldWebContents(wc.id);
+  });
+
+  return view;
+}
+
+// Poll media state from active tab every 1s so MediaController stays synced
+setInterval(() => {
+  if (!activeTabId || webviewsHidden) return;
+  const entry = tabs.get(activeTabId);
+  if (!entry) return;
+  const targets: WebContents[] = [];
+  if (entry.single && !entry.single.webContents.isDestroyed()) {
+    targets.push(entry.single.webContents);
+  }
+  if (entry.left && !entry.left.webContents.isDestroyed()) {
+    targets.push(entry.left.webContents);
+  }
+  if (entry.right && !entry.right.webContents.isDestroyed()) {
+    targets.push(entry.right.webContents);
+  }
+  for (const wc of targets) {
+    void wc
+      .executeJavaScript("window.__YOONSPACE_GET_MEDIA_STATE__ && window.__YOONSPACE_GET_MEDIA_STATE__()")
+      .then((state) => {
+        if (state) emitToUI("webview-media-state", state);
+      })
+      .catch(() => {});
+  }
+}, 1000);
+
+function detachAllViews(): void {
+  const win = getMainWindow();
+  if (!win) return;
+  for (const entry of tabs.values()) {
+    for (const v of [entry.single, entry.left, entry.right]) {
+      if (v) {
+        try {
+          win.contentView.removeChildView(v);
+        } catch {}
+      }
+    }
+  }
+}
+
+function layoutActiveViews(): void {
+  const win = getMainWindow();
+  if (!win || webviewsHidden || dragMode || !activeTabId) return;
+  const entry = tabs.get(activeTabId);
+  if (!entry) return;
+
+  const x = Math.round(currentBounds.x);
+  const y = Math.round(currentBounds.y);
+  const w = Math.max(100, Math.round(currentBounds.width));
+  const h = Math.max(100, Math.round(currentBounds.height));
+
+  if (!entry.isSplit && entry.single) {
+    win.contentView.addChildView(entry.single);
+    entry.single.setBounds({ x, y, width: w, height: h });
+  } else if (entry.isSplit && entry.left && entry.right) {
+    const ratio = Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, entry.splitRatio));
+    const gap = 4;
+    const leftW = Math.max(50, Math.round((w - gap) * ratio));
+    const rightW = Math.max(50, w - gap - leftW);
+    win.contentView.addChildView(entry.left);
+    win.contentView.addChildView(entry.right);
+    entry.left.setBounds({ x, y, width: leftW, height: h });
+    entry.right.setBounds({ x: x + leftW + gap, y, width: rightW, height: h });
+  }
+}
+
+function destroyView(v?: WebContentsView): void {
+  if (!v) return;
+  const win = getMainWindow();
+  if (win) {
+    try {
+      win.contentView.removeChildView(v);
+    } catch {}
+  }
+  try {
+    if (!v.webContents.isDestroyed()) {
+      (v.webContents as unknown as { close?: () => void }).close?.();
+    }
+  } catch {}
+}
+
+export function spawnSingleView(
+  url: string,
+  bounds: SplitBounds,
+  tabId = "single_view",
+  zoom?: number | null
+): void {
+  currentBounds = bounds;
+  webviewsHidden = false;
+  detachAllViews();
+
+  const existing = tabs.get(tabId);
+  if (existing && !existing.isSplit && existing.single) {
+    activeTabId = tabId;
+    layoutActiveViews();
+    const norm = normalizeUrl(url);
+    if (existing.single.webContents.getURL() !== norm) {
+      void existing.single.webContents.loadURL(norm);
+    }
+    return;
+  }
+
+  if (existing) {
+    destroyView(existing.single);
+    destroyView(existing.left);
+    destroyView(existing.right);
+  }
+
+  const z = zoom ?? getDefaultZoom();
+  const single = createBrowserView(tabId, "single", z);
+  tabs.set(tabId, {
+    tabId,
+    isSplit: false,
+    single,
+    splitRatio: 0.5,
+    zoomSingle: z,
+    zoomLeft: z,
+    zoomRight: z,
+  });
+  activeTabId = tabId;
+  layoutActiveViews();
+  void single.webContents.loadURL(normalizeUrl(url));
+}
+
+export function spawnSplit(
+  leftUrl: string,
+  rightUrl: string,
+  bounds: SplitBounds,
+  tabId = "split_view",
+  leftZoom?: number | null,
+  rightZoom?: number | null
+): void {
+  currentBounds = bounds;
+  webviewsHidden = false;
+  detachAllViews();
+
+  const existing = tabs.get(tabId);
+  if (existing) {
+    destroyView(existing.single);
+    destroyView(existing.left);
+    destroyView(existing.right);
+  }
+
+  const lz = leftZoom ?? getDefaultZoom();
+  const rz = rightZoom ?? getDefaultZoom();
+  const ratio = splitRatios.get(tabId) ?? bounds.split_ratio ?? 0.5;
+  const left = createBrowserView(tabId, "left", lz);
+  const right = createBrowserView(tabId, "right", rz);
+
+  tabs.set(tabId, {
+    tabId,
+    isSplit: true,
+    left,
+    right,
+    splitRatio: ratio,
+    zoomSingle: lz,
+    zoomLeft: lz,
+    zoomRight: rz,
+  });
+  activeTabId = tabId;
+  layoutActiveViews();
+  void left.webContents.loadURL(normalizeUrl(leftUrl));
+  void right.webContents.loadURL(normalizeUrl(rightUrl));
+}
+
+export function updateSplitLayout(bounds: SplitBounds): void {
+  currentBounds = bounds;
+  if (activeTabId) {
+    const entry = tabs.get(activeTabId);
+    if (entry && bounds.split_ratio !== undefined) {
+      entry.splitRatio = Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, bounds.split_ratio));
+    }
+  }
+  layoutActiveViews();
+}
+
+export function setSplitRatio(tabId: string | undefined, ratio: number): void {
+  const clamped = Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, ratio));
+  const id = tabId || activeTabId || "split_view";
+  splitRatios.set(id, clamped);
+  const entry = tabs.get(id);
+  if (entry) {
+    entry.splitRatio = clamped;
+    layoutActiveViews();
+    const leftW = Math.round(currentBounds.width * clamped);
+    const rightW = Math.round(currentBounds.width - leftW);
+    emitToUI("split-ratio-changed", {
+      tab_id: id,
+      ratio: clamped,
+      left_width: leftW,
+      right_width: rightW,
+    });
+  }
+}
+
+export function navigateSplit(pane: "left" | "right", url: string): void {
+  if (!activeTabId) return;
+  const entry = tabs.get(activeTabId);
+  if (!entry) return;
+  const target = pane === "left" ? entry.left : entry.right;
+  if (target) {
+    void target.webContents.loadURL(normalizeUrl(url));
+  }
+}
+
+export function navigateTab(tabId: string, url: string): void {
+  const entry = tabs.get(tabId) || (activeTabId ? tabs.get(activeTabId) : undefined);
+  if (!entry) return;
+  const target = entry.single || entry.left;
+  if (target) {
+    void target.webContents.loadURL(normalizeUrl(url));
+  }
+}
+
+function getPrimaryWebContents(tabId: string, pane?: string | null): WebContents | null {
+  const entry = tabs.get(tabId) || (activeTabId ? tabs.get(activeTabId) : undefined);
+  if (!entry) return null;
+  if (pane === "left") return entry.left?.webContents ?? null;
+  if (pane === "right") return entry.right?.webContents ?? null;
+  return (entry.single || entry.left)?.webContents ?? null;
+}
+
+export function webviewGoBack(tabId: string): void {
+  const wc = getPrimaryWebContents(tabId);
+  if (wc && wc.navigationHistory.canGoBack()) {
+    wc.navigationHistory.goBack();
+  }
+}
+
+export function webviewGoForward(tabId: string): void {
+  const wc = getPrimaryWebContents(tabId);
+  if (wc && wc.navigationHistory.canGoForward()) {
+    wc.navigationHistory.goForward();
+  }
+}
+
+export function webviewReload(tabId: string): void {
+  const entry = tabs.get(tabId);
+  if (!entry) return;
+  entry.single?.webContents.reload();
+  entry.left?.webContents.reload();
+  entry.right?.webContents.reload();
+}
+
+export function checkSplitActive(): boolean {
+  if (!activeTabId) return false;
+  return Boolean(tabs.get(activeTabId)?.isSplit);
+}
+
+export function hideWebviews(): void {
+  webviewsHidden = true;
+  detachAllViews();
+}
+
+export function setDragMode(active: boolean): void {
+  dragMode = active;
+  if (active) {
+    detachAllViews();
+  } else {
+    layoutActiveViews();
+  }
+}
+
+export function showTabView(tabId: string, bounds: SplitBounds): boolean {
+  currentBounds = bounds;
+  const entry = tabs.get(tabId);
+  if (!entry) return false;
+  webviewsHidden = false;
+  detachAllViews();
+  activeTabId = tabId;
+  layoutActiveViews();
+  return true;
+}
+
+export function minimizeSplitPane(
+  tabId: string,
+  paneToMinimize: "left" | "right",
+  minimizedTabId: string,
+  bounds: SplitBounds
+): boolean {
+  const entry = tabs.get(tabId);
+  if (!entry || !entry.isSplit || !entry.left || !entry.right) return false;
+
+  const minView = paneToMinimize === "left" ? entry.left : entry.right;
+  const keepView = paneToMinimize === "left" ? entry.right : entry.left;
+  const minZoom = paneToMinimize === "left" ? entry.zoomLeft : entry.zoomRight;
+  const keepZoom = paneToMinimize === "left" ? entry.zoomRight : entry.zoomLeft;
+
+  tabs.set(minimizedTabId, {
+    tabId: minimizedTabId,
+    isSplit: false,
+    single: minView,
+    splitRatio: 0.5,
+    zoomSingle: minZoom,
+    zoomLeft: minZoom,
+    zoomRight: minZoom,
+  });
+
+  tabs.set(tabId, {
+    tabId,
+    isSplit: false,
+    single: keepView,
+    splitRatio: 0.5,
+    zoomSingle: keepZoom,
+    zoomLeft: keepZoom,
+    zoomRight: keepZoom,
+  });
+
+  currentBounds = bounds;
+  activeTabId = tabId;
+  detachAllViews();
+  layoutActiveViews();
+  return true;
+}
+
+export function mergeTabsToSplit(
+  activeId: string,
+  otherTabId: string,
+  otherPane: "left" | "right",
+  bounds: SplitBounds
+): boolean {
+  const activeEntry = tabs.get(activeId);
+  const otherEntry = tabs.get(otherTabId);
+  if (!activeEntry?.single || !otherEntry?.single) return false;
+
+  const leftView = otherPane === "left" ? otherEntry.single : activeEntry.single;
+  const rightView = otherPane === "left" ? activeEntry.single : otherEntry.single;
+  const lz = otherPane === "left" ? otherEntry.zoomSingle : activeEntry.zoomSingle;
+  const rz = otherPane === "left" ? activeEntry.zoomSingle : otherEntry.zoomSingle;
+
+  tabs.delete(otherTabId);
+  tabs.set(activeId, {
+    tabId: activeId,
+    isSplit: true,
+    left: leftView,
+    right: rightView,
+    splitRatio: splitRatios.get(activeId) ?? bounds.split_ratio ?? 0.5,
+    zoomSingle: lz,
+    zoomLeft: lz,
+    zoomRight: rz,
+  });
+
+  currentBounds = bounds;
+  activeTabId = activeId;
+  detachAllViews();
+  layoutActiveViews();
+  return true;
+}
+
+export function closeTab(tabId: string): void {
+  const entry = tabs.get(tabId);
+  if (!entry) return;
+  destroyView(entry.single);
+  destroyView(entry.left);
+  destroyView(entry.right);
+  tabs.delete(tabId);
+  if (activeTabId === tabId) activeTabId = null;
+}
+
+export function closeSplit(): void {
+  if (!activeTabId) return;
+  closeTab(activeTabId);
+}
+
+export function setWebviewZoom(tabId: string, pane: string | null, zoom: number): number {
+  const clamped = Math.max(0.25, Math.min(3.0, Math.round(zoom * 100) / 100));
+  const entry = tabs.get(tabId);
+  if (!entry) return clamped;
+  const wc = getPrimaryWebContents(tabId, pane);
+  if (wc) wc.setZoomFactor(clamped);
+  if (pane === "left") entry.zoomLeft = clamped;
+  else if (pane === "right") entry.zoomRight = clamped;
+  else entry.zoomSingle = clamped;
+
+  emitToUI("webview-zoom-changed", {
+    tab_id: tabId,
+    pane: pane ?? undefined,
+    zoom: clamped,
+  });
+  return clamped;
+}
+
+export function getWebviewZoom(tabId: string, pane: string | null): number {
+  const wc = getPrimaryWebContents(tabId, pane);
+  return wc ? Math.round(wc.getZoomFactor() * 100) / 100 : 1.0;
+}
+
+export function webviewZoomIn(tabId: string, pane: string | null): number {
+  return setWebviewZoom(tabId, pane, getWebviewZoom(tabId, pane) + 0.1);
+}
+
+export function webviewZoomOut(tabId: string, pane: string | null): number {
+  return setWebviewZoom(tabId, pane, getWebviewZoom(tabId, pane) - 0.1);
+}
+
+export function webviewZoomReset(tabId: string, pane: string | null): number {
+  return setWebviewZoom(tabId, pane, 1.0);
+}
+
+export function webviewMediaCommand(
+  tabId: string | null,
+  command: string,
+  value?: number | null
+): void {
+  const id = tabId || activeTabId;
+  if (!id) return;
+  const entry = tabs.get(id);
+  if (!entry) return;
+  const targets = [entry.single, entry.left, entry.right]
+    .filter((v): v is WebContentsView => Boolean(v && !v.webContents.isDestroyed()))
+    .map((v) => v.webContents);
+
+  const script = `(function() {
+    const cmd = ${JSON.stringify(command)};
+    const val = ${JSON.stringify(value ?? null)};
+    const list = Array.from(document.querySelectorAll("video, audio"));
+    const m = list.find((el) => !el.paused) || list[0];
+    if (cmd === "volume" && typeof val === "number") {
+      if (window.__YOONSPACE_SET_VOLUME__) window.__YOONSPACE_SET_VOLUME__(val / 100);
+      return;
+    }
+    if (!m) return;
+    if (cmd === "play_pause") { if (m.paused) m.play(); else m.pause(); }
+    else if (cmd === "play") m.play();
+    else if (cmd === "pause") m.pause();
+    else if (cmd === "mute") m.muted = !m.muted;
+    else if (cmd === "seek" && typeof val === "number") m.currentTime = Math.max(0, val);
+    else if (cmd === "next") m.currentTime = Math.min(m.duration || 0, (m.currentTime || 0) + 10);
+    else if (cmd === "prev") m.currentTime = Math.max(0, (m.currentTime || 0) - 10);
+  })();`;
+
+  for (const wc of targets) {
+    void wc.executeJavaScript(script).catch(() => {});
+  }
+}
+
+export function getActiveWebContents(): WebContents | null {
+  if (!activeTabId) return null;
+  return getPrimaryWebContents(activeTabId);
+}

@@ -48,7 +48,7 @@ export function createWelcomeScreen(
     <!-- Horizontal Hero Section (No background on logo) -->
     <section class="w-full flex flex-row items-center justify-start gap-5 text-left select-none">
       <div class="flex-shrink-0 bg-transparent">
-        <img src="/logo.png" alt="YoonSpace Logo" class="w-14 h-14 object-contain bg-transparent" />
+        <img src="./logo.png" alt="YoonSpace Logo" class="w-14 h-14 object-contain bg-transparent" />
       </div>
 
       <!-- Vertical Divider -->

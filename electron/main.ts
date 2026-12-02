@@ -1,0 +1,473 @@
+// YoonSpace - A lightweight browser for Engineers
+// Copyright (C) 2026 Kana Wesley Yamada
+
+import { app, BaseWindow, ipcMain, protocol, WebContentsView } from "electron";
+import * as path from "path";
+import type {
+  AppConfig,
+  CacheClearScope,
+  PerformancePreset,
+  ShieldSettings,
+  SplitBounds,
+} from "../src/types";
+import {
+  cancelDownload,
+  clearDownloads,
+  getDownloads,
+  initDownloadHandler,
+  openDownloadDir,
+  openDownloadFile,
+  selectDownloadDir,
+} from "./downloads";
+import {
+  checkShieldUrl,
+  getShieldStats,
+  getTabShieldBreakdown,
+  getTabShieldCount,
+  initShieldEngine,
+  recordShieldBlock,
+  toggleShield,
+  toggleShieldHttps,
+  toggleShieldSandbox,
+  toggleShieldTrackers,
+  updateShieldSettings,
+} from "./shield";
+import { getMainWindow, setMainWindow } from "./state";
+import {
+  addBookmark,
+  clearBrowserCache,
+  clearFaviconCache,
+  clearHistory,
+  deleteBookmark,
+  deleteHistoryItem,
+  deleteHistoryItems,
+  getCacheInfo,
+  getCachedFavicon,
+  getHistoryStats,
+  getSearchSuggestions,
+  listBookmarks,
+  listHistory,
+  listWallpaperImages,
+  loadConfig,
+  loadWallpaperImage,
+  readWallpaperBytes,
+  recordHistory,
+  resolveSiteLogo,
+  saveConfig,
+  selectWallpaperDir,
+  setSavedMediaVolume,
+  updateBookmark,
+  updateHistoryFavicon,
+  updateHistoryTitle,
+} from "./storage";
+import {
+  getPerformanceInfo,
+  getTelemetry,
+  hideOverlayNotification,
+  optimizeSystemMemory,
+  setOverlayRightOffset,
+  setPerformancePreset,
+  setTabSaverMode,
+  showOverlayNotification,
+} from "./system";
+import {
+  clearPersistentCookies,
+  clearVaultData,
+  deleteCredential,
+  deleteEngineerToken,
+  getVaultStats,
+  listEngineerTokens,
+  listSavedCredentials,
+  saveCredential,
+  saveEngineerToken,
+} from "./vault";
+import {
+  checkSplitActive,
+  closeSplit,
+  closeTab,
+  getActiveWebContents,
+  getWebviewZoom,
+  hideWebviews,
+  mergeTabsToSplit,
+  minimizeSplitPane,
+  navigateSplit,
+  navigateTab,
+  setDragMode,
+  setSplitRatio,
+  setWebviewZoom,
+  showTabView,
+  spawnSingleView,
+  spawnSplit,
+  updateSplitLayout,
+  webviewGoBack,
+  webviewGoForward,
+  webviewMediaCommand,
+  webviewReload,
+  webviewZoomIn,
+  webviewZoomOut,
+  webviewZoomReset,
+} from "./webviewManager";
+
+// Linux Chromium flags for Wayland/X11 & hardware GPU acceleration
+app.commandLine.appendSwitch("ozone-platform-hint", "auto");
+app.commandLine.appendSwitch("enable-gpu-rasterization");
+app.commandLine.appendSwitch("enable-zero-copy");
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "wallpaper",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
+]);
+
+function handleCmd(
+  name: string,
+  fn: (args: Record<string, unknown>) => unknown | Promise<unknown>
+): void {
+  ipcMain.handle(`yoonspace:cmd:${name}`, async (_event, args: Record<string, unknown>) => {
+    return fn(args ?? {});
+  });
+}
+
+function registerIpcHandlers(): void {
+  // Window controls
+  handleCmd("window_minimize", () => {
+    getMainWindow()?.minimize();
+  });
+  handleCmd("window_toggle_maximize", () => {
+    const win = getMainWindow();
+    if (!win) return;
+    if (win.isMaximized()) win.unmaximize();
+    else win.maximize();
+  });
+  handleCmd("window_close", () => {
+    getMainWindow()?.close();
+  });
+  handleCmd("window_is_maximized", () => {
+    return getMainWindow()?.isMaximized() ?? false;
+  });
+  handleCmd("window_start_dragging", () => {
+    // Handled natively in Chromium via -webkit-app-region: drag
+  });
+
+  // Telemetry & Performance
+  handleCmd("get_telemetry", () => getTelemetry());
+  handleCmd("get_performance_info", () => getPerformanceInfo());
+  handleCmd("set_performance_preset", ({ preset }) =>
+    setPerformancePreset(preset as PerformancePreset)
+  );
+  handleCmd("optimize_system_memory", () => optimizeSystemMemory());
+  handleCmd("set_tab_saver_mode", ({ enabled }) => setTabSaverMode(Boolean(enabled)));
+
+  // Config & Search
+  handleCmd("get_app_config", () => loadConfig());
+  handleCmd("update_app_config", ({ config }) => saveConfig(config as AppConfig));
+  handleCmd("set_media_volume", ({ volume, persist }) => {
+    const vol = Number(volume ?? 100);
+    setSavedMediaVolume(vol, persist !== false);
+    webviewMediaCommand(null, "volume", vol);
+  });
+  handleCmd("get_search_suggestions", ({ query, engineId }) =>
+    getSearchSuggestions(String(query ?? ""), String(engineId ?? "google"))
+  );
+
+  // Webviews
+  handleCmd("spawn_single_view", ({ req }) => {
+    const r = req as {
+      tab_id?: string;
+      url: string;
+      bounds: SplitBounds;
+      zoom?: number | null;
+    };
+    spawnSingleView(r.url, r.bounds, r.tab_id, r.zoom);
+  });
+  handleCmd("spawn_split", ({ req }) => {
+    const r = req as {
+      tab_id?: string;
+      left_url: string;
+      right_url: string;
+      bounds: SplitBounds;
+      left_zoom?: number | null;
+      right_zoom?: number | null;
+    };
+    spawnSplit(r.left_url, r.right_url, r.bounds, r.tab_id, r.left_zoom, r.right_zoom);
+  });
+  handleCmd("update_split_layout", ({ bounds }) => updateSplitLayout(bounds as SplitBounds));
+  handleCmd("set_split_ratio", ({ tabId, ratio }) =>
+    setSplitRatio(tabId as string | undefined, Number(ratio))
+  );
+  handleCmd("navigate_split", ({ pane, url }) =>
+    navigateSplit(pane as "left" | "right", String(url))
+  );
+  handleCmd("navigate_tab", ({ tabId, url }) => navigateTab(String(tabId), String(url)));
+  handleCmd("webview_go_back", ({ tabId }) => webviewGoBack(String(tabId)));
+  handleCmd("webview_go_forward", ({ tabId }) => webviewGoForward(String(tabId)));
+  handleCmd("webview_reload", ({ tabId }) => webviewReload(String(tabId)));
+  handleCmd("check_split_active", () => checkSplitActive());
+  handleCmd("hide_webviews", () => hideWebviews());
+  handleCmd("set_drag_mode", ({ active }) => setDragMode(Boolean(active)));
+  handleCmd("show_tab_view", ({ tabId, bounds }) =>
+    showTabView(String(tabId), bounds as SplitBounds)
+  );
+  handleCmd("minimize_split_pane", ({ tabId, paneToMinimize, minimizedTabId, bounds }) =>
+    minimizeSplitPane(
+      String(tabId),
+      paneToMinimize as "left" | "right",
+      String(minimizedTabId),
+      bounds as SplitBounds
+    )
+  );
+  handleCmd("merge_tabs_to_split", ({ activeTabId, otherTabId, otherPane, bounds }) =>
+    mergeTabsToSplit(
+      String(activeTabId),
+      String(otherTabId),
+      otherPane as "left" | "right",
+      bounds as SplitBounds
+    )
+  );
+  handleCmd("close_tab", ({ tabId }) => closeTab(String(tabId)));
+  handleCmd("close_split", () => closeSplit());
+  handleCmd("get_cache_info", () => getCacheInfo());
+  handleCmd("clear_browser_cache", ({ scope }) =>
+    clearBrowserCache((scope as CacheClearScope) || "all")
+  );
+  handleCmd("webview_media_command", ({ tabId, command, value }) =>
+    webviewMediaCommand(
+      (tabId as string | null) ?? null,
+      String(command),
+      typeof value === "number" ? value : null
+    )
+  );
+  handleCmd("set_webview_zoom", ({ tabId, pane, zoom }) =>
+    setWebviewZoom(String(tabId), (pane as string | null) ?? null, Number(zoom))
+  );
+  handleCmd("get_webview_zoom", ({ tabId, pane }) =>
+    getWebviewZoom(String(tabId), (pane as string | null) ?? null)
+  );
+  handleCmd("webview_zoom_in", ({ tabId, pane }) =>
+    webviewZoomIn(String(tabId), (pane as string | null) ?? null)
+  );
+  handleCmd("webview_zoom_out", ({ tabId, pane }) =>
+    webviewZoomOut(String(tabId), (pane as string | null) ?? null)
+  );
+  handleCmd("webview_zoom_reset", ({ tabId, pane }) =>
+    webviewZoomReset(String(tabId), (pane as string | null) ?? null)
+  );
+
+  // Vault & User Data
+  handleCmd("get_vault_stats", () => getVaultStats());
+  handleCmd("list_saved_credentials", () => listSavedCredentials());
+  handleCmd("save_credential", ({ origin, username, password, title }) =>
+    saveCredential(String(origin), String(username), String(password), title as string | undefined)
+  );
+  handleCmd("delete_credential", ({ id }) => deleteCredential(String(id)));
+  handleCmd("list_engineer_tokens", () => listEngineerTokens());
+  handleCmd("save_engineer_token", ({ service, label, token, notes }) =>
+    saveEngineerToken(
+      String(service),
+      String(label),
+      String(token),
+      notes as string | undefined
+    )
+  );
+  handleCmd("delete_engineer_token", ({ id }) => deleteEngineerToken(String(id)));
+  handleCmd("clear_vault_data", () => clearVaultData());
+  handleCmd("clear_persistent_cookies", () => clearPersistentCookies());
+
+  // Bookmarks & Favicons
+  handleCmd("list_bookmarks", () => listBookmarks());
+  handleCmd("add_bookmark", ({ title, url, candidateIconUrl }) =>
+    addBookmark(
+      String(url),
+      title as string | null | undefined,
+      candidateIconUrl as string | null | undefined
+    )
+  );
+  handleCmd("update_bookmark", ({ id, title, url, refreshIcon }) =>
+    updateBookmark(
+      String(id),
+      String(url),
+      title as string | null | undefined,
+      Boolean(refreshIcon)
+    )
+  );
+  handleCmd("delete_bookmark", ({ id }) => deleteBookmark(String(id)));
+  handleCmd("get_cached_favicon", ({ url }) => getCachedFavicon(String(url)));
+  handleCmd("resolve_site_logo", ({ url, candidateIconUrl, title, forceRefresh }) =>
+    resolveSiteLogo(
+      String(url),
+      candidateIconUrl as string | undefined,
+      title as string | undefined,
+      Boolean(forceRefresh)
+    )
+  );
+  handleCmd("clear_favicon_cache", () => clearFaviconCache());
+
+  // History
+  handleCmd("record_history", ({ url, title, candidateIcon }) =>
+    recordHistory(
+      String(url),
+      title as string | undefined,
+      candidateIcon as string | undefined
+    )
+  );
+  handleCmd("update_history_title", ({ url, title }) =>
+    updateHistoryTitle(String(url), String(title))
+  );
+  handleCmd("update_history_favicon", ({ url, dataUrl }) =>
+    updateHistoryFavicon(String(url), String(dataUrl))
+  );
+  handleCmd("list_history", ({ search, limit, offset }) =>
+    listHistory(
+      search as string | undefined,
+      typeof limit === "number" ? limit : 100,
+      typeof offset === "number" ? offset : 0
+    )
+  );
+  handleCmd("delete_history_item", ({ id }) => deleteHistoryItem(String(id)));
+  handleCmd("delete_history_items", ({ ids }) => deleteHistoryItems((ids as string[]) || []));
+  handleCmd("clear_history", ({ timeRange }) => clearHistory(timeRange as string | undefined));
+  handleCmd("get_history_stats", () => getHistoryStats());
+
+  // Shield
+  handleCmd("get_shield_stats", () => getShieldStats());
+  handleCmd("update_shield_settings", ({ settings }) =>
+    updateShieldSettings(settings as ShieldSettings)
+  );
+  handleCmd("toggle_shield", ({ enabled }) => toggleShield(Boolean(enabled)));
+  handleCmd("toggle_shield_trackers", ({ enabled }) => toggleShieldTrackers(Boolean(enabled)));
+  handleCmd("toggle_shield_https", ({ enabled }) => toggleShieldHttps(Boolean(enabled)));
+  handleCmd("toggle_shield_sandbox", ({ enabled }) => toggleShieldSandbox(Boolean(enabled)));
+  handleCmd("record_shield_block", ({ tabId, url, category }) =>
+    recordShieldBlock(String(tabId), String(url), category as string | undefined)
+  );
+  handleCmd("get_tab_shield_count", ({ tabId }) => getTabShieldCount(String(tabId)));
+  handleCmd("get_tab_shield_breakdown", ({ tabId }) => getTabShieldBreakdown(String(tabId)));
+  handleCmd("check_shield_url", ({ url }) => checkShieldUrl(String(url)));
+  handleCmd("get_cosmetic_resources", () => ({}));
+
+  // Downloads
+  handleCmd("get_downloads", () => getDownloads());
+  handleCmd("clear_downloads", () => clearDownloads());
+  handleCmd("open_download_file", ({ id }) => openDownloadFile(String(id)));
+  handleCmd("open_download_dir", ({ path: p }) => openDownloadDir(p as string | null | undefined));
+  handleCmd("select_download_dir", () => selectDownloadDir());
+  handleCmd("cancel_download", ({ id }) => cancelDownload(String(id)));
+
+  // Wallpapers
+  handleCmd("select_wallpaper_dir", () => selectWallpaperDir());
+  handleCmd("list_wallpaper_images", ({ folderPath }) =>
+    listWallpaperImages(String(folderPath ?? ""))
+  );
+  handleCmd("load_wallpaper_image", ({ filePath }) => loadWallpaperImage(String(filePath ?? "")));
+
+  // Overlay notifications
+  handleCmd("show_overlay_notification", ({ title, message, notificationType }) =>
+    showOverlayNotification(
+      String(title ?? ""),
+      String(message ?? ""),
+      (notificationType as "info" | "success" | "error" | "download") || "info"
+    )
+  );
+  handleCmd("hide_overlay_notification", () => hideOverlayNotification());
+  handleCmd("set_overlay_right_offset", ({ offset }) =>
+    setOverlayRightOffset(Number(offset ?? 16))
+  );
+}
+
+function createMainWindow(): void {
+  const win = new BaseWindow({
+    title: "YoonSpace",
+    width: 1280,
+    height: 840,
+    minWidth: 900,
+    minHeight: 600,
+    frame: false,
+    backgroundColor: "#0b0d12",
+    show: false,
+  });
+
+  const uiView = new WebContentsView({
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+  uiView.setBackgroundColor("#0b0d12");
+  win.contentView.addChildView(uiView);
+
+  const syncUiBounds = () => {
+    const b = win.getContentBounds();
+    uiView.setBounds({ x: 0, y: 0, width: b.width, height: b.height });
+  };
+  syncUiBounds();
+  win.on("resize", syncUiBounds);
+  win.on("maximize", syncUiBounds);
+  win.on("unmaximize", syncUiBounds);
+
+  setMainWindow(win, uiView);
+
+  // F12 opens DevTools for active tab (or UI if no active tab)
+  uiView.webContents.on("before-input-event", (_ev, input) => {
+    if (input.type === "keyDown" && input.key === "F12") {
+      const target = getActiveWebContents() || uiView.webContents;
+      if (target.isDevToolsOpened()) target.closeDevTools();
+      else target.openDevTools({ mode: "detach" });
+    }
+  });
+
+  uiView.webContents.on("did-fail-load", (_ev, code, desc, url) => {
+    console.error(`UI failed to load (${code}): ${desc} @ ${url}`);
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    void uiView.webContents.loadURL(devUrl);
+  } else {
+    void uiView.webContents.loadFile(path.join(__dirname, "..", "..", "dist", "index.html"));
+  }
+
+  uiView.webContents.once("did-finish-load", () => {
+    win.show();
+  });
+}
+
+app.whenReady().then(async () => {
+  protocol.handle("wallpaper", (request) => {
+    try {
+      const u = new URL(request.url);
+      const filePath = u.searchParams.get("path");
+      if (!filePath) {
+        return new Response("missing path", { status: 400 });
+      }
+      const { mime, data } = readWallpaperBytes(filePath);
+      return new Response(new Uint8Array(data), {
+        status: 200,
+        headers: {
+          "Content-Type": mime,
+          "Cache-Control": "private, max-age=3600",
+        },
+      });
+    } catch (err) {
+      return new Response(String(err), { status: 404 });
+    }
+  });
+
+  registerIpcHandlers();
+  initDownloadHandler();
+  createMainWindow();
+  void initShieldEngine();
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
+});

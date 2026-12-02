@@ -50,7 +50,7 @@ export function createTitlebar(
     <div id="titlebar-drag-strip" data-tauri-drag-region class="h-8 pl-3 pr-1.5 flex items-center justify-between select-none cursor-default drag-region">
       <div class="flex items-center gap-2 pointer-events-none">
         <span class="flex items-center gap-2 text-xs text-[#e2bfb4]">
-          <img src="/logo.png" alt="YoonSpace" class="w-4 h-4 object-contain bg-transparent" />
+          <img src="./logo.png" alt="YoonSpace" class="w-4 h-4 object-contain bg-transparent" />
           <span class="font-semibold text-[#e5e2e1] tracking-wide">YoonSpace</span>
         </span>
         <div class="h-3 w-px bg-[#353535] mx-1"></div>

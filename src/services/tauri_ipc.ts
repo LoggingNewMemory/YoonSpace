@@ -14,8 +14,32 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+export type UnlistenFn = () => void;
+
+type YoonspaceIPCBridge = {
+  invoke: <T = unknown>(command: string, args?: Record<string, unknown>) => Promise<T>;
+  listen: <T = unknown>(
+    event: string,
+    handler: (event: { event: string; payload: T }) => void
+  ) => Promise<UnlistenFn>;
+};
+
+function getIPC(): YoonspaceIPCBridge {
+  const w = window as unknown as { yoonspaceIPC?: YoonspaceIPCBridge };
+  if (w.yoonspaceIPC) return w.yoonspaceIPC;
+  throw new Error("Electron yoonspaceIPC bridge is not available");
+}
+
+function invoke<T = unknown>(command: string, args?: Record<string, unknown>): Promise<T> {
+  return getIPC().invoke<T>(command, args);
+}
+
+function listen<T = unknown>(
+  event: string,
+  handler: (event: { event: string; payload: T }) => void
+): Promise<UnlistenFn> {
+  return getIPC().listen<T>(event, handler);
+}
 import type {
   AppConfig,
   BookmarkItem,

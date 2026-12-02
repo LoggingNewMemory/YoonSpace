@@ -1,0 +1,87 @@
+// YoonSpace - A lightweight browser for Engineers
+// Copyright (C) 2026 Kana Wesley Yamada
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+
+import type { BaseWindow, WebContentsView } from "electron";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+
+let mainWindow: BaseWindow | null = null;
+let uiView: WebContentsView | null = null;
+
+export function setMainWindow(win: BaseWindow, ui: WebContentsView): void {
+  mainWindow = win;
+  uiView = ui;
+}
+
+export function getMainWindow(): BaseWindow | null {
+  return mainWindow;
+}
+
+export function getUIView(): WebContentsView | null {
+  return uiView;
+}
+
+export function emitToUI(eventName: string, payload?: unknown): void {
+  if (!uiView || uiView.webContents.isDestroyed()) return;
+  try {
+    uiView.webContents.send("yoonspace:event", {
+      event: eventName,
+      payload,
+    });
+  } catch (err) {
+    console.warn(`emitToUI(${eventName}) failed:`, err);
+  }
+}
+
+export function ensureDir(dirPath: string): string {
+  if (!fs.existsSync(dirPath)) {
+    fs.mkdirSync(dirPath, { recursive: true });
+  }
+  return dirPath;
+}
+
+export function getConfigDir(): string {
+  const xdg = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
+  return ensureDir(path.join(xdg, "yoonspace"));
+}
+
+export function getUserDataDir(): string {
+  const xdg = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
+  return ensureDir(path.join(xdg, "yoonspace"));
+}
+
+export function getCacheDir(): string {
+  const xdg = process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
+  return ensureDir(path.join(xdg, "yoonspace"));
+}
+
+export function getFaviconCacheDir(): string {
+  return ensureDir(path.join(getCacheDir(), "favicons"));
+}
+
+export function getResourcePath(...segments: string[]): string {
+  // In dev: project root/src-tauri/resources/...; in packaged app: process.resourcesPath/...
+  const devPath = path.join(process.cwd(), "src-tauri", "resources", ...segments);
+  if (fs.existsSync(devPath)) return devPath;
+  const prodPath = path.join(process.resourcesPath || process.cwd(), "resources", ...segments);
+  if (fs.existsSync(prodPath)) return prodPath;
+  return devPath;
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let idx = 0;
+  let val = bytes;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx++;
+  }
+  return `${val < 10 && idx > 0 ? val.toFixed(1) : Math.round(val)} ${units[idx]}`;
+}
