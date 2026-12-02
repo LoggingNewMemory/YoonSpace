@@ -78,10 +78,11 @@ export function createSplitPresetsSection(
           <form id="add-split-form" class="p-4 rounded-xl bg-[#1c1c1e] border border-[#353535] shadow-lg flex flex-col gap-3">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div class="flex flex-col gap-1">
-                <label for="split-left-url" class="text-[11px] font-medium text-[#e2bfb4]">Left URL <span class="text-[#f85e2a]">*</span></label>
+                <label for="split-left-url" class="text-[11px] font-medium text-[#e2bfb4]">Left URL</label>
                 <input
                   id="split-left-url"
                   type="text"
+                  required
                   placeholder="https://github.com"
                   autocomplete="off"
                   spellcheck="false"
@@ -89,10 +90,11 @@ export function createSplitPresetsSection(
                 />
               </div>
               <div class="flex flex-col gap-1">
-                <label for="split-right-url" class="text-[11px] font-medium text-[#e2bfb4]">Right URL <span class="text-[#f85e2a]">*</span></label>
+                <label for="split-right-url" class="text-[11px] font-medium text-[#e2bfb4]">Right URL</label>
                 <input
                   id="split-right-url"
                   type="text"
+                  required
                   placeholder="https://docs.rs"
                   autocomplete="off"
                   spellcheck="false"
@@ -106,6 +108,7 @@ export function createSplitPresetsSection(
               <input
                 id="split-title"
                 type="text"
+                required
                 placeholder="e.g. GitHub | Docs"
                 autocomplete="off"
                 class="w-full px-3 py-2 rounded-lg bg-[#121214] border border-[#353535] focus:border-[#f85e2a] focus:ring-1 focus:ring-[#f85e2a] text-xs text-[#e5e2e1] placeholder-[#78655e] outline-none transition-colors"
@@ -179,10 +182,11 @@ export function createSplitPresetsSection(
                   >
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div class="flex flex-col gap-1">
-                        <label class="text-[11px] font-medium text-[#e2bfb4]">Left URL <span class="text-[#f85e2a]">*</span></label>
+                        <label class="text-[11px] font-medium text-[#e2bfb4]">Left URL</label>
                         <input
                           type="text"
                           name="leftUrl"
+                          required
                           value="${escapeHtml(preset.left_url)}"
                           autocomplete="off"
                           spellcheck="false"
@@ -190,10 +194,11 @@ export function createSplitPresetsSection(
                         />
                       </div>
                       <div class="flex flex-col gap-1">
-                        <label class="text-[11px] font-medium text-[#e2bfb4]">Right URL <span class="text-[#f85e2a]">*</span></label>
+                        <label class="text-[11px] font-medium text-[#e2bfb4]">Right URL</label>
                         <input
                           type="text"
                           name="rightUrl"
+                          required
                           value="${escapeHtml(preset.right_url)}"
                           autocomplete="off"
                           spellcheck="false"
@@ -207,6 +212,7 @@ export function createSplitPresetsSection(
                       <input
                         type="text"
                         name="title"
+                        required
                         value="${escapeHtml(preset.title)}"
                         placeholder="e.g. GitHub | Docs"
                         autocomplete="off"
