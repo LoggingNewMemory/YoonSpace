@@ -709,15 +709,10 @@ export function createMediaController(
 
   function updateMediaState(state: WebviewMediaState) {
     if (!state.hasMedia) {
-      if (!state.tabId || state.tabId === mediaSourceTabId || isTabMediaPlaying || tabMediaDuration > 0) {
+      if (!state.tabId || state.tabId === mediaSourceTabId) {
         mediaSourceTabId = null;
-        isTabMediaPlaying = false;
         resetMediaProgressUI();
-        if (activeTabReference && state.tabId === activeTabReference.id) {
-          activeTabReference = null;
-        }
         updateTabInfo(activeTabReference);
-        notifyOverallMediaState();
       }
       return;
     }
@@ -761,14 +756,9 @@ export function createMediaController(
   }
 
   function updateTabInfo(tab: MinimizedTab | null) {
-    const isSameTab = tab?.id && activeTabReference?.id === tab.id;
     activeTabReference = tab;
-    if (isTabMediaPlaying && mediaSourceTabId && tab?.id !== mediaSourceTabId) {
+    if (mediaSourceTabId) {
       return;
-    }
-    if (!isSameTab) {
-      mediaSourceTabId = null;
-      resetMediaProgressUI();
     }
     if (!tab) {
       if (npTitle) npTitle.textContent = "No active tab media";

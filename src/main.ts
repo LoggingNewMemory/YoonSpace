@@ -1500,15 +1500,8 @@ async function init() {
     title: string;
     artist: string;
   }>("webview-media-state", (event) => {
-    const payload = event.payload;
-    if (!payload) return;
-    const isActiveMatch =
-      activeTab &&
-      (!payload.tabId ||
-        payload.tabId === activeTab.id ||
-        payload.tabId.startsWith(`${activeTab.id}_`));
-    if (payload.isPlaying || payload.hasMedia || isActiveMatch) {
-      mediaController?.updateMediaState(payload);
+    if (event.payload) {
+      mediaController?.updateMediaState(event.payload);
     }
   });
 
