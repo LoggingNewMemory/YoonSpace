@@ -454,6 +454,11 @@ function createMainWindow(): void {
   win.on("unmaximize", syncUiBounds);
   win.on("enter-full-screen", syncUiBounds);
   win.on("leave-full-screen", syncUiBounds);
+  win.on("focus", () => {
+    if (!getActiveWebContents()) {
+      uiView.webContents.focus();
+    }
+  });
 
   setMainWindow(win, uiView);
 
@@ -483,6 +488,7 @@ function createMainWindow(): void {
 
   uiView.webContents.once("did-finish-load", () => {
     win.show();
+    uiView.webContents.focus();
     if (pendingStartupUrl) {
       const urlToOpen = pendingStartupUrl;
       pendingStartupUrl = null;
