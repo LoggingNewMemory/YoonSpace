@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import type { HistoryItem, HistoryTimeRange } from "../types";
 import {
   getCachedFaviconSync,
@@ -515,7 +515,7 @@ export function createHistoryPage(
       row.querySelector("[data-action='delete']")?.addEventListener("click", async (e) => {
         e.stopPropagation();
         if (!id) return;
-        await tauriIpc.deleteHistoryItem(id);
+        await ipc.deleteHistoryItem(id);
         historyItems = historyItems.filter((i) => i.id !== id);
         selectedIds.delete(id);
         updateSelectionToolbar();
@@ -605,7 +605,7 @@ export function createHistoryPage(
   deleteSelectedBtn.addEventListener("click", async () => {
     if (selectedIds.size === 0) return;
     const ids = Array.from(selectedIds);
-    await tauriIpc.deleteHistoryItems(ids);
+    await ipc.deleteHistoryItems(ids);
     historyItems = historyItems.filter((i) => !selectedIds.has(i.id));
     selectedIds.clear();
     updateSelectionToolbar();
@@ -625,7 +625,7 @@ export function createHistoryPage(
   container.querySelectorAll(".btn-clear-range").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const range = btn.getAttribute("data-clear-range") as HistoryTimeRange;
-      await tauriIpc.clearHistory(range);
+      await ipc.clearHistory(range);
       clearPopover.classList.add("hidden");
       await refresh();
     });
@@ -657,7 +657,7 @@ export function createHistoryPage(
 
   async function refresh(): Promise<void> {
     try {
-      const result = await tauriIpc.listHistory(undefined, 500, 0);
+      const result = await ipc.listHistory(undefined, 500, 0);
       historyItems = result.items || [];
       renderList();
     } catch (e) {

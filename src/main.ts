@@ -15,7 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import "./styles/main.css";
-import { tauriIpc } from "./services/tauri_ipc";
+import { ipc } from "./services/ipc";
 import { createTitlebar } from "./components/titlebar";
 import { createDock, type DockController } from "./components/dock";
 import { createWebBar, type WebBarController } from "./components/web_bar";
@@ -140,7 +140,7 @@ function updateShieldForTab(tab: MinimizedTab | null) {
       header.shieldController.setDomain("Current Website");
     }
   }
-  tauriIpc.getTabShieldBreakdown(tab.id).then((breakdown) => {
+  ipc.getTabShieldBreakdown(tab.id).then((breakdown) => {
     header.shieldController.updateBreakdown(breakdown);
   });
 }
@@ -205,7 +205,7 @@ async function handleSpawnPreset(preset: SplitPreset) {
     const headerEl = document.querySelector("header") as any;
     headerEl?.setLoading?.(true);
 
-    await tauriIpc.spawnSplit(
+    await ipc.spawnSplit(
       preset.left_url,
       preset.right_url,
       bounds,
@@ -263,7 +263,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     setOmnibarText(query);
 
     try {
-      await tauriIpc.navigateTab(activeTab.id, targetUrl);
+      await ipc.navigateTab(activeTab.id, targetUrl);
       updateShieldForTab(activeTab);
     } catch (e) {
       console.error("Failed to navigate current tab:", e);
@@ -291,7 +291,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     setOmnibarText(targetUrl);
 
     try {
-      await tauriIpc.navigateSplit(pane, targetUrl);
+      await ipc.navigateSplit(pane, targetUrl);
       updateShieldForTab(activeTab);
     } catch (e) {
       console.error(`Failed to navigate split ${pane} pane:`, e);
@@ -327,7 +327,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     const headerEl = document.querySelector("header") as any;
     headerEl?.setLoading?.(true);
 
-    await tauriIpc.spawnSingleView(targetUrl, bounds, activeTab.id, initialZoom);
+    await ipc.spawnSingleView(targetUrl, bounds, activeTab.id, initialZoom);
     isViewOpen = true;
 
     const mainCanvas = document.getElementById("main-canvas");
@@ -354,7 +354,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
 async function refreshTelemetry() {
   const ramBadge = document.getElementById("telemetry-ram");
   try {
-    const stats = await tauriIpc.getTelemetry();
+    const stats = await ipc.getTelemetry();
     if (ramBadge) {
       ramBadge.textContent = `${stats.total_rss_mb.toFixed(0)} MB RAM`;
     }
@@ -374,7 +374,7 @@ async function handleCloseTab(tabId: string) {
   dock.removeTab(tabId);
 
   try {
-    await tauriIpc.closeTab(tabId);
+    await ipc.closeTab(tabId);
     setTimeout(refreshTelemetry, 100);
     setTimeout(refreshTelemetry, 300);
   } catch (e) {
@@ -459,10 +459,10 @@ async function handleMinimizeLeft() {
   const bounds = getSplitBounds();
 
   try {
-    const minimized = await tauriIpc.minimizeSplitPane(tabId, "left", leftTab.id, bounds);
+    const minimized = await ipc.minimizeSplitPane(tabId, "left", leftTab.id, bounds);
     if (!minimized) {
-      await tauriIpc.closeTab(tabId);
-      await tauriIpc.spawnSingleView(remainingUrl, bounds, activeTab.id);
+      await ipc.closeTab(tabId);
+      await ipc.spawnSingleView(remainingUrl, bounds, activeTab.id);
     }
     webBar.setSingleMode(remainingTitle);
 
@@ -508,12 +508,12 @@ async function handleCloseLeft() {
 
   try {
     const tempCloseId = "close-" + Date.now();
-    const minimized = await tauriIpc.minimizeSplitPane(tabId, "left", tempCloseId, bounds);
+    const minimized = await ipc.minimizeSplitPane(tabId, "left", tempCloseId, bounds);
     if (minimized) {
-      await tauriIpc.closeTab(tempCloseId);
+      await ipc.closeTab(tempCloseId);
     } else {
-      await tauriIpc.closeTab(tabId);
-      await tauriIpc.spawnSingleView(remainingUrl, bounds, activeTab.id);
+      await ipc.closeTab(tabId);
+      await ipc.spawnSingleView(remainingUrl, bounds, activeTab.id);
     }
     webBar.setSingleMode(remainingTitle);
 
@@ -566,10 +566,10 @@ async function handleMinimizeRight() {
   const bounds = getSplitBounds();
 
   try {
-    const minimized = await tauriIpc.minimizeSplitPane(tabId, "right", rightTab.id, bounds);
+    const minimized = await ipc.minimizeSplitPane(tabId, "right", rightTab.id, bounds);
     if (!minimized) {
-      await tauriIpc.closeTab(tabId);
-      await tauriIpc.spawnSingleView(remainingUrl, bounds, activeTab.id);
+      await ipc.closeTab(tabId);
+      await ipc.spawnSingleView(remainingUrl, bounds, activeTab.id);
     }
     webBar.setSingleMode(remainingTitle);
 
@@ -615,12 +615,12 @@ async function handleCloseRight() {
 
   try {
     const tempCloseId = "close-" + Date.now();
-    const minimized = await tauriIpc.minimizeSplitPane(tabId, "right", tempCloseId, bounds);
+    const minimized = await ipc.minimizeSplitPane(tabId, "right", tempCloseId, bounds);
     if (minimized) {
-      await tauriIpc.closeTab(tempCloseId);
+      await ipc.closeTab(tempCloseId);
     } else {
-      await tauriIpc.closeTab(tabId);
-      await tauriIpc.spawnSingleView(remainingUrl, bounds, activeTab.id);
+      await ipc.closeTab(tabId);
+      await ipc.spawnSingleView(remainingUrl, bounds, activeTab.id);
     }
     webBar.setSingleMode(remainingTitle);
 
@@ -652,16 +652,16 @@ async function handleRestoreTab(tab: MinimizedTab) {
   const bounds = getSplitBounds();
 
   try {
-    const shown = await tauriIpc.showTabView(tab.id, bounds);
+    const shown = await ipc.showTabView(tab.id, bounds);
     if (!shown) {
       webBar.resetProgress();
     const headerEl = document.querySelector("header") as any;
     headerEl?.setLoading?.(false);
 
     if (tab.isSplit && tab.leftUrl && tab.rightUrl) {
-        await tauriIpc.spawnSplit(tab.leftUrl, tab.rightUrl, bounds, tab.id);
+        await ipc.spawnSplit(tab.leftUrl, tab.rightUrl, bounds, tab.id);
       } else {
-        await tauriIpc.spawnSingleView(tab.url || "", bounds, tab.id);
+        await ipc.spawnSingleView(tab.url || "", bounds, tab.id);
       }
     }
 
@@ -710,7 +710,7 @@ async function handleTabDragStart(tab: MinimizedTab) {
 
   if (isViewOpen && activeTab && activeTab.id !== tab.id) {
     dragOverlay.show(tab.title, getSplitBounds());
-    await tauriIpc.setDragMode(true);
+    await ipc.setDragMode(true);
   }
 }
 
@@ -724,7 +724,7 @@ async function handleTabDragEnd(tab: MinimizedTab, x: number, y: number, targetT
   // 1. Dropped directly onto another dock tab
   if (targetTabId && targetTabId !== tab.id) {
     isDropHandled = true;
-    await tauriIpc.setDragMode(false);
+    await ipc.setDragMode(false);
     await handleTabDropOnTab(tab.id, targetTabId);
     return;
   }
@@ -749,37 +749,37 @@ async function handleTabDragEnd(tab: MinimizedTab, x: number, y: number, targetT
   // 3. Dropped onto canvas while on Welcome screen -> open / restore the tab without reload
   if (!isViewOpen && x >= bounds.x) {
     isDropHandled = true;
-    await tauriIpc.setDragMode(false);
+    await ipc.setDragMode(false);
     await handleRestoreTab(tab);
     return;
   }
 
   // 4. Dropped outside or cancelled drag -> restore the active view instantaneously without reloading!
-  await tauriIpc.setDragMode(false);
+  await ipc.setDragMode(false);
   if (!isDropHandled && isViewOpen && activeTab) {
-    await tauriIpc.showTabView(activeTab.id, bounds);
+    await ipc.showTabView(activeTab.id, bounds);
   }
 }
 
 async function handleTabDragCancel() {
   dragOverlay.hide();
 
-  await tauriIpc.setDragMode(false);
+  await ipc.setDragMode(false);
   if (!isDropHandled && isViewOpen && activeTab) {
     const bounds = getSplitBounds();
-    await tauriIpc.showTabView(activeTab.id, bounds);
+    await ipc.showTabView(activeTab.id, bounds);
   }
 }
 
 async function handleSplitWithActive(draggedTab: MinimizedTab, pane: "left" | "right") {
   isDropHandled = true;
   if (!activeTab || activeTab.id === draggedTab.id) {
-    await tauriIpc.setDragMode(false);
+    await ipc.setDragMode(false);
     return;
   }
 
   if (isSpawning) {
-    await tauriIpc.setDragMode(false);
+    await ipc.setDragMode(false);
     return;
   }
   isSpawning = true;
@@ -826,17 +826,17 @@ async function handleSplitWithActive(draggedTab: MinimizedTab, pane: "left" | "r
 
   const bounds = getSplitBounds();
   try {
-    const merged = await tauriIpc.mergeTabsToSplit(activeTab.id, draggedTab.id, pane, bounds);
+    const merged = await ipc.mergeTabsToSplit(activeTab.id, draggedTab.id, pane, bounds);
     if (!merged) {
       try {
-        await tauriIpc.closeTab(draggedTab.id);
+        await ipc.closeTab(draggedTab.id);
       } catch {}
       try {
-        await tauriIpc.closeTab(activeTab.id);
+        await ipc.closeTab(activeTab.id);
       } catch {}
-      await tauriIpc.spawnSplit(leftUrl, rightUrl, bounds, activeTab.id);
+      await ipc.spawnSplit(leftUrl, rightUrl, bounds, activeTab.id);
     }
-    await tauriIpc.setDragMode(false);
+    await ipc.setDragMode(false);
     isViewOpen = true;
 
     const mainCanvas = document.getElementById("main-canvas");
@@ -888,17 +888,17 @@ async function handleTabDropOnTab(sourceTabId: string, targetTabId: string) {
 
   const bounds = getSplitBounds();
   try {
-    const merged = await tauriIpc.mergeTabsToSplit(targetTab.id, sourceTab.id, "right", bounds);
+    const merged = await ipc.mergeTabsToSplit(targetTab.id, sourceTab.id, "right", bounds);
     if (!merged) {
       try {
-        await tauriIpc.closeTab(sourceTab.id);
+        await ipc.closeTab(sourceTab.id);
       } catch {}
       try {
-        await tauriIpc.closeTab(targetTab.id);
+        await ipc.closeTab(targetTab.id);
       } catch {}
-      await tauriIpc.spawnSplit(leftUrl, rightUrl, bounds, targetTab.id);
+      await ipc.spawnSplit(leftUrl, rightUrl, bounds, targetTab.id);
     }
-    await tauriIpc.setDragMode(false);
+    await ipc.setDragMode(false);
 
     activeTab = targetTab;
     dock.setActiveTabId(targetTab.id);
@@ -937,7 +937,7 @@ async function handleHomeClick() {
 
   if (wasViewOpen) {
     try {
-      await tauriIpc.hideWebviews();
+      await ipc.hideWebviews();
       setTimeout(refreshTelemetry, 100);
       setTimeout(refreshTelemetry, 300);
     } catch (e) {
@@ -1023,7 +1023,7 @@ async function handleOpenBookmark(rawUrl: string, title?: string) {
     const headerEl = document.querySelector("header") as any;
     headerEl?.setLoading?.(true);
 
-    await tauriIpc.spawnSingleView(targetUrl, bounds, activeTab.id, initialZoom);
+    await ipc.spawnSingleView(targetUrl, bounds, activeTab.id, initialZoom);
     isViewOpen = true;
 
     const mainCanvas = document.getElementById("main-canvas");
@@ -1049,7 +1049,7 @@ async function startTelemetryLoop() {
   const ramBadge = document.getElementById("telemetry-ram");
 
   const update = async () => {
-    const stats = await tauriIpc.getTelemetry();
+    const stats = await ipc.getTelemetry();
     if (ramBadge) {
       ramBadge.textContent = `${stats.total_rss_mb.toFixed(0)} MB RAM`;
     }
@@ -1062,7 +1062,7 @@ async function startTelemetryLoop() {
 window.addEventListener("resize", () => {
   if (isViewOpen) {
     const bounds = getSplitBounds();
-    tauriIpc.updateSplitLayout(bounds);
+    ipc.updateSplitLayout(bounds);
   }
   dragOverlay?.updateBounds(getSplitBounds());
 });
@@ -1075,7 +1075,7 @@ async function handleOpenSettings() {
 
   if (isViewOpen) {
     try {
-      await tauriIpc.hideWebviews();
+      await ipc.hideWebviews();
       setTimeout(refreshTelemetry, 100);
       setTimeout(refreshTelemetry, 300);
     } catch (e) {
@@ -1106,7 +1106,7 @@ async function handleBackFromSettings() {
     dock.setActiveTabId(activeTab.id);
     const bounds = getSplitBounds();
     try {
-      await tauriIpc.showTabView(activeTab.id, bounds);
+      await ipc.showTabView(activeTab.id, bounds);
       setTimeout(refreshTelemetry, 100);
       setTimeout(refreshTelemetry, 300);
     } catch (e) {
@@ -1147,7 +1147,7 @@ async function handleOpenHistory(fromSettings = true) {
     if (isViewOpen) {
       previousViewBeforeHistory = "tab";
       try {
-        await tauriIpc.hideWebviews();
+        await ipc.hideWebviews();
         setTimeout(refreshTelemetry, 100);
         setTimeout(refreshTelemetry, 300);
       } catch (e) {
@@ -1187,7 +1187,7 @@ async function handleBackFromHistory() {
     dock.setActiveTabId(activeTab.id);
     const bounds = getSplitBounds();
     try {
-      await tauriIpc.showTabView(activeTab.id, bounds);
+      await ipc.showTabView(activeTab.id, bounds);
       setTimeout(refreshTelemetry, 100);
       setTimeout(refreshTelemetry, 300);
     } catch (e) {
@@ -1217,7 +1217,7 @@ async function init() {
   const app = document.getElementById("app")!;
   app.innerHTML = "";
 
-  currentConfig = await tauriIpc.getAppConfig();
+  currentConfig = await ipc.getAppConfig();
 
   const handleBack = () => {
     if (isSettingsOpen) {
@@ -1231,7 +1231,7 @@ async function init() {
         webBar.startProgress("single");
       }
       (titlebar as any).setLoading?.(true);
-      tauriIpc.goBack(activeTab.id);
+      ipc.goBack(activeTab.id);
     }
   };
 
@@ -1243,7 +1243,7 @@ async function init() {
         webBar.startProgress("single");
       }
       (titlebar as any).setLoading?.(true);
-      tauriIpc.goForward(activeTab.id);
+      ipc.goForward(activeTab.id);
     }
   };
 
@@ -1256,7 +1256,7 @@ async function init() {
         webBar.startProgress("single");
       }
       (titlebar as any).setLoading?.(true);
-      tauriIpc.reload(activeTab.id);
+      ipc.reload(activeTab.id);
     }
   };
 
@@ -1273,7 +1273,7 @@ async function init() {
     mainWrapper.style.paddingRight = `${rightOffset}px`;
     if (isViewOpen) {
       const bounds = getSplitBounds();
-      tauriIpc.updateSplitLayout(bounds);
+      ipc.updateSplitLayout(bounds);
     }
     dragOverlay?.updateBounds(getSplitBounds());
   };
@@ -1365,7 +1365,7 @@ async function init() {
 
   const handleZoomIn = async (pane?: "single" | "left" | "right") => {
     if (!activeTab) return;
-    const newZoom = await tauriIpc.zoomIn(activeTab.id, pane);
+    const newZoom = await ipc.zoomIn(activeTab.id, pane);
     if (pane === "left") {
       activeTab.leftZoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "left");
@@ -1381,7 +1381,7 @@ async function init() {
 
   const handleZoomOut = async (pane?: "single" | "left" | "right") => {
     if (!activeTab) return;
-    const newZoom = await tauriIpc.zoomOut(activeTab.id, pane);
+    const newZoom = await ipc.zoomOut(activeTab.id, pane);
     if (pane === "left") {
       activeTab.leftZoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "left");
@@ -1397,7 +1397,7 @@ async function init() {
 
   const handleZoomReset = async (pane?: "single" | "left" | "right") => {
     if (!activeTab) return;
-    const newZoom = await tauriIpc.resetZoom(activeTab.id, pane);
+    const newZoom = await ipc.resetZoom(activeTab.id, pane);
     if (pane === "left") {
       activeTab.leftZoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "left");
@@ -1587,12 +1587,12 @@ async function init() {
   mainWrapper.appendChild(historyPage.element);
 
   // Prime cached recent history for instant address bar completions
-  void tauriIpc.listHistory(undefined, 100, 0).then((res) => {
+  void ipc.listHistory(undefined, 100, 0).then((res) => {
     cachedRecentHistory = res.items || [];
   });
 
   // Synchronize initial Linux performance preset with dock
-  void tauriIpc
+  void ipc
     .getPerformanceInfo()
     .then((info) => {
       if (info?.current_preset) {
@@ -1617,7 +1617,7 @@ async function init() {
       currentConfig.wallpaper_settings.transparency = transparency;
     }
     if (persist) {
-      void tauriIpc.updateAppConfig(currentConfig);
+      void ipc.updateAppConfig(currentConfig);
     }
   });
 
@@ -1626,7 +1626,7 @@ async function init() {
     currentConfig,
     async (newConfig) => {
       currentConfig = newConfig;
-      await tauriIpc.updateAppConfig(newConfig);
+      await ipc.updateAppConfig(newConfig);
       welcome.refreshEngines(newConfig);
       (titlebar as any).downloadController?.refresh();
       void homepageWallpaper.applySettings(newConfig.wallpaper_settings);
@@ -1782,7 +1782,7 @@ async function init() {
     handleSearch,
     async (engineId) => {
       currentConfig.active_search_engine = engineId;
-      await tauriIpc.updateAppConfig(currentConfig);
+      await ipc.updateAppConfig(currentConfig);
     },
     {
       getBookmarks: () => bookmarksController?.getBookmarks() || [],
@@ -1803,7 +1803,7 @@ async function init() {
     handleSpawnPreset,
     async (updatedPresets) => {
       currentConfig.split_presets = updatedPresets;
-      await tauriIpc.updateAppConfig(currentConfig);
+      await ipc.updateAppConfig(currentConfig);
     }
   );
   welcome.classList.add("relative", "z-10");
@@ -1825,7 +1825,7 @@ async function init() {
   }, 100);
 
   // 5. Real-time document title updates from WebKit
-  tauriIpc.listen<string>("webview-title-changed", (event) => {
+  ipc.listen<string>("webview-title-changed", (event) => {
     if (event.payload && isViewOpen && activeTab && !activeTab.isSplit) {
       activeTab.title = event.payload;
       webBar.setSingleMode(event.payload);
@@ -1833,7 +1833,7 @@ async function init() {
       mediaController?.updateActiveTab(activeTab);
       bookmarksController?.updateActiveSite(activeTab, isViewOpen);
       if (activeTab.url) {
-        void tauriIpc.updateHistoryTitle(activeTab.url, event.payload);
+        void ipc.updateHistoryTitle(activeTab.url, event.payload);
         if (isHistoryOpen) {
           void historyPage?.refresh();
         }
@@ -1841,7 +1841,7 @@ async function init() {
     }
   });
 
-  tauriIpc.listen<string>("webview-split-left-title-changed", (event) => {
+  ipc.listen<string>("webview-split-left-title-changed", (event) => {
     if (event.payload && isViewOpen && activeTab && activeTab.isSplit) {
       activeTab.leftTitle = event.payload;
       webBar.setLeftTitle(event.payload);
@@ -1851,12 +1851,12 @@ async function init() {
       mediaController?.updateActiveTab(activeTab);
       bookmarksController?.updateActiveSite(activeTab, isViewOpen);
       if (activeTab.leftUrl) {
-        void tauriIpc.updateHistoryTitle(activeTab.leftUrl, event.payload);
+        void ipc.updateHistoryTitle(activeTab.leftUrl, event.payload);
       }
     }
   });
 
-  tauriIpc.listen<string>("webview-split-right-title-changed", (event) => {
+  ipc.listen<string>("webview-split-right-title-changed", (event) => {
     if (event.payload && isViewOpen && activeTab && activeTab.isSplit) {
       activeTab.rightTitle = event.payload;
       webBar.setRightTitle(event.payload);
@@ -1866,13 +1866,13 @@ async function init() {
       mediaController?.updateActiveTab(activeTab);
       bookmarksController?.updateActiveSite(activeTab, isViewOpen);
       if (activeTab.rightUrl) {
-        void tauriIpc.updateHistoryTitle(activeTab.rightUrl, event.payload);
+        void ipc.updateHistoryTitle(activeTab.rightUrl, event.payload);
       }
     }
   });
 
   // 5c. Live tab favicon updates directly from native WebViews
-  tauriIpc.listen<{ tab_id?: string; icon_url?: string }>("webview-favicon-updated", (event) => {
+  ipc.listen<{ tab_id?: string; icon_url?: string }>("webview-favicon-updated", (event) => {
     const { tab_id, icon_url } = event.payload || {};
     if (!tab_id || !icon_url) return;
     const paneMatch = tab_id.match(/_(left|right)$/);
@@ -1888,7 +1888,7 @@ async function init() {
   });
 
   // 5b. Real-time HTML5 media playback state from active or background playing WebView
-  tauriIpc.listen<{
+  ipc.listen<{
     tabId?: string;
     hasMedia: boolean;
     isPlaying: boolean;
@@ -1912,7 +1912,7 @@ async function init() {
   });
 
   // 6. Real-time URL synchronization (In-page link clicks, redirects, history navigation)
-  tauriIpc.listen<{ tab_id: string; url: string }>("webview-url-changed", (event) => {
+  ipc.listen<{ tab_id: string; url: string }>("webview-url-changed", (event) => {
     const { tab_id, url } = event.payload;
     if (url && /^https?:\/\//i.test(url)) {
       const isSearchResultUrl = currentConfig.search_engines.some((eng) =>
@@ -1921,8 +1921,8 @@ async function init() {
       if (!isSearchResultUrl) {
         recordSearchHistory(url, url);
       }
-      void tauriIpc.recordHistory(url, activeTab?.title);
-      void tauriIpc.listHistory(undefined, 100, 0).then((res) => {
+      void ipc.recordHistory(url, activeTab?.title);
+      void ipc.listHistory(undefined, 100, 0).then((res) => {
         cachedRecentHistory = res.items || [];
       });
       if (isHistoryOpen) {
@@ -1942,12 +1942,12 @@ async function init() {
     }
   });
 
-  tauriIpc.listen<{ tab_id: string; pane: "left" | "right"; url: string }>("webview-split-url-changed", (event) => {
+  ipc.listen<{ tab_id: string; pane: "left" | "right"; url: string }>("webview-split-url-changed", (event) => {
     const { tab_id, pane, url } = event.payload;
     if (url && /^https?:\/\//i.test(url)) {
       const paneTitle = pane === "left" ? activeTab?.leftTitle : activeTab?.rightTitle;
-      void tauriIpc.recordHistory(url, paneTitle);
-      void tauriIpc.listHistory(undefined, 100, 0).then((res) => {
+      void ipc.recordHistory(url, paneTitle);
+      void ipc.listHistory(undefined, 100, 0).then((res) => {
         cachedRecentHistory = res.items || [];
       });
       if (isHistoryOpen) {
@@ -1965,14 +1965,14 @@ async function init() {
   });
 
   // 7. Real-time Shields block events (Brave adblock-rust)
-  tauriIpc.onShieldBlocked((event) => {
+  ipc.onShieldBlocked((event) => {
     if (activeTab && (activeTab.id === event.tab_id || event.tab_id.startsWith(activeTab.id))) {
       (titlebar as any).shieldController?.updateBreakdown(event.tab_breakdown);
     }
   });
 
   // 8. Real-time Split Ratio synchronization (when dragging native GTK Paned splitter)
-  tauriIpc.listen<SplitRatioChangedEvent>("split-ratio-changed", (event) => {
+  ipc.listen<SplitRatioChangedEvent>("split-ratio-changed", (event) => {
     const { tab_id, ratio } = event.payload;
     const clampedRatio = Math.max(0.30, Math.min(0.70, ratio));
     const tab = dock.getTab(tab_id);
@@ -1986,28 +1986,28 @@ async function init() {
   });
 
   // 9. Real-time Download Events (WebKitGTK Downloads)
-  tauriIpc.listen<DownloadItem>("download-started", (event) => {
+  ipc.listen<DownloadItem>("download-started", (event) => {
     (titlebar as any).downloadController?.upsertItem(event.payload);
   });
 
-  tauriIpc.listen<DownloadItem>("download-progress", (event) => {
+  ipc.listen<DownloadItem>("download-progress", (event) => {
     (titlebar as any).downloadController?.upsertItem(event.payload);
   });
 
-  tauriIpc.listen<DownloadItem>("download-completed", (event) => {
+  ipc.listen<DownloadItem>("download-completed", (event) => {
     (titlebar as any).downloadController?.upsertItem(event.payload);
   });
 
-  tauriIpc.listen<DownloadItem>("download-failed", (event) => {
+  ipc.listen<DownloadItem>("download-failed", (event) => {
     (titlebar as any).downloadController?.upsertItem(event.payload);
   });
 
-  tauriIpc.listen<DownloadItem>("download-cancelled", (event) => {
+  ipc.listen<DownloadItem>("download-cancelled", (event) => {
     (titlebar as any).downloadController?.upsertItem(event.payload);
   });
 
   // 10. Real-time Webview Load Progress Bar (Color is Orange #f85e2a / #ff7843)
-  tauriIpc.listen<{ tab_id: string; progress: number; status: string }>(
+  ipc.listen<{ tab_id: string; progress: number; status: string }>(
     "webview-load-progress",
     (event) => {
       const { tab_id, progress, status } = event.payload;
@@ -2063,7 +2063,7 @@ async function init() {
   );
 
   // 11. Real-time Webview Zoom synchronization
-  tauriIpc.listen<{ tab_id: string; pane?: string; zoom: number }>(
+  ipc.listen<{ tab_id: string; pane?: string; zoom: number }>(
     "webview-zoom-changed",
     (event) => {
       const { tab_id, pane, zoom } = event.payload;
@@ -2087,7 +2087,7 @@ async function init() {
   );
 
   // 12. New tab requests from webviews (target="_blank", middle-click, context menu)
-  tauriIpc.listen<{ url: string; background?: boolean }>(
+  ipc.listen<{ url: string; background?: boolean }>(
     "webview-new-tab-requested",
     (event) => {
       const url = event.payload?.url;
@@ -2098,7 +2098,7 @@ async function init() {
   );
 
   // 13. Browser shortcuts forwarded from focused webviews
-  tauriIpc.listen<{ key: string }>("webview-shortcut", (event) => {
+  ipc.listen<{ key: string }>("webview-shortcut", (event) => {
     const rawKey = event.payload?.key || "";
     const key = rawKey.toLowerCase();
     if (key === "l") {
@@ -2127,7 +2127,7 @@ async function init() {
   });
 
   // 14. Sync active split pane & omnibar URL when clicking inside left/right Chromium pane
-  tauriIpc.listen<{ tab_id: string; pane: "left" | "right" }>(
+  ipc.listen<{ tab_id: string; pane: "left" | "right" }>(
     "webview-split-pane-focused",
     (event) => {
       const { tab_id, pane } = event.payload || {};

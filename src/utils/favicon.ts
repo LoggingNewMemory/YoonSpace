@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import type { BookmarkItem } from "../types";
 
 const faviconDataCache = new Map<string, string>();
@@ -138,14 +138,14 @@ export async function resolveAndCacheFavicon(
   const task = (async () => {
     try {
       if (!forceRefresh) {
-        const diskCached = await tauriIpc.getCachedFavicon(rawUrl);
+        const diskCached = await ipc.getCachedFavicon(rawUrl);
         if (diskCached?.data_url) {
           setCachedFaviconDataUrl(rawUrl, diskCached.data_url);
           return diskCached.data_url;
         }
       }
 
-      const resolved = await tauriIpc.resolveSiteLogo(
+      const resolved = await ipc.resolveSiteLogo(
         rawUrl,
         candidateIconUrl,
         title,

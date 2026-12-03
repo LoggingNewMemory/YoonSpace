@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import type { MinimizedTab } from "../types";
 
 export interface WebviewMediaState {
@@ -607,7 +607,7 @@ export function createMediaController(
     volumePersistTimer = window.setTimeout(() => {
       volumePersistTimer = null;
       onVolumeChange?.(volPct);
-      void tauriIpc.setMediaVolume(volPct, true);
+      void ipc.setMediaVolume(volPct, true);
     }, 250);
   }
 
@@ -617,16 +617,16 @@ export function createMediaController(
     if (playIcon) {
       playIcon.textContent = isTabMediaPlaying ? "pause" : "play_arrow";
     }
-    await tauriIpc.mediaCommand("play_pause", getMediaTargetTabId());
+    await ipc.mediaCommand("play_pause", getMediaTargetTabId());
     notifyOverallMediaState();
   });
 
   btnPrev?.addEventListener("click", async () => {
-    await tauriIpc.mediaCommand("prev", getMediaTargetTabId());
+    await ipc.mediaCommand("prev", getMediaTargetTabId());
   });
 
   btnNext?.addEventListener("click", async () => {
-    await tauriIpc.mediaCommand("next", getMediaTargetTabId());
+    await ipc.mediaCommand("next", getMediaTargetTabId());
   });
 
   seekSlider?.addEventListener("pointerdown", () => {
@@ -649,17 +649,17 @@ export function createMediaController(
     if (timeTotal && timeTotal.textContent === "--:--" && tabMediaDuration > 0) {
       timeTotal.textContent = formatTime(tabMediaDuration);
     }
-    await tauriIpc.mediaCommand("seek", getMediaTargetTabId(), val);
+    await ipc.mediaCommand("seek", getMediaTargetTabId(), val);
   });
 
   btnMute?.addEventListener("click", async () => {
     isTabMediaMuted = !isTabMediaMuted;
     syncVolumeUI(tabMediaVolume, isTabMediaMuted);
-    await tauriIpc.mediaCommand("mute", getMediaTargetTabId());
+    await ipc.mediaCommand("mute", getMediaTargetTabId());
   });
 
   btnPip?.addEventListener("click", async () => {
-    await tauriIpc.mediaCommand("pip", getMediaTargetTabId());
+    await ipc.mediaCommand("pip", getMediaTargetTabId());
   });
 
   volumeSlider?.addEventListener("pointerdown", () => {
@@ -676,7 +676,7 @@ export function createMediaController(
       volumePersistTimer = null;
     }
     onVolumeChange?.(val);
-    await tauriIpc.setMediaVolume(val, true);
+    await ipc.setMediaVolume(val, true);
   });
 
   volumeSlider?.addEventListener("input", async () => {
@@ -685,7 +685,7 @@ export function createMediaController(
     isTabMediaMuted = val === 0;
     syncVolumeUI(tabMediaVolume, isTabMediaMuted);
     schedulePersistVolume(val);
-    await tauriIpc.mediaCommand("volume", getMediaTargetTabId(), tabMediaVolume);
+    await ipc.mediaCommand("volume", getMediaTargetTabId(), tabMediaVolume);
   });
 
   btnJumpTab?.addEventListener("click", () => {

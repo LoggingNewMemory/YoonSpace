@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import type {
   AppConfig,
   CacheClearScope,
@@ -772,7 +772,7 @@ export function createSettingsPage(
       wallpaperPathEl.title = folder;
       btnClearWallpaperDir.classList.remove("hidden");
       try {
-        const images = await tauriIpc.listWallpaperImages(folder);
+        const images = await ipc.listWallpaperImages(folder);
         wallpaperCountEl.textContent =
           images.length === 1 ? "1 image found" : `${images.length} images found`;
         wallpaperCountEl.classList.remove("hidden");
@@ -902,7 +902,7 @@ export function createSettingsPage(
         currentEngineId = engine.id;
         config.active_search_engine = engine.id;
         try {
-          await tauriIpc.updateAppConfig(config);
+          await ipc.updateAppConfig(config);
           onConfigUpdated(config);
         } catch (e) {
           console.error("Failed to save search engine setting:", e);
@@ -983,7 +983,7 @@ export function createSettingsPage(
   async function refreshCacheSize() {
     try {
       cacheSizeEl.textContent = "Calculating...";
-      const info = await tauriIpc.getCacheInfo();
+      const info = await ipc.getCacheInfo();
       renderCacheInfo(info);
     } catch {
       cacheSizeEl.textContent = "0 B";
@@ -1007,7 +1007,7 @@ export function createSettingsPage(
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
     try {
-      const res = await tauriIpc.clearBrowserCache(scope);
+      const res = await ipc.clearBrowserCache(scope);
       renderCacheInfo(res);
       cacheFeedback.innerHTML = `
         <span class="material-symbols-outlined text-sm text-[#71d98d]">done_all</span>
@@ -1034,7 +1034,7 @@ export function createSettingsPage(
   // Persistent Website Storage Stats
   async function refreshVault() {
     try {
-      const stats = await tauriIpc.getVaultStats();
+      const stats = await ipc.getVaultStats();
       vaultCookiesSizeEl.textContent = stats.cookies_formatted_size;
     } catch (e) {
       console.error("Failed to refresh user data stats:", e);
@@ -1046,7 +1046,7 @@ export function createSettingsPage(
       return;
     }
     try {
-      await tauriIpc.clearPersistentCookies();
+      await ipc.clearPersistentCookies();
       await refreshVault();
     } catch (e) {
       console.error("Failed to clear persistent cookies:", e);
@@ -1058,7 +1058,7 @@ export function createSettingsPage(
 
   // Local Wallpaper Event Listeners
   btnSelectWallpaperDir?.addEventListener("click", async () => {
-    const chosen = await tauriIpc.selectWallpaperDir();
+    const chosen = await ipc.selectWallpaperDir();
     if (chosen) {
       if (!config.wallpaper_settings) {
         config.wallpaper_settings = {
@@ -1069,7 +1069,7 @@ export function createSettingsPage(
         config.wallpaper_settings.folder_path = chosen;
       }
       await renderWallpaperSettings();
-      await tauriIpc.updateAppConfig(config);
+      await ipc.updateAppConfig(config);
       onConfigUpdated(config);
     }
   });
@@ -1081,7 +1081,7 @@ export function createSettingsPage(
       config.wallpaper_settings.folder_path = "";
     }
     await renderWallpaperSettings();
-    await tauriIpc.updateAppConfig(config);
+    await ipc.updateAppConfig(config);
     onConfigUpdated(config);
   });
 
@@ -1103,7 +1103,7 @@ export function createSettingsPage(
         config.wallpaper_settings.order = order;
       }
       renderWallpaperOrder(order);
-      await tauriIpc.updateAppConfig(config);
+      await ipc.updateAppConfig(config);
       onConfigUpdated(config);
     });
   });
@@ -1131,7 +1131,7 @@ export function createSettingsPage(
         config.wallpaper_settings.change_interval_secs = secs;
       }
       renderWallpaperInterval(secs);
-      await tauriIpc.updateAppConfig(config);
+      await ipc.updateAppConfig(config);
       onConfigUpdated(config);
     });
   });
@@ -1174,17 +1174,17 @@ export function createSettingsPage(
     } else {
       config.wallpaper_settings.transparency = val;
     }
-    await tauriIpc.updateAppConfig(config);
+    await ipc.updateAppConfig(config);
     onConfigUpdated(config);
   });
 
   // Download Settings Event Listeners
   btnOpenDownloadDir?.addEventListener("click", async () => {
-    await tauriIpc.openDownloadDir(config.download_settings?.download_dir);
+    await ipc.openDownloadDir(config.download_settings?.download_dir);
   });
 
   btnChangeDownloadDir?.addEventListener("click", async () => {
-    const chosen = await tauriIpc.selectDownloadDir();
+    const chosen = await ipc.selectDownloadDir();
     if (chosen) {
       if (!config.download_settings) {
         config.download_settings = {
@@ -1196,7 +1196,7 @@ export function createSettingsPage(
         config.download_settings.download_dir = chosen;
       }
       renderDownloadSettings();
-      await tauriIpc.updateAppConfig(config);
+      await ipc.updateAppConfig(config);
       onConfigUpdated(config);
     }
   });
@@ -1211,7 +1211,7 @@ export function createSettingsPage(
     } else {
       config.download_settings.open_folder_on_complete = optOpenCompleteInput.checked;
     }
-    await tauriIpc.updateAppConfig(config);
+    await ipc.updateAppConfig(config);
     onConfigUpdated(config);
   });
 
@@ -1226,7 +1226,7 @@ export function createSettingsPage(
     } else {
       config.history_settings.enabled = historyEnabledInput.checked;
     }
-    await tauriIpc.updateAppConfig(config);
+    await ipc.updateAppConfig(config);
     onConfigUpdated(config);
   });
 
@@ -1252,7 +1252,7 @@ export function createSettingsPage(
         config.history_settings.retention_days = days;
       }
       renderHistoryRetention(days);
-      await tauriIpc.updateAppConfig(config);
+      await ipc.updateAppConfig(config);
       onConfigUpdated(config);
     });
   });
@@ -1284,7 +1284,7 @@ export function createSettingsPage(
     if (clearHistoryText) clearHistoryText.textContent = "Clearing...";
 
     try {
-      await tauriIpc.clearHistory(range);
+      await ipc.clearHistory(range);
       if (clearHistoryIcon) clearHistoryIcon.textContent = "check";
       if (clearHistoryText) clearHistoryText.textContent = "Cleared!";
       await refreshCacheSize();
@@ -1338,7 +1338,7 @@ export function createSettingsPage(
   }
 
   async function refreshDefaultBrowser(force = false) {
-    const isDef = await tauriIpc.isDefaultBrowser();
+    const isDef = await ipc.isDefaultBrowser();
     if (!force && cachedIsDefaultBrowser === isDef) return;
     cachedIsDefaultBrowser = isDef;
     applyDefaultBrowserUI(isDef);
@@ -1349,7 +1349,7 @@ export function createSettingsPage(
 
   setDefaultBrowserBtn?.addEventListener("click", async () => {
     setDefaultBrowserBtn.disabled = true;
-    await tauriIpc.setDefaultBrowser();
+    await ipc.setDefaultBrowser();
     await refreshDefaultBrowser(true);
   });
 
@@ -1383,7 +1383,7 @@ export function createSettingsPage(
 
   async function refreshExtensions() {
     if (!extListEl) return;
-    const items = await tauriIpc.listExtensions();
+    const items = await ipc.listExtensions();
     if (items.length === 0) {
       extListEl.innerHTML = `<div class="text-xs text-[#78655e] py-2">No extensions installed yet.</div>`;
       return;
@@ -1438,7 +1438,7 @@ export function createSettingsPage(
         const id = btn.getAttribute("data-ext-pin");
         const isPinned = btn.getAttribute("data-ext-pinned") === "1";
         if (!id) return;
-        await tauriIpc.setExtensionPinned(id, !isPinned);
+        await ipc.setExtensionPinned(id, !isPinned);
         await refreshExtensions();
       });
     });
@@ -1447,7 +1447,7 @@ export function createSettingsPage(
       chk.addEventListener("change", async () => {
         const id = chk.getAttribute("data-ext-toggle");
         if (!id) return;
-        await tauriIpc.toggleExtension(id, (chk as HTMLInputElement).checked);
+        await ipc.toggleExtension(id, (chk as HTMLInputElement).checked);
         await refreshExtensions();
       });
     });
@@ -1456,7 +1456,7 @@ export function createSettingsPage(
       btn.addEventListener("click", async () => {
         const id = btn.getAttribute("data-ext-remove");
         if (!id) return;
-        await tauriIpc.removeExtension(id);
+        await ipc.removeExtension(id);
         await refreshExtensions();
       });
     });
@@ -1469,7 +1469,7 @@ export function createSettingsPage(
     if (extInstallBtn) extInstallBtn.disabled = true;
     setExtStatus("Downloading & unpacking extension...");
     try {
-      const installed = await tauriIpc.installWebStoreExtension(val);
+      const installed = await ipc.installWebStoreExtension(val);
       if (extUrlInput) extUrlInput.value = "";
       setExtStatus(`Installed ${installed.name} (v${installed.version}).`);
       await refreshExtensions();
@@ -1483,7 +1483,7 @@ export function createSettingsPage(
   extLoadUnpackedBtn?.addEventListener("click", async () => {
     setExtStatus("");
     try {
-      const installed = await tauriIpc.installUnpackedExtension();
+      const installed = await ipc.installUnpackedExtension();
       if (installed) {
         setExtStatus(`Loaded ${installed.name} (v${installed.version}).`);
         await refreshExtensions();
@@ -1538,7 +1538,7 @@ export function createSettingsPage(
       void refreshVault();
       void refreshExtensions();
       void refreshDefaultBrowser();
-      tauriIpc
+      ipc
         .getAppConfig()
         .then((fresh) => {
           if (fresh && isVisibleState) {

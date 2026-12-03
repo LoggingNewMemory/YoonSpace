@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import type { BookmarkItem, HistoryItem, MinimizedTab } from "../types";
 import {
   getInlineCompletion,
@@ -312,7 +312,7 @@ export function attachSearchAutocomplete(
       const seq = ++remoteReqSeq;
       const engineId = context?.getEngineId?.() || "google";
       remoteTimer = window.setTimeout(async () => {
-        const remote = await tauriIpc.getSearchSuggestions(trimmed, engineId);
+        const remote = await ipc.getSearchSuggestions(trimmed, engineId);
         if (seq !== remoteReqSeq) return;
         mergeRemoteSuggestions(trimmed, remote);
       }, 160);

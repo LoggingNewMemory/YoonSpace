@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import { initShieldUI, type ShieldController } from "./shield";
 import { initDownloadsUI, type DownloadController } from "./downloads";
 import {
@@ -333,15 +333,15 @@ export function createTitlebar(
         return;
       }
       if (e.detail === 2) {
-        tauriIpc.toggleMaximizeWindow();
+        ipc.toggleMaximizeWindow();
       }
     }
   });
 
   // Attach button event handlers
-  container.querySelector("#btn-win-min")?.addEventListener("click", () => tauriIpc.minimizeWindow());
-  container.querySelector("#btn-win-max")?.addEventListener("click", () => tauriIpc.toggleMaximizeWindow());
-  container.querySelector("#btn-win-close")?.addEventListener("click", () => tauriIpc.closeWindow());
+  container.querySelector("#btn-win-min")?.addEventListener("click", () => ipc.minimizeWindow());
+  container.querySelector("#btn-win-max")?.addEventListener("click", () => ipc.toggleMaximizeWindow());
+  container.querySelector("#btn-win-close")?.addEventListener("click", () => ipc.closeWindow());
 
   // Navigation controls handlers
   container.querySelector("#nav-btn-back")?.addEventListener("click", () => {
@@ -467,7 +467,7 @@ export function createTitlebar(
   const extensionsTray = container.querySelector("#titlebar-extensions-tray") as HTMLElement | null;
   const renderExtensionsTray = async () => {
     if (!extensionsTray) return;
-    const items = await tauriIpc.listExtensions();
+    const items = await ipc.listExtensions();
     const visible = items.filter((ext) => ext.enabled && ext.pinned && (ext.has_popup || ext.has_options));
     extensionsTray.innerHTML = visible
       .map((ext) => {
@@ -489,13 +489,13 @@ export function createTitlebar(
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         const id = btn.getAttribute("data-titlebar-ext-id");
-        if (id) void tauriIpc.openExtensionPopup(id, "popup");
+        if (id) void ipc.openExtensionPopup(id, "popup");
       });
     });
   };
 
   void renderExtensionsTray();
-  void tauriIpc.listen("extensions-changed", () => {
+  void ipc.listen("extensions-changed", () => {
     void renderExtensionsTray();
   });
 

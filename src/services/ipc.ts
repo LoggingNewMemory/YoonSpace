@@ -59,7 +59,7 @@ import type {
   VaultStats,
 } from "../types";
 
-export const tauriIpc = {
+export const ipc = {
   // Event listening
   listen<T>(event: string, handler: (event: { event: string; payload: T }) => void): Promise<UnlistenFn> {
     return listen<T>(event, handler);

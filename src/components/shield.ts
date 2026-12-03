@@ -21,7 +21,7 @@
 // Copyright (c) Brave Software Inc. All rights reserved.
 // Filter syntax: EasyList, EasyPrivacy, and Brave Unbreak specifications.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import type { TabBreakdown } from "../types";
 
 export interface ShieldController {
@@ -61,7 +61,7 @@ export function initShieldUI(
   const statMinersEl = sidebar.querySelector("#shield-stat-miners") as HTMLElement | null;
 
   // Initialize initial state from backend
-  tauriIpc
+  ipc
     .getShieldStats()
     .then((stats) => {
       isShieldEnabled = stats.enabled;
@@ -145,7 +145,7 @@ export function initShieldUI(
   // Master Shield Toggle
   toggleInput?.addEventListener("change", async () => {
     const nextState = toggleInput.checked;
-    isShieldEnabled = await tauriIpc.toggleShield(nextState);
+    isShieldEnabled = await ipc.toggleShield(nextState);
     updateVisualState();
     onReload?.();
   });
@@ -153,7 +153,7 @@ export function initShieldUI(
   // Sub-features Toggles
   optTrackers?.addEventListener("change", async () => {
     if (optTrackers) {
-      const res = await tauriIpc.toggleShieldTrackers(optTrackers.checked);
+      const res = await ipc.toggleShieldTrackers(optTrackers.checked);
       optTrackers.checked = res;
       onReload?.();
     }
@@ -161,7 +161,7 @@ export function initShieldUI(
 
   optHttps?.addEventListener("change", async () => {
     if (optHttps) {
-      const res = await tauriIpc.toggleShieldHttps(optHttps.checked);
+      const res = await ipc.toggleShieldHttps(optHttps.checked);
       optHttps.checked = res;
       onReload?.();
     }
@@ -169,7 +169,7 @@ export function initShieldUI(
 
   optSandbox?.addEventListener("change", async () => {
     if (optSandbox) {
-      const res = await tauriIpc.toggleShieldSandbox(optSandbox.checked);
+      const res = await ipc.toggleShieldSandbox(optSandbox.checked);
       optSandbox.checked = res;
       onReload?.();
     }
@@ -179,7 +179,7 @@ export function initShieldUI(
     sidebar.classList.remove("hidden");
     onToggle?.(true);
     try {
-      const stats = await tauriIpc.getShieldStats();
+      const stats = await ipc.getShieldStats();
       isShieldEnabled = stats.enabled;
       if (toggleInput) toggleInput.checked = stats.enabled;
       if (optTrackers) optTrackers.checked = stats.block_trackers;
@@ -187,7 +187,7 @@ export function initShieldUI(
       if (optSandbox) optSandbox.checked = stats.aggressive_sandbox;
 
       if (activeTabId) {
-        const tabBreakdown = await tauriIpc.getTabShieldBreakdown(activeTabId);
+        const tabBreakdown = await ipc.getTabShieldBreakdown(activeTabId);
         currentBreakdown = { ...tabBreakdown };
       }
       updateVisualState();

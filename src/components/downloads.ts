@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import type { DownloadItem } from "../types";
 
 export interface DownloadController {
@@ -186,7 +186,7 @@ export function initDownloadsUI(
   let cachedDownloads: DownloadItem[] = [];
 
   function updateFooterDir() {
-    tauriIpc.getAppConfig().then((cfg) => {
+    ipc.getAppConfig().then((cfg) => {
       if (footerDirEl && cfg?.download_settings?.download_dir) {
         const dir = cfg.download_settings.download_dir;
         const home = "/home/";
@@ -373,14 +373,14 @@ export function initDownloadsUI(
         const target = e.target as HTMLElement;
         if (target.closest(".btn-cancel-dl, .btn-show-folder, .btn-open-file")) return;
         if (isCompleted && item.destination) {
-          tauriIpc.openDownloadFile(item.id);
+          ipc.openDownloadFile(item.id);
         }
       });
 
       // Open file button
       row.querySelector(".btn-open-file")?.addEventListener("click", (e) => {
         e.stopPropagation();
-        tauriIpc.openDownloadFile(item.id);
+        ipc.openDownloadFile(item.id);
       });
 
       // Show in folder button
@@ -388,16 +388,16 @@ export function initDownloadsUI(
         e.stopPropagation();
         if (item.destination) {
           const folder = item.destination.substring(0, item.destination.lastIndexOf("/"));
-          tauriIpc.openDownloadDir(folder);
+          ipc.openDownloadDir(folder);
         } else {
-          tauriIpc.openDownloadDir();
+          ipc.openDownloadDir();
         }
       });
 
       // Cancel button
       row.querySelector(".btn-cancel-dl")?.addEventListener("click", (e) => {
         e.stopPropagation();
-        tauriIpc.cancelDownload(item.id);
+        ipc.cancelDownload(item.id);
       });
 
       listContainer.appendChild(row);
@@ -406,7 +406,7 @@ export function initDownloadsUI(
 
   async function refresh(): Promise<void> {
     try {
-      cachedDownloads = await tauriIpc.getDownloads();
+      cachedDownloads = await ipc.getDownloads();
       updateBadge();
       updateFooterDir();
       if (!sidebar.classList.contains("hidden")) {
@@ -557,11 +557,11 @@ export function initDownloadsUI(
   });
 
   btnOpenFolder?.addEventListener("click", () => {
-    tauriIpc.openDownloadDir();
+    ipc.openDownloadDir();
   });
 
   btnClear?.addEventListener("click", async () => {
-    await tauriIpc.clearDownloads();
+    await ipc.clearDownloads();
     await refresh();
   });
 

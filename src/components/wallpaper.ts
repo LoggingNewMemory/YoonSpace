@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import type { WallpaperOrder, WallpaperSettings } from "../types";
 
 export interface HomepageWallpaperController {
@@ -344,7 +344,7 @@ export function createHomepageWallpaper(
     if (folderChanged || rawPaths.length === 0) {
       currentFolder = folder;
       currentOrder = order;
-      const listed = await tauriIpc.listWallpaperImages(folder);
+      const listed = await ipc.listWallpaperImages(folder);
       if (folder !== currentFolder) return;
       rawPaths = listed;
       imagePaths = sortPaths(rawPaths, order);

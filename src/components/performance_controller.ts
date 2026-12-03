@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import type { PerformanceInfo, PerformancePreset } from "../types";
 
 export interface PerformanceController {
@@ -274,7 +274,7 @@ export function createPerformanceController(
 
   async function loadData() {
     try {
-      const info = await tauriIpc.getPerformanceInfo();
+      const info = await ipc.getPerformanceInfo();
       renderInfo(info);
     } catch (e) {
       console.warn("Failed to fetch performance info:", e);
@@ -300,7 +300,7 @@ export function createPerformanceController(
       if (!preset) return;
       try {
         updatePresetUI(preset);
-        const updated = await tauriIpc.setPerformancePreset(preset);
+        const updated = await ipc.setPerformancePreset(preset);
         renderInfo(updated);
         onPresetChange?.(preset);
       } catch (e) {

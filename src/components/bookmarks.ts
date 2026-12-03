@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { tauriIpc } from "../services/tauri_ipc";
+import { ipc } from "../services/ipc";
 import type { BookmarkItem, MinimizedTab } from "../types";
 import {
   getCachedFaviconSync,
@@ -326,7 +326,7 @@ export function createBookmarksController(
         el.disabled = true;
         el.innerHTML = `<span class="material-symbols-outlined text-[15px] animate-spin">progress_activity</span><span>Saving...</span>`;
         try {
-          const added = await tauriIpc.addBookmark(site.url, site.title);
+          const added = await ipc.addBookmark(site.url, site.title);
           if (added.icon_data_url) {
             primeFaviconCacheFromBookmarks([added]);
           }
@@ -344,7 +344,7 @@ export function createBookmarksController(
         const id = btn.getAttribute("data-remove-id");
         if (!id) return;
         try {
-          await tauriIpc.deleteBookmark(id);
+          await ipc.deleteBookmark(id);
           await refresh();
         } catch (err) {
           console.error("Failed to remove bookmark:", err);
@@ -445,7 +445,7 @@ export function createBookmarksController(
           const refreshIcon = (card.querySelector(".edit-bm-refresh") as HTMLInputElement).checked;
           if (!newUrl) return;
           try {
-            await tauriIpc.updateBookmark(bm.id, newUrl, newTitle, refreshIcon);
+            await ipc.updateBookmark(bm.id, newUrl, newTitle, refreshIcon);
             editingId = null;
             await refresh();
           } catch (err) {
@@ -505,7 +505,7 @@ export function createBookmarksController(
         card.querySelector(".btn-delete-bm")?.addEventListener("click", async (e) => {
           e.stopPropagation();
           try {
-            await tauriIpc.deleteBookmark(bm.id);
+            await ipc.deleteBookmark(bm.id);
             await refresh();
           } catch (err) {
             console.error("Failed to delete bookmark:", err);
@@ -519,7 +519,7 @@ export function createBookmarksController(
 
   async function refresh(): Promise<void> {
     try {
-      bookmarks = await tauriIpc.listBookmarks();
+      bookmarks = await ipc.listBookmarks();
       primeFaviconCacheFromBookmarks(bookmarks);
       notifyBookmarksChanged();
       renderCurrentSite();
@@ -543,7 +543,7 @@ export function createBookmarksController(
     customSubmitLabel.textContent = "Detecting & caching...";
 
     try {
-      const added = await tauriIpc.addBookmark(rawUrl, rawTitle || undefined);
+      const added = await ipc.addBookmark(rawUrl, rawTitle || undefined);
       if (added.icon_data_url) {
         primeFaviconCacheFromBookmarks([added]);
       }
