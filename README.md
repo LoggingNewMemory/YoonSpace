@@ -14,7 +14,7 @@ License: [GPL-3.0](LICENSE)
 - **Side-by-Side Split View**:
   - Open two pages in a single tab with independent navigation, zoom, and reload controls.
   - Draggable middle splitter clamped between `30/70` and `70/30` (double-click to reset to `50/50`).
-  - Click either pane header to focus the omnibar for that pane and navigate in-place.
+  - Click either pane (or its header) to focus the omnibar and active Chrome extensions (e.g. Dark Reader) on that pane.
   - Save and launch custom Split Presets from the start page, or drag tabs to snap left/right.
 - **YoonShield (Native `adblock-rust` Engine)**:
   - Compiled Rust N-API addon (`native/yoonshield.node`) powered by Brave's `adblock-rust`.
@@ -24,13 +24,13 @@ License: [GPL-3.0](LICENSE)
   - Real-time Linux process RAM telemetry (true `Pss` via `/proc/<pid>/smaps_rollup`), CPU usage (`/proc/stat`), frequency/governor/EPP (`/sys/devices/system/cpu/`), and battery status.
   - System power profile switching via `powerprofilesctl` (`power-saver`, `balanced`, `performance`).
 - **Music & Media Control**:
-  - Controls HTML5 audio/video across both the active tab and background playing tabs (play/pause, seek, +/-10s, mute, remembered volume, and Picture-in-Picture toggle).
+  - Controls HTML5 audio/video across both the active tab and background playing tabs (play/pause, seek, +/-10s, mute, remembered volume, Picture-in-Picture toggle, and cropped 1:1 cover artwork when available).
 - **Chrome Extensions Support**:
   - Install extensions directly from a Chrome Web Store URL / extension ID (automatic CRX3 unpacking) or load an unpacked folder from **Settings -> Chrome Extensions**.
   - Pin/unpin extension icons to the top-right toolbar with auto-sized popup views.
-- **Downloads, Bookmarks, History, Wallpapers & Vault**:
-  - Built-in download manager (`will-download`) with progress tracking and folder selection.
-  - Bookmarks with cached site logos, searchable browsing history, custom wallpaper folder (`wallpaper://` protocol), and an AES-256-GCM encrypted credentials/tokens vault.
+- **Downloads, Bookmarks, History, Wallpapers, UI Scale & Vault**:
+  - Built-in download manager (`will-download`) with progress tracking, folder selection, and automatic cleanup of deleted files.
+  - Bookmarks with cached site logos, searchable browsing history, custom wallpaper folder (`wallpaper://` protocol), configurable UI Scale (`75%`–`150%`, default `100%`), and an AES-256-GCM encrypted credentials/tokens vault.
 
 ---
 
@@ -98,33 +98,6 @@ Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.loc
 
 ---
 
-## Project Structure
-
-```text
-YoonSpace/
-├── build.sh                  # Build script (syncs VERSION, builds shield, frontend, Electron)
-├── install.sh                # Local XDG user installer (.desktop + ~/.local/bin/yoonspace)
-├── uninstall.sh              # Uninstaller (--purge optional)
-├── electron/                 # Electron main process, preloads, and Chromium managers
-│   ├── main.ts               # BaseWindow, IPC handlers, UA/Client-Hints, wallpaper:// protocol
-│   ├── preload.ts            # Main UI contextBridge (window.yoonspaceIPC)
-│   ├── tabPreload.ts         # Tab preload (cosmetics, scriptlets, Ctrl+Scroll zoom)
-│   ├── splitDividerPreload.ts# Split view middle divider preload
-│   ├── webviewManager.ts     # Tab & split WebContentsView lifecycle, media, zoom, shortcuts
-│   ├── shield.ts             # Native adblock-rust N-API loader & webRequest filtering
-│   ├── extensions.ts         # Chrome Web Store CRX3 unpacker, registry, toolbar popup
-│   ├── downloads.ts          # Chromium will-download manager
-│   ├── storage.ts            # Config, bookmarks, history, favicons, wallpapers, cache
-│   ├── system.ts             # PSS telemetry, YoonPerformance, overlay toast notifications
-│   ├── vault.ts              # AES-256-GCM credentials & engineer tokens vault
-│   └── state.ts              # Shared XDG paths & auth/UI helpers
-├── native/yoonshield/        # Rust N-API crate wrapping Brave adblock-rust
-├── resources/                # App icons and shield filter lists
-└── src/                      # Vite + TypeScript + Tailwind CSS browser UI
-```
-
----
-
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
@@ -137,15 +110,17 @@ YoonSpace/
 | `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Zoom in / out / reset |
 | `Ctrl + Scroll` | Zoom active tab or split pane |
 | `Ctrl + D` / `Ctrl + H` / `Ctrl + ,` | Bookmarks / History / Settings |
+| `Escape` | Close open drawer / overlay / Settings / History |
 | `F12` / `Ctrl + Shift + I` | Toggle DevTools |
 
 ---
 
 ## User Data Paths
 
-- **Config & Chromium Profile**: `~/.config/yoonspace/`
-- **Bookmarks, History, Downloads, Extensions & Vault**: `~/.local/share/yoonspace/`
-- **Shield & Favicon Cache**: `~/.cache/yoonspace/`
+- **Config & Chromium Profile** (`$XDG_CONFIG_HOME/yoonspace`): `~/.config/yoonspace/` (`config.json` and Chromium session data)
+- **App Data** (`$XDG_DATA_HOME/yoonspace`): `~/.local/share/yoonspace/` (`bookmarks.json`, `history.json`, `downloads.json`, `extensions/`, `vault.enc`)
+- **Cache** (`$XDG_CACHE_HOME/yoonspace`): `~/.cache/yoonspace/` (`shield/` compiled `adblock-rust` `.dat` engines and `favicons/`)
+- **Installed App** (via `./install.sh`): `~/.local/share/yoonspace-app/`, `~/.local/bin/yoonspace`, `~/.local/share/applications/yoonspace.desktop`
 
 ---
 
