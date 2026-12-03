@@ -140,7 +140,7 @@ export function attachSearchAutocomplete(
             : "";
 
         const removeHtml =
-          item.kind === "history"
+          item.removable
             ? `<button type="button" data-remove-idx="${idx}" title="Remove from history" class="btn-ac-remove w-5 h-5 rounded flex items-center justify-center text-[#7a7674] hover:text-[#ffb4ab] hover:bg-[#3a2424] transition-colors shrink-0 cursor-pointer"><span class="material-symbols-outlined text-[13px]">close</span></button>`
             : "";
 
@@ -233,15 +233,11 @@ export function attachSearchAutocomplete(
     onSelect(item.value, item);
   }
 
-  function mergeRemoteSuggestions(querySnapshot: string, remoteStrings: string[]) {
+  function mergeRemoteSuggestions(querySnapshot: string, local: AutocompleteItem[], remoteStrings: string[]) {
     if (querySnapshot !== typedQuery.trim() || document.activeElement !== input) {
       return;
     }
 
-    const bookmarks = context?.getBookmarks?.() || [];
-    const tabs = context?.getTabs?.() || [];
-    const history = context?.getHistory?.() || [];
-    const local = getLocalSuggestions(querySnapshot, bookmarks, tabs, 5, history);
     const seen = new Set(local.map((i) => i.title.toLowerCase()));
     const seenValues = new Set(local.map((i) => i.value.toLowerCase()));
 
@@ -314,7 +310,7 @@ export function attachSearchAutocomplete(
       remoteTimer = window.setTimeout(async () => {
         const remote = await ipc.getSearchSuggestions(trimmed, engineId);
         if (seq !== remoteReqSeq) return;
-        mergeRemoteSuggestions(trimmed, remote);
+        mergeRemoteSuggestions(trimmed, local, remote);
       }, 160);
     }
   }
