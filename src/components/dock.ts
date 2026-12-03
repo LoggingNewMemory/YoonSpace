@@ -16,9 +16,7 @@
 
 import type { MinimizedTab } from "../types";
 import { getCachedFaviconSync, getFaviconUrl, getFallbackIcon } from "../utils/favicon";
-import { escapeHtml, hideDockContextMenu, showDockContextMenu } from "./dock_context_menu";
-
-export { hideDockContextMenu };
+import { escapeHtml } from "./dock_context_menu";
 
 export interface DockController {
   element: HTMLElement;
@@ -118,7 +116,7 @@ export function createDock(
   _onTabDropOnTab?: (sourceTabId: string, targetTabId: string) => void,
   onTabDragMove?: (tab: MinimizedTab, x: number, y: number) => void,
   onTabDragCancel?: () => void,
-  onSplitTabAction?: (tab: MinimizedTab, pane: "left" | "right") => void,
+  _onSplitTabAction?: (tab: MinimizedTab, pane: "left" | "right") => void,
   onToggleMedia?: () => void,
   onTogglePerformance?: () => void
 ): DockController {
@@ -445,18 +443,8 @@ export function createDock(
         window.addEventListener("pointercancel", onWindowPointerCancel);
       });
 
-      // Ubuntu GNOME style context menu on tab right-click
       wrapper.addEventListener("contextmenu", (e) => {
         e.preventDefault();
-        e.stopPropagation();
-        showDockContextMenu(
-          e.clientX,
-          e.clientY,
-          tab,
-          () => onSplitTabAction?.(tab, "left"),
-          () => onSplitTabAction?.(tab, "right"),
-          () => onCloseTab?.(tab.id)
-        );
       });
 
       // Tab activation on click for both wrapper and pill
