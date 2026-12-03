@@ -109,11 +109,13 @@ export function getLocalSuggestions(
     primary: string,
     secondary: string | undefined,
     baseBoost: number,
-    item: Omit<AutocompleteItem, "score">
+    item: Omit<AutocompleteItem, "score">,
+    fullUrl?: string
   ) => {
     const s1 = matchScore(q, primary, baseBoost);
     const s2 = secondary ? matchScore(q, secondary, baseBoost - 15) : -1;
-    const score = Math.max(s1, s2);
+    const s3 = fullUrl ? matchScore(q, fullUrl, baseBoost) : -1;
+    const score = Math.max(s1, s2, s3);
     if (score <= 0) return;
     const dedupeKey = item.value.toLowerCase();
     if (seen.has(dedupeKey)) return;
@@ -123,39 +125,57 @@ export function getLocalSuggestions(
 
   for (const bm of bookmarks) {
     const displayUrl = stripProtocol(bm.url);
-    pushCandidate(displayUrl, bm.title, 420, {
-      id: `bm:${bm.id}`,
-      value: bm.url,
-      title: bm.title || displayUrl,
-      subtitle: displayUrl,
-      kind: "bookmark",
-    });
+    pushCandidate(
+      displayUrl,
+      bm.title,
+      420,
+      {
+        id: `bm:${bm.id}`,
+        value: bm.url,
+        title: bm.title || displayUrl,
+        subtitle: displayUrl,
+        kind: "bookmark",
+      },
+      bm.url
+    );
   }
 
   for (const tab of tabs) {
     const url = tab.url || tab.leftUrl || "";
     const title = tab.title || url;
     const displayUrl = url ? stripProtocol(url) : title;
-    pushCandidate(displayUrl, title, 240, {
-      id: `tab:${tab.id}`,
-      value: url || title,
+    pushCandidate(
+      displayUrl,
       title,
-      subtitle: url ? displayUrl : "Open tab",
-      kind: "tab",
-      tabId: tab.id,
-    });
+      240,
+      {
+        id: `tab:${tab.id}`,
+        value: url || title,
+        title,
+        subtitle: url ? displayUrl : "Open tab",
+        kind: "tab",
+        tabId: tab.id,
+      },
+      url
+    );
   }
 
   if (historyItems) {
     for (const h of historyItems) {
       const displayUrl = stripProtocol(h.url);
-      pushCandidate(displayUrl, h.title, 150 + Math.min(40, h.visit_count * 5), {
-        id: `hist:${h.id}`,
-        value: h.url,
-        title: h.title || displayUrl,
-        subtitle: displayUrl,
-        kind: "history",
-      });
+      pushCandidate(
+        displayUrl,
+        h.title,
+        150 + Math.min(40, h.visit_count * 5),
+        {
+          id: `hist:${h.id}`,
+          value: h.url,
+          title: h.title || displayUrl,
+          subtitle: displayUrl,
+          kind: "history",
+        },
+        h.url
+      );
     }
   }
 
@@ -179,9 +199,12 @@ export function getInlineCompletion(
 ): string | null {
   if (!rawQuery || rawQuery.length < 2) return null;
   const qLower = rawQuery.toLowerCase();
+  const hasScheme = /^https?:\/\//i.test(qLower);
 
   const tryMatch = (item: AutocompleteItem): string | null => {
-    const candidate = isLikelyUrlInput(item.value) || /^https?:\/\//i.test(item.value)
+    const candidate = hasScheme
+      ? item.value
+      : isLikelyUrlInput(item.value) || /^https?:\/\//i.test(item.value)
       ? stripProtocol(item.value)
       : item.value;
     return candidate.toLowerCase().startsWith(qLower) && candidate.length > rawQuery.length

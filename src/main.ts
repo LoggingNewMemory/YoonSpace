@@ -173,10 +173,13 @@ function normalizeUrl(input: string, activeEngineId: string): string {
 }
 
 function setOmnibarText(text: string) {
+  if (titlebar?.setOmnibarValue) {
+    titlebar.setOmnibarValue(text);
+    return;
+  }
   const omnibarInput = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
   if (omnibarInput) {
     omnibarInput.value = text;
-    omnibarInput.dispatchEvent(new Event("input", { bubbles: true }));
   }
 }
 
@@ -917,6 +920,14 @@ async function init() {
 
   const handleReload = () => {
     if (isViewOpen && activeTab) {
+      const currentUrl = getTabEffectiveUrl(activeTab, activeSplitPane);
+      if (currentUrl) {
+        const omnibarInput = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
+        if (omnibarInput && document.activeElement === omnibarInput) {
+          omnibarInput.blur();
+        }
+        setOmnibarText(currentUrl);
+      }
       if (activeTab.isSplit) {
         webBar.startProgress("left");
         webBar.startProgress("right");
@@ -1048,7 +1059,9 @@ async function init() {
       getHistory: () => cachedRecentHistory,
       getTabs: () => dock?.getTabs() || [],
       getEngineId: () => currentConfig.active_search_engine,
-      canShowDropdown: () => !isViewOpen || isSettingsOpen,
+      canShowDropdown: () => true,
+      useOverlay: true,
+      getUiScale: () => Math.max(0.5, Math.min(2.0, (currentConfig?.ui_scale ?? 100) / 100)),
       onSelectTab: (tabId) => {
         const tab = dock.getTab(tabId);
         if (tab) {

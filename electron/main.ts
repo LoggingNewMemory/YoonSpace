@@ -43,6 +43,11 @@ import {
   toggleExtension,
 } from "./extensions";
 import {
+  hideOmnibarPopup,
+  updateOmnibarPopup,
+  type OmnibarPopupPayload,
+} from "./omnibarOverlay";
+import {
   getCosmeticResources,
   getShieldStats,
   getTabIdForWebContents,
@@ -220,6 +225,12 @@ function registerIpcHandlers(): void {
       handleWebviewWheelZoom(event.sender.id, deltaY);
     }
   });
+  ipcMain.on("yoonspace:omnibar-action", (_event, payload) => {
+    emitToUI("omnibar-popup-action", payload);
+  });
+  handleCmd("update_omnibar_popup", ({ payload }) =>
+    updateOmnibarPopup(payload as OmnibarPopupPayload)
+  );
 
   // Window controls
   handleCmd("window_minimize", () => {
@@ -461,7 +472,11 @@ function createMainWindow(): void {
     uiView.setBounds({ x: 0, y: 0, width: b.width, height: b.height });
   };
   syncUiBounds();
-  win.on("resize", syncUiBounds);
+  win.on("resize", () => {
+    syncUiBounds();
+    hideOmnibarPopup();
+  });
+  win.on("blur", hideOmnibarPopup);
   win.on("maximize", syncUiBounds);
   win.on("unmaximize", syncUiBounds);
   win.on("enter-full-screen", syncUiBounds);

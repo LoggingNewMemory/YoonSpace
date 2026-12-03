@@ -1,0 +1,136 @@
+// YoonSpace - A lightweight browser for Engineers
+// Copyright (C) 2026 Kana Wesley Yamada
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { WebContentsView } from "electron";
+import { getMainWindow } from "./state";
+
+export interface OverlayBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface OverlayViewOptions {
+  html: string;
+  preload?: string;
+  backgroundColor?: string;
+}
+
+/**
+ * Reusable floating WebContentsView overlay that stays above tab WebContentsViews
+ * inside BaseWindow.contentView without stealing focus from the main UI.
+ */
+export class OverlayView {
+  private view: WebContentsView | null = null;
+  private ready = false;
+  private pending: { bounds: OverlayBounds; script?: string } | null = null;
+
+  constructor(private readonly options: OverlayViewOptions) {}
+
+  private ensureView(): WebContentsView {
+    if (this.view && !this.view.webContents.isDestroyed()) {
+      return this.view;
+    }
+    this.ready = false;
+    this.view = new WebContentsView({
+      webPreferences: {
+        ...(this.options.preload ? { preload: this.options.preload } : {}),
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+      },
+    });
+    this.view.setBackgroundColor(this.options.backgroundColor ?? "#00000000");
+    this.view.setVisible(false);
+    this.view.webContents.once("did-finish-load", () => {
+      this.ready = true;
+      if (this.pending) {
+        const next = this.pending;
+        this.pending = null;
+        this.show(next.bounds, next.script);
+      }
+    });
+    void this.view.webContents.loadURL(
+      `data:text/html;charset=utf-8,${encodeURIComponent(this.options.html)}`
+    );
+    return this.view;
+  }
+
+  private bringToFront(view: WebContentsView): void {
+    const win = getMainWindow();
+    if (!win || win.isDestroyed()) return;
+    const children = win.contentView.children;
+    if (children[children.length - 1] !== view) {
+      try {
+        if (children.includes(view)) {
+          win.contentView.removeChildView(view);
+        }
+        win.contentView.addChildView(view);
+      } catch {}
+    }
+  }
+
+  show(bounds: OverlayBounds, script?: string): void {
+    const win = getMainWindow();
+    if (!win || win.isDestroyed()) return;
+
+    const view = this.ensureView();
+    if (!this.ready) {
+      this.pending = { bounds, script };
+      return;
+    }
+
+    this.bringToFront(view);
+    view.setBounds({
+      x: Math.max(0, Math.round(bounds.x)),
+      y: Math.max(0, Math.round(bounds.y)),
+      width: Math.max(1, Math.round(bounds.width)),
+      height: Math.max(1, Math.round(bounds.height)),
+    });
+    if (script) {
+      void view.webContents.executeJavaScript(script).catch(() => {});
+    }
+    view.setVisible(true);
+  }
+
+  hide(): void {
+    this.pending = null;
+    if (this.view && !this.view.webContents.isDestroyed()) {
+      this.view.setVisible(false);
+    }
+  }
+
+  destroy(): void {
+    this.pending = null;
+    this.ready = false;
+    if (!this.view) return;
+    const win = getMainWindow();
+    if (win && !win.isDestroyed()) {
+      try {
+        if (win.contentView.children.includes(this.view)) {
+          win.contentView.removeChildView(this.view);
+        }
+      } catch {}
+    }
+    if (!this.view.webContents.isDestroyed()) {
+      try {
+        this.view.webContents.close();
+      } catch {}
+    }
+    this.view = null;
+  }
+}

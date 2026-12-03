@@ -31,6 +31,8 @@ export interface AutocompleteContext {
   getTabs?: () => MinimizedTab[];
   getEngineId?: () => string;
   canShowDropdown?: () => boolean;
+  useOverlay?: boolean;
+  getUiScale?: () => number;
   onSelectTab?: (tabId: string) => void;
 }
 
@@ -77,12 +79,15 @@ export function attachSearchAutocomplete(
 ): SearchAutocompleteController {
   const { input, anchor, context, onSelect, onSyncClear } = options;
 
-  anchor.style.position = anchor.style.position || "relative";
+  const useOverlay = Boolean(context?.useOverlay);
 
-  const dropdown = document.createElement("div");
-  dropdown.className =
-    "hidden absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl bg-[#1b1b1f]/98 backdrop-blur-xl border border-[#35353c] shadow-[0_14px_36px_rgba(0,0,0,0.65)] overflow-hidden py-1.5 select-none";
-  anchor.appendChild(dropdown);
+  const dropdown = useOverlay ? null : document.createElement("div");
+  if (dropdown) {
+    anchor.style.position = anchor.style.position || "relative";
+    dropdown.className =
+      "hidden absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl bg-[#1b1b1f]/98 backdrop-blur-xl border border-[#35353c] shadow-[0_14px_36px_rgba(0,0,0,0.65)] overflow-hidden py-1.5 select-none";
+    anchor.appendChild(dropdown);
+  }
 
   let items: AutocompleteItem[] = [];
   let activeIndex = -1;
@@ -91,15 +96,52 @@ export function attachSearchAutocomplete(
   let remoteReqSeq = 0;
   let lastKeyWasDelete = false;
   let isApplyingPreview = false;
+  let overlayOpen = false;
 
   function canShow(): boolean {
     return context?.canShowDropdown ? context.canShowDropdown() : true;
   }
 
+  function getAnchorRect() {
+    const r = anchor.getBoundingClientRect();
+    const scale = context?.getUiScale?.() ?? 1;
+    return {
+      x: r.left * scale,
+      y: r.bottom * scale,
+      width: r.width * scale,
+    };
+  }
+
+  function syncOverlay() {
+    if (!useOverlay || !canShow() || items.length === 0 || document.activeElement !== input) {
+      if (overlayOpen) {
+        overlayOpen = false;
+        void ipc.updateOmnibarPopup({ open: false }).catch(() => {});
+      }
+      return;
+    }
+    overlayOpen = true;
+    void ipc
+      .updateOmnibarPopup({
+        open: true,
+        items: items.slice(0, 8),
+        activeIndex,
+        query: typedQuery,
+        rect: getAnchorRect(),
+      })
+      .catch(() => {});
+  }
+
   function close() {
-    dropdown.classList.add("hidden");
-    dropdown.innerHTML = "";
+    if (dropdown) {
+      dropdown.classList.add("hidden");
+      dropdown.innerHTML = "";
+    }
     activeIndex = -1;
+    if (useOverlay && overlayOpen) {
+      overlayOpen = false;
+      void ipc.updateOmnibarPopup({ open: false }).catch(() => {});
+    }
   }
 
   function render() {
@@ -107,6 +149,12 @@ export function attachSearchAutocomplete(
       close();
       return;
     }
+
+    if (useOverlay) {
+      syncOverlay();
+      return;
+    }
+    if (!dropdown) return;
 
     dropdown.innerHTML = items
       .map((item, idx) => {
@@ -195,7 +243,11 @@ export function attachSearchAutocomplete(
   }
 
   function updateRowHighlight() {
-    dropdown.querySelectorAll(".ac-row").forEach((row, idx) => {
+    if (useOverlay) {
+      syncOverlay();
+      return;
+    }
+    dropdown?.querySelectorAll(".ac-row").forEach((row, idx) => {
       if (idx === activeIndex) {
         row.classList.remove("text-[#d9d5d4]", "hover:bg-[#24242a]", "hover:text-white", "border-transparent");
         row.classList.add("bg-[#2f2f38]", "text-white", "border-[#f85e2a]");
@@ -279,6 +331,7 @@ export function attachSearchAutocomplete(
     // Chrome-style inline type-ahead completion when typing forward
     if (
       allowInlineComplete &&
+      document.activeElement === input &&
       !lastKeyWasDelete &&
       input.selectionStart === raw.length &&
       input.selectionEnd === raw.length
@@ -319,7 +372,7 @@ export function attachSearchAutocomplete(
   input.addEventListener("keydown", (e) => {
     lastKeyWasDelete = e.key === "Backspace" || e.key === "Delete";
 
-    const isOpen = !dropdown.classList.contains("hidden") && items.length > 0;
+    const isOpen = (useOverlay ? overlayOpen : Boolean(dropdown && !dropdown.classList.contains("hidden"))) && items.length > 0;
     if (!isOpen) return;
 
     if (e.key === "ArrowDown") {
@@ -375,6 +428,26 @@ export function attachSearchAutocomplete(
       }
     }, 120);
   });
+
+  if (useOverlay) {
+    void ipc.listen<{ type: "select" | "remove" | "hover"; index: number }>(
+      "omnibar-popup-action",
+      (event) => {
+        if (!overlayOpen) return;
+        const { type, index } = event.payload || {};
+        if (typeof index !== "number" || index < 0 || index >= items.length) return;
+        if (type === "hover") {
+          activeIndex = index;
+          syncOverlay();
+        } else if (type === "remove") {
+          removeSearchHistory(items[index].value);
+          updateSuggestions(false);
+        } else if (type === "select") {
+          commitSelection(items[index]);
+        }
+      }
+    );
+  }
 
   return {
     close,

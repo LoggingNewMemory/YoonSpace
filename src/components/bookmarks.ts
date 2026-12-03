@@ -247,7 +247,7 @@ export function createBookmarksController(
     currentSiteCard.innerHTML = sites
       .map((site, idx) => {
         const existing = findBookmarkForUrl(site.url);
-        const domain = getDomain(site.url) || site.url;
+        const displayUrl = site.url.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "") || site.url;
         const cachedLogo = existing?.icon_data_url || getCachedFaviconSync(site.url);
         if (!cachedLogo) {
           void resolveAndCacheFavicon(site.url, undefined, site.title);
@@ -264,7 +264,7 @@ export function createBookmarksController(
               ${renderSiteLogoHtml(site.url, cachedLogo, "w-9 h-9", "20px")}
               <div class="flex-1 min-w-0">
                 <div class="text-xs font-semibold text-white truncate" title="${escapeHtml(site.title)}">${escapeHtml(site.title)}</div>
-                <div class="text-[11px] text-[#aa8a80] font-mono truncate" title="${escapeHtml(site.url)}">${escapeHtml(domain)}</div>
+                <div class="text-[11px] text-[#aa8a80] font-mono truncate" title="${escapeHtml(site.url)}">${escapeHtml(displayUrl)}</div>
               </div>
             </div>
 
@@ -435,7 +435,7 @@ export function createBookmarksController(
           }
         });
       } else {
-        const domain = getDomain(bm.url) || bm.url;
+        const displayUrl = bm.url.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "") || bm.url;
         const cachedDataUrl = bm.icon_data_url || getCachedFaviconSync(bm.url);
         if (!cachedDataUrl) {
           void resolveAndCacheFavicon(bm.url, bm.icon_url, bm.title);
@@ -450,7 +450,7 @@ export function createBookmarksController(
             ${renderSiteLogoHtml(bm.url, cachedDataUrl, "w-8 h-8", "18px")}
             <div class="min-w-0 flex-1">
               <div class="text-xs font-semibold text-[#e5e2e1] group-hover:text-white truncate">${escapeHtml(bm.title)}</div>
-              <div class="text-[11px] text-[#8e8a88] font-mono truncate">${escapeHtml(domain)}</div>
+              <div class="text-[11px] text-[#8e8a88] font-mono truncate">${escapeHtml(displayUrl)}</div>
             </div>
           </div>
 

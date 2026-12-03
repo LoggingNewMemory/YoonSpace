@@ -675,4 +675,14 @@ export const ipc = {
       return false;
     }
   },
+
+  async updateOmnibarPopup(payload: {
+    open: boolean;
+    items?: unknown[];
+    activeIndex?: number;
+    query?: string;
+    rect?: { x: number; y: number; width: number };
+  }): Promise<void> {
+    await invoke("update_omnibar_popup", { payload });
+  },
 };
