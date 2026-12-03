@@ -1,0 +1,89 @@
+# YoonSpace - A lightweight browser for Engineers
+# Copyright (C) 2026 Kana Wesley Yamada
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+name: YoonSpace Nightly Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-nightly:
+    name: Build & Publish Nightly (Linux x64)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/yoonshield/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('native/yoonshield/Cargo.toml', 'native/yoonshield/Cargo.lock') }}
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build YoonSpace (Shield + Frontend + Electron)
+        run: ./build.sh --rebuild-shield
+
+      - name: Package Nightly archive
+        run: |
+          STAGE="yoonspace-nightly-linux-x64"
+          rm -rf "$STAGE" "${STAGE}.tar.gz" "${STAGE}.tar.gz.sha256"
+          mkdir -p "$STAGE/native"
+          cp -a package.json dist dist-electron resources install.sh uninstall.sh LICENSE README.md "$STAGE/"
+          cp -a native/yoonshield.node "$STAGE/native/"
+          cp -a node_modules "$STAGE/"
+          tar -czf "${STAGE}.tar.gz" "$STAGE"
+          sha256sum "${STAGE}.tar.gz" > "${STAGE}.tar.gz.sha256"
+
+      - name: Publish Nightly GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="Nightly"
+          NOTES="YoonSpace Nightly build from commit \`${GITHUB_SHA}\`."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              yoonspace-nightly-linux-x64.tar.gz \
+              yoonspace-nightly-linux-x64.tar.gz.sha256 \
+              --clobber
+            gh release edit "$TAG" --title "YoonSpace Nightly" --notes "$NOTES" --prerelease
+          else
+            gh release create "$TAG" \
+              yoonspace-nightly-linux-x64.tar.gz \
+              yoonspace-nightly-linux-x64.tar.gz.sha256 \
+              --title "YoonSpace Nightly" \
+              --notes "$NOTES" \
+              --target "$GITHUB_REF_NAME" \
+              --prerelease
+          fi
