@@ -72,11 +72,10 @@ jobs:
           SHAFILE="${ZIPFILE}.sha256"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIPFILE" "$SHAFILE" --clobber
-            gh release edit "$TAG" --title "YoonSpace Nightly" --notes "$NOTES" --prerelease
+            gh release edit "$TAG" --title "YoonSpace Nightly" --notes "$NOTES" --prerelease=false
           else
             gh release create "$TAG" "$ZIPFILE" "$SHAFILE" \
               --title "YoonSpace Nightly" \
               --notes "$NOTES" \
-              --target "$GITHUB_REF_NAME" \
-              --prerelease
+              --target "$GITHUB_REF_NAME"
           fi
