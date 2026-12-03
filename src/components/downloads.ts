@@ -186,27 +186,13 @@ export function initDownloadsUI(
 
   function updateBadge() {
     const activeDownloads = cachedDownloads.filter((d) => d.state === "downloading");
-    if (activeDownloads.length > 0) {
-      badge.textContent = activeDownloads.length.toString();
-      badge.classList.remove("hidden");
-      badge.classList.add("animate-pulse");
-      icon.classList.add("text-[#f85e2a]");
-      if (subtitleEl) {
+    badge.classList.add("hidden");
+    badge.classList.remove("animate-pulse");
+    icon.classList.toggle("text-[#f85e2a]", activeDownloads.length > 0);
+    if (subtitleEl) {
+      if (activeDownloads.length > 0) {
         subtitleEl.textContent = `${activeDownloads.length} active download${activeDownloads.length > 1 ? "s" : ""}`;
-      }
-    } else {
-      const recent = cachedDownloads.filter((d) => d.state === "completed").length;
-      if (recent > 0) {
-        badge.textContent = recent > 9 ? "9+" : recent.toString();
-        badge.classList.remove("hidden");
-        badge.classList.remove("animate-pulse");
-        icon.classList.remove("text-[#f85e2a]");
       } else {
-        badge.classList.add("hidden");
-        badge.classList.remove("animate-pulse");
-        icon.classList.remove("text-[#f85e2a]");
-      }
-      if (subtitleEl) {
         subtitleEl.textContent = cachedDownloads.length > 0
           ? `${cachedDownloads.length} total item${cachedDownloads.length > 1 ? "s" : ""}`
           : "Files and images";

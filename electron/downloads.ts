@@ -185,7 +185,11 @@ export async function openDownloadFile(id: string): Promise<void> {
 
 export async function openDownloadDir(customPath?: string | null): Promise<void> {
   if (customPath && fs.existsSync(customPath)) {
-    shell.showItemInFolder(customPath);
+    if (fs.statSync(customPath).isDirectory()) {
+      await shell.openPath(customPath);
+    } else {
+      shell.showItemInFolder(customPath);
+    }
     return;
   }
   const cfg = loadConfig();
