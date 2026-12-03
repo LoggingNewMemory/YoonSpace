@@ -145,9 +145,6 @@ export function createHistoryPage(
         <div class="h-6 w-px bg-[#26262b]"></div>
 
         <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
-            <span class="material-symbols-outlined text-lg">history</span>
-          </div>
           <h1 class="text-2xl font-bold tracking-tight text-[#e5e2e1]">
             <span class="text-[#f85e2a]">Browsing</span> History
           </h1>

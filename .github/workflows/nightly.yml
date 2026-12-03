@@ -56,7 +56,7 @@ jobs:
 
       - name: Package Single-Binary AppImage & Zip
         run: |
-          node -e "const fs=require('fs'),cp=require('child_process');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const v=p.version;p.version='0.0.0-nightly';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');try{cp.execSync('npx electron-builder --linux',{stdio:'inherit'})}finally{p.version=v;fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')}"
+          node -e "const fs=require('fs'),cp=require('child_process');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const v=p.version;p.version='0.0.0-nightly';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');try{cp.execSync('npx electron-builder --linux --publish never',{stdio:'inherit'})}finally{p.version=v;fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')}"
           npm run package:zip
           cd release
           ZIPFILE=$(ls -1 *.zip | head -n 1)

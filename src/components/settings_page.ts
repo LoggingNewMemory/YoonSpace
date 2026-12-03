@@ -458,6 +458,7 @@ export function createSettingsPage(
               <button
                 type="button"
                 id="btn-settings-view-history"
+                title="View History (Ctrl+H)"
                 class="px-3.5 py-2 rounded-xl bg-[#202025] hover:bg-[#2c2c34] text-[#e5e2e1] border border-[#32323c] hover:border-[#484856] text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
               >
                 <span class="material-symbols-outlined text-sm text-[#f85e2a]">history</span>

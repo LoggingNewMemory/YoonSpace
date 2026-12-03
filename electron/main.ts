@@ -546,12 +546,16 @@ function createMainWindow(): void {
 
   setMainWindow(win, uiView);
 
-  // F12 opens DevTools for active tab (or UI if no active tab)
-  uiView.webContents.on("before-input-event", (_ev, input) => {
-    if (input.type === "keyDown" && input.key === "F12") {
+  // F12 opens DevTools for active tab (or UI if no active tab); Ctrl+H opens View History
+  uiView.webContents.on("before-input-event", (ev, input) => {
+    if (input.type !== "keyDown") return;
+    if (input.key === "F12") {
       const target = getActiveWebContents() || uiView.webContents;
       if (target.isDevToolsOpened()) target.closeDevTools();
       else target.openDevTools({ mode: "detach" });
+    } else if ((input.control || input.meta) && !input.alt && !input.shift && input.key.toLowerCase() === "h") {
+      ev.preventDefault();
+      emitToUI("webview-shortcut", { key: "h" });
     }
   });
 
