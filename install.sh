@@ -25,30 +25,46 @@ BIN_DIR="$HOME/.local/bin"
 APPS_DIR="$HOME/.local/share/applications"
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 
-if [[ ! -d "dist" || ! -d "dist-electron" || ! -f "native/yoonshield.node" ]]; then
-  echo "==> Build artifacts missing, running ./build.sh..."
-  ./build.sh
-fi
+APPIMAGE="$(find "$ROOT_DIR" -maxdepth 1 -type f -name '*.AppImage' | head -n 1 || true)"
 
 echo "==> Installing YoonSpace to $APP_DIR..."
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR" "$BIN_DIR" "$APPS_DIR" "$ICON_DIR"
 
-cp -a package.json dist dist-electron resources "$APP_DIR/"
-mkdir -p "$APP_DIR/native"
-cp -a native/yoonshield.node "$APP_DIR/native/"
-cp -a node_modules "$APP_DIR/"
+if [[ -n "$APPIMAGE" ]]; then
+  cp -a "$APPIMAGE" "$APP_DIR/YoonSpace.AppImage"
+  chmod +x "$APP_DIR/YoonSpace.AppImage"
 
-cat > "$BIN_DIR/yoonspace" <<EOF
+  cat > "$BIN_DIR/yoonspace" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+exec "$APP_DIR/YoonSpace.AppImage" "\$@"
+EOF
+else
+  if [[ ! -d "dist" || ! -d "dist-electron" || ! -f "native/yoonshield.node" ]]; then
+    echo "==> Build artifacts missing, running ./build.sh..."
+    ./build.sh
+  fi
+
+  cp -a package.json dist dist-electron resources "$APP_DIR/"
+  mkdir -p "$APP_DIR/native"
+  cp -a native/yoonshield.node "$APP_DIR/native/"
+  cp -a node_modules "$APP_DIR/"
+
+  cat > "$BIN_DIR/yoonspace" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$APP_DIR"
 exec "$APP_DIR/node_modules/.bin/electron" "$APP_DIR" "\$@"
 EOF
+fi
+
 chmod +x "$BIN_DIR/yoonspace"
 
 if [[ -f "resources/icons/icon.png" ]]; then
   cp "resources/icons/icon.png" "$ICON_DIR/yoonspace.png"
+elif [[ -f "icon.png" ]]; then
+  cp "icon.png" "$ICON_DIR/yoonspace.png"
 fi
 
 cat > "$APPS_DIR/yoonspace.desktop" <<EOF

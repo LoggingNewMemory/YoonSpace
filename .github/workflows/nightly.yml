@@ -49,38 +49,32 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('native/yoonshield/Cargo.toml', 'native/yoonshield/Cargo.lock') }}
 
       - name: Install Node dependencies
-        run: npm install
+        run: npm install && node node_modules/electron/install.js
 
       - name: Build YoonSpace (Shield + Frontend + Electron)
         run: ./build.sh --rebuild-shield
 
-      - name: Package Nightly archive
+      - name: Package Single-Binary AppImage & Zip
         run: |
-          STAGE="yoonspace-nightly-linux-x64"
-          rm -rf "$STAGE" "${STAGE}.tar.gz" "${STAGE}.tar.gz.sha256"
-          mkdir -p "$STAGE/native"
-          cp -a package.json dist dist-electron resources install.sh uninstall.sh LICENSE README.md "$STAGE/"
-          cp -a native/yoonshield.node "$STAGE/native/"
-          cp -a node_modules "$STAGE/"
-          tar -czf "${STAGE}.tar.gz" "$STAGE"
-          sha256sum "${STAGE}.tar.gz" > "${STAGE}.tar.gz.sha256"
+          node -e "const fs=require('fs'),cp=require('child_process');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const v=p.version;p.version='0.0.0-nightly';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');try{cp.execSync('npx electron-builder --linux',{stdio:'inherit'})}finally{p.version=v;fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')}"
+          npm run package:zip
+          cd release
+          ZIPFILE=$(ls -1 *.zip | head -n 1)
+          sha256sum "$ZIPFILE" > "${ZIPFILE}.sha256"
 
       - name: Publish Nightly GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="Nightly"
-          NOTES="YoonSpace Nightly build from commit \`${GITHUB_SHA}\`."
+          NOTES="YoonSpace Nightly single-binary AppImage bundle (with \`install.sh\` and \`uninstall.sh\`) from commit \`${GITHUB_SHA}\`."
+          ZIPFILE=$(ls -1 release/*.zip | head -n 1)
+          SHAFILE="${ZIPFILE}.sha256"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" \
-              yoonspace-nightly-linux-x64.tar.gz \
-              yoonspace-nightly-linux-x64.tar.gz.sha256 \
-              --clobber
+            gh release upload "$TAG" "$ZIPFILE" "$SHAFILE" --clobber
             gh release edit "$TAG" --title "YoonSpace Nightly" --notes "$NOTES" --prerelease
           else
-            gh release create "$TAG" \
-              yoonspace-nightly-linux-x64.tar.gz \
-              yoonspace-nightly-linux-x64.tar.gz.sha256 \
+            gh release create "$TAG" "$ZIPFILE" "$SHAFILE" \
               --title "YoonSpace Nightly" \
               --notes "$NOTES" \
               --target "$GITHUB_REF_NAME" \
