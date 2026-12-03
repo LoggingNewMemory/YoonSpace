@@ -1,6 +1,8 @@
-# YoonSpace
+# YoonSpace (`vNightly`)
 
 A lightweight Chromium-based browser for engineers, built with Electron (`BaseWindow` + `WebContentsView`), TypeScript, Tailwind CSS, and a native Rust `adblock-rust` shield engine.
+
+> **Disclaimer:** YoonSpace is currently in **Nightly (Experimental)** (`vNightly`). Expect bugs, incomplete features, and breaking changes.
 
 License: [GPL-3.0](LICENSE)
 
@@ -21,7 +23,6 @@ License: [GPL-3.0](LICENSE)
 - **YoonPerformance**:
   - Real-time Linux process RAM telemetry (true `Pss` via `/proc/<pid>/smaps_rollup`), CPU usage (`/proc/stat`), frequency/governor/EPP (`/sys/devices/system/cpu/`), and battery status.
   - System power profile switching via `powerprofilesctl` (`power-saver`, `balanced`, `performance`).
-  - Tab Saver mode to suspend idle background tab renderers and restore them transparently when switched back.
 - **Music & Media Control**:
   - Controls HTML5 audio/video across both the active tab and background playing tabs (play/pause, seek, +/-10s, mute, remembered volume, and Picture-in-Picture toggle).
 - **Chrome Extensions Support**:
@@ -52,7 +53,7 @@ License: [GPL-3.0](LICENSE)
 npm start
 ```
 
-- `VERSION` is defined at the top of `build.sh` (`VERSION="1.0-Alpha"`) and automatically synced to `package.json` and the UI (`__APP_VERSION__`).
+- `VERSION` is defined at the top of `build.sh` (`VERSION="Nightly"`, displayed as `vNightly`) and automatically synced to `package.json` and the UI (`__APP_VERSION__`).
 - To force rebuilding the native Rust shield addon:
 
 ```bash
@@ -69,9 +70,17 @@ npm run dev
 npm run dev:electron
 ```
 
+### Package Single-Binary Release (AppImage + Zip)
+
+Build a standalone Linux `AppImage` and package it into `release/YoonSpace-Nightly-linux-x86_64.zip` (containing the `.AppImage`, `install.sh`, `uninstall.sh`, and `icon.png`):
+
+```bash
+npm run dist:linux
+```
+
 ### Local User Installation
 
-Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.local/share/applications/yoonspace.desktop`:
+Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.local/share/applications/yoonspace.desktop` (works both from an extracted release `.zip` and from a source checkout):
 
 ```bash
 ./install.sh
