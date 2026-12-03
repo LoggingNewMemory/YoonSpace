@@ -96,6 +96,67 @@ export function createSettingsPage(
         </button>
       </section>
 
+      <!-- UI Scale Section -->
+      <section class="flex flex-col gap-3.5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
+            <span class="material-symbols-outlined text-lg">zoom_out_map</span>
+          </div>
+          <div>
+            <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">Interface</h2>
+          </div>
+        </div>
+
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+          <div class="max-w-xl">
+            <div class="text-sm font-semibold text-[#e5e2e1]">YoonSpace UI Scale</div>
+            <p class="text-xs text-[#a09e9d] mt-1">
+              Scale the browser toolbar, sidebar, and interface elements (default is 100%).
+            </p>
+          </div>
+
+          <div class="relative shrink-0" id="settings-ui-scale-dropdown">
+            <button
+              type="button"
+              id="settings-ui-scale-btn"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              class="min-w-[140px] px-3 py-2 rounded-xl bg-[#222227] hover:bg-[#2a2a30] border border-[#34343d] hover:border-[#464652] text-xs font-semibold text-[#e5e2e1] flex items-center justify-between gap-2 cursor-pointer transition-colors"
+            >
+              <span id="settings-ui-scale-label">100% (Default)</span>
+              <span class="material-symbols-outlined text-base text-[#a09e9d]">expand_more</span>
+            </button>
+            <div
+              id="settings-ui-scale-menu"
+              role="listbox"
+              class="hidden absolute right-0 mt-1.5 w-44 py-1 rounded-xl bg-[#222227] border border-[#383842] shadow-2xl z-30 overflow-hidden"
+            >
+              <button type="button" data-scale="75" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                <span>75%</span>
+              </button>
+              <button type="button" data-scale="80" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                <span>80%</span>
+              </button>
+              <button type="button" data-scale="90" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                <span>90%</span>
+              </button>
+              <button type="button" data-scale="100" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                <span>100% (Default)</span>
+              </button>
+              <button type="button" data-scale="110" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                <span>110%</span>
+              </button>
+              <button type="button" data-scale="125" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                <span>125%</span>
+              </button>
+              <button type="button" data-scale="150" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                <span>150%</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- 0. Wallpaper Section -->
       <section class="flex flex-col gap-3.5">
         <div class="flex items-center justify-between gap-2.5">
@@ -665,6 +726,11 @@ export function createSettingsPage(
   const wallpaperCountEl = container.querySelector("#settings-wallpaper-count") as HTMLElement;
   const btnSelectWallpaperDir = container.querySelector("#btn-settings-select-wallpaper-dir") as HTMLButtonElement;
   const btnClearWallpaperDir = container.querySelector("#btn-settings-clear-wallpaper-dir") as HTMLButtonElement;
+  const uiScaleDropdown = container.querySelector("#settings-ui-scale-dropdown") as HTMLElement;
+  const uiScaleBtn = container.querySelector("#settings-ui-scale-btn") as HTMLButtonElement;
+  const uiScaleLabel = container.querySelector("#settings-ui-scale-label") as HTMLElement;
+  const uiScaleMenu = container.querySelector("#settings-ui-scale-menu") as HTMLElement;
+
   const wallpaperOrderDropdown = container.querySelector("#settings-wallpaper-order-dropdown") as HTMLElement;
   const wallpaperOrderBtn = container.querySelector("#settings-wallpaper-order-btn") as HTMLButtonElement;
   const wallpaperOrderLabel = container.querySelector("#settings-wallpaper-order-label") as HTMLElement;
@@ -743,6 +809,33 @@ export function createSettingsPage(
 
     return render;
   }
+
+  const renderUiScale = setupDropdown<number>({
+    dropdown: uiScaleDropdown,
+    btn: uiScaleBtn,
+    labelEl: uiScaleLabel,
+    menu: uiScaleMenu,
+    optSelector: ".ui-scale-opt",
+    attrName: "data-scale",
+    checkClass: "ui-scale-check",
+    labels: {
+      "75": "75%",
+      "80": "80%",
+      "90": "90%",
+      "100": "100% (Default)",
+      "110": "110%",
+      "125": "125%",
+      "150": "150%",
+    },
+    fallbackKey: 100,
+    parseVal: (raw) => Number(raw) || 100,
+    onSelect: async (scale) => {
+      config.ui_scale = scale;
+      await ipc.updateAppConfig(config);
+      onConfigUpdated(config);
+    },
+  });
+  renderUiScale(config.ui_scale ?? 100);
 
   const renderWallpaperOrder = setupDropdown<WallpaperOrder>({
     dropdown: wallpaperOrderDropdown,

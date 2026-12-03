@@ -96,6 +96,7 @@ export interface AppConfig {
   history_settings?: HistorySettings;
   media_volume?: number;
   default_zoom?: number;
+  ui_scale?: number;
 }
 
 export interface HistorySettings {

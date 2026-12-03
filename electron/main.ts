@@ -61,6 +61,7 @@ import {
   FIREFOX_AUTH_UA,
   getMainWindow,
   getResourcePath,
+  getUIView,
   isGoogleAuthUrl,
   setCleanChromeUa,
   setMainWindow,
@@ -177,6 +178,13 @@ function handleCmd(
   });
 }
 
+function applyUiScale(scalePct?: number): void {
+  const uiView = getUIView();
+  if (!uiView || uiView.webContents.isDestroyed()) return;
+  const clamped = Math.max(50, Math.min(200, Number(scalePct) || 100));
+  uiView.webContents.setZoomFactor(clamped / 100);
+}
+
 function registerIpcHandlers(): void {
   // Synchronous & async shield hooks for tabPreload.ts
   ipcMain.on("yoonspace:shield:cosmetics", (event, pageUrl: string) => {
@@ -236,7 +244,11 @@ function registerIpcHandlers(): void {
 
   // Config & Search
   handleCmd("get_app_config", () => loadConfig());
-  handleCmd("update_app_config", ({ config }) => saveConfig(config as AppConfig));
+  handleCmd("update_app_config", ({ config }) => {
+    const cfg = config as AppConfig;
+    saveConfig(cfg);
+    applyUiScale(cfg.ui_scale);
+  });
   handleCmd("set_media_volume", ({ volume, persist }) => {
     const vol = Number(volume ?? 100);
     setSavedMediaVolume(vol, persist !== false);
@@ -487,6 +499,7 @@ function createMainWindow(): void {
   }
 
   uiView.webContents.once("did-finish-load", () => {
+    applyUiScale(loadConfig().ui_scale);
     win.show();
     uiView.webContents.focus();
     if (pendingStartupUrl) {

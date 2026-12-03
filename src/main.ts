@@ -97,6 +97,7 @@ let mainWrapper: HTMLElement;
 let updateLayoutOffset: () => void = () => {};
 
 function getSplitBounds(): SplitBounds {
+  const uiScale = Math.max(0.5, Math.min(2.0, (currentConfig?.ui_scale ?? 100) / 100));
   const dockWidth = dock ? dock.getWidth() : 64;
   const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
   const rightOffset = isShieldOpen || isDownloadOpen ? 360 : 0;
@@ -104,10 +105,10 @@ function getSplitBounds(): SplitBounds {
   const webBarHeight = 28;
   const topOffset = headerHeight + webBarHeight;
   return {
-    x: dockWidth + leftOffset,
-    y: topOffset,
-    width: Math.max(300, window.innerWidth - dockWidth - leftOffset - rightOffset),
-    height: Math.max(300, window.innerHeight - topOffset),
+    x: Math.round((dockWidth + leftOffset) * uiScale),
+    y: Math.round(topOffset * uiScale),
+    width: Math.max(300, Math.round((window.innerWidth - dockWidth - leftOffset - rightOffset) * uiScale)),
+    height: Math.max(300, Math.round((window.innerHeight - topOffset) * uiScale)),
     split_ratio: activeTab?.isSplit ? (activeTab.splitRatio ?? 0.5) : undefined,
   };
 }
@@ -1247,6 +1248,7 @@ async function init() {
       welcome.refreshEngines(newConfig);
       titlebar.downloadController?.refresh();
       void homepageWallpaper.applySettings(newConfig.wallpaper_settings);
+      updateLayoutOffset();
     },
     handleBackFromSettings,
     () => void handleOpenHistory(true)
