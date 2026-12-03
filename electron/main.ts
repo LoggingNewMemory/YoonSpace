@@ -101,7 +101,9 @@ import {
   getPerformanceInfo,
   getTelemetry,
   hideOverlayNotification,
+  isDefaultBrowser,
   optimizeSystemMemory,
+  setAsDefaultBrowser,
   setOverlayRightOffset,
   setPerformancePreset,
   setTabSaverMode,
@@ -155,6 +157,12 @@ app.commandLine.appendSwitch("enable-zero-copy");
 app.commandLine.appendSwitch("disable-blink-features", "AutomationControlled");
 app.commandLine.appendSwitch("disable-features", "WaylandWpColorManager,WaylandColorManagement");
 
+function extractExternalUrl(argv: string[]): string | null {
+  return argv.find((a) => /^(https?:\/\/|file:\/\/)/i.test(a)) ?? null;
+}
+
+let pendingStartupUrl: string | null = extractExternalUrl(process.argv);
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();
@@ -166,7 +174,7 @@ if (!gotSingleInstanceLock) {
       win.show();
       win.focus();
     }
-    const targetUrl = argv.find((a) => /^https?:\/\//i.test(a));
+    const targetUrl = extractExternalUrl(argv);
     if (targetUrl) {
       emitToUI("webview-new-tab-requested", { url: targetUrl, background: false });
     }
@@ -498,6 +506,10 @@ function registerIpcHandlers(): void {
   handleCmd("open_extension_popup", ({ id, mode }) =>
     openExtensionPopup(String(id), (mode as "popup" | "options") || "popup")
   );
+
+  // Default Browser
+  handleCmd("is_default_browser", () => isDefaultBrowser());
+  handleCmd("set_default_browser", () => setAsDefaultBrowser());
 }
 
 function createMainWindow(): void {
@@ -560,6 +572,13 @@ function createMainWindow(): void {
 
   uiView.webContents.once("did-finish-load", () => {
     win.show();
+    if (pendingStartupUrl) {
+      const urlToOpen = pendingStartupUrl;
+      pendingStartupUrl = null;
+      setTimeout(() => {
+        emitToUI("webview-new-tab-requested", { url: urlToOpen, background: false });
+      }, 250);
+    }
   });
 }
 

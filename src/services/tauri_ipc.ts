@@ -1045,4 +1045,20 @@ export const tauriIpc = {
   async openExtensionPopup(id: string, mode: "popup" | "options" = "popup"): Promise<void> {
     await invoke("open_extension_popup", { id, mode });
   },
+
+  async isDefaultBrowser(): Promise<boolean> {
+    try {
+      return await invoke<boolean>("is_default_browser");
+    } catch {
+      return false;
+    }
+  },
+
+  async setDefaultBrowser(): Promise<boolean> {
+    try {
+      return await invoke<boolean>("set_default_browser");
+    } catch {
+      return false;
+    }
+  },
 };

@@ -1,6 +1,6 @@
 {
   "name": "yoonspace",
-  "version": "1.0-Alpha",
+  "version": "Nightly",
   "description": "YoonSpace - A lightweight browser for Engineers",
   "type": "module",
   "main": "dist-electron/electron/main.js",

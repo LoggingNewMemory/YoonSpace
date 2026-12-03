@@ -340,6 +340,45 @@ export function setTabSaverMode(enabled: boolean): boolean {
   return enabled;
 }
 
+export function isDefaultBrowser(): boolean {
+  try {
+    const cur = execFileSync("xdg-settings", ["get", "default-web-browser"], {
+      encoding: "utf-8",
+      timeout: 2000,
+    }).trim();
+    return cur === "yoonspace.desktop";
+  } catch {
+    return app.isDefaultProtocolClient("http") && app.isDefaultProtocolClient("https");
+  }
+}
+
+export function setAsDefaultBrowser(): boolean {
+  try {
+    app.setAsDefaultProtocolClient("http");
+    app.setAsDefaultProtocolClient("https");
+  } catch {}
+  try {
+    execFileSync("xdg-settings", ["set", "default-web-browser", "yoonspace.desktop"], {
+      timeout: 3000,
+    });
+    execFileSync(
+      "xdg-mime",
+      [
+        "default",
+        "yoonspace.desktop",
+        "x-scheme-handler/http",
+        "x-scheme-handler/https",
+        "text/html",
+        "application/xhtml+xml",
+      ],
+      { timeout: 3000 }
+    );
+    return true;
+  } catch {
+    return isDefaultBrowser();
+  }
+}
+
 // ---------- Overlay Toast Notification (Chromium WebContentsView) ----------
 let toastView: WebContentsView | null = null;
 let toastRightOffset = 16;

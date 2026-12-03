@@ -75,6 +75,27 @@ export function createSettingsPage(
 
     <!-- Main Content Area -->
     <div class="flex flex-col gap-8 pb-16">
+      <!-- Default Browser Banner -->
+      <section class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+        <div>
+          <div class="text-sm font-semibold text-[#e5e2e1] flex items-center gap-2">
+            <span class="material-symbols-outlined text-base text-[#f85e2a]">public</span>
+            <span>Default Browser</span>
+          </div>
+          <p id="settings-default-browser-status" class="text-xs text-[#a09e9d] mt-1">
+            Checking default browser status...
+          </p>
+        </div>
+        <button
+          type="button"
+          id="btn-settings-set-default-browser"
+          class="px-3.5 py-2 rounded-xl bg-[#f85e2a] hover:bg-[#ff7d47] text-[#521300] hover:text-black font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0"
+        >
+          <span class="material-symbols-outlined text-base">check_circle</span>
+          <span>Make YoonSpace as default browser</span>
+        </button>
+      </section>
+
       <!-- 0. Wallpaper Section -->
       <section class="flex flex-col gap-3.5">
         <div class="flex items-center justify-between gap-2.5">
@@ -1289,6 +1310,9 @@ export function createSettingsPage(
     renderSearchEngines();
     renderDownloadSettings();
     renderHistorySettings();
+    if (cachedIsDefaultBrowser !== null) {
+      applyDefaultBrowserUI(cachedIsDefaultBrowser);
+    }
     void renderWallpaperSettings();
     void refreshCacheSize();
     void refreshVault();
@@ -1298,6 +1322,42 @@ export function createSettingsPage(
   let hideTimer: number | null = null;
   let refreshTimer: number | null = null;
   let isVisibleState = false;
+
+  const defaultBrowserStatusEl = container.querySelector("#settings-default-browser-status") as HTMLElement | null;
+  const setDefaultBrowserBtn = container.querySelector("#btn-settings-set-default-browser") as HTMLButtonElement | null;
+  let cachedIsDefaultBrowser: boolean | null = null;
+
+  function applyDefaultBrowserUI(isDef: boolean) {
+    if (!defaultBrowserStatusEl || !setDefaultBrowserBtn) return;
+    if (isDef) {
+      defaultBrowserStatusEl.textContent = "YoonSpace is currently your default browser";
+      setDefaultBrowserBtn.innerHTML = `<span class="material-symbols-outlined text-base">check_circle</span>`;
+      setDefaultBrowserBtn.title = "YoonSpace is currently your default browser";
+      setDefaultBrowserBtn.disabled = true;
+      setDefaultBrowserBtn.className = "w-9 h-9 text-emerald-400 flex items-center justify-center shrink-0";
+    } else {
+      defaultBrowserStatusEl.textContent = "Make YoonSpace your default browser to open links from VSCode and other apps.";
+      setDefaultBrowserBtn.innerHTML = `<span class="material-symbols-outlined text-base">check_circle</span><span>Make YoonSpace as default browser</span>`;
+      setDefaultBrowserBtn.disabled = false;
+      setDefaultBrowserBtn.className = "px-3.5 py-2 rounded-xl bg-[#f85e2a] hover:bg-[#ff7d47] text-[#521300] hover:text-black font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0";
+    }
+  }
+
+  async function refreshDefaultBrowser(force = false) {
+    const isDef = await tauriIpc.isDefaultBrowser();
+    if (!force && cachedIsDefaultBrowser === isDef) return;
+    cachedIsDefaultBrowser = isDef;
+    applyDefaultBrowserUI(isDef);
+  }
+
+  // Prime default browser state in background so opening Settings has zero flicker
+  void refreshDefaultBrowser(true);
+
+  setDefaultBrowserBtn?.addEventListener("click", async () => {
+    setDefaultBrowserBtn.disabled = true;
+    await tauriIpc.setDefaultBrowser();
+    await refreshDefaultBrowser(true);
+  });
 
   const extInstallForm = container.querySelector("#settings-ext-install-form") as HTMLFormElement | null;
   const extUrlInput = container.querySelector("#settings-ext-url-input") as HTMLInputElement | null;
@@ -1457,6 +1517,9 @@ export function createSettingsPage(
     renderSearchEngines();
     renderDownloadSettings();
     renderHistorySettings();
+    if (cachedIsDefaultBrowser !== null) {
+      applyDefaultBrowserUI(cachedIsDefaultBrowser);
+    }
     void renderWallpaperSettings();
     cacheFeedback.classList.add("hidden");
     cacheFeedback.innerHTML = "";
@@ -1481,6 +1544,7 @@ export function createSettingsPage(
       void refreshVault();
       void refreshHistoryStats();
       void refreshExtensions();
+      void refreshDefaultBrowser();
       tauriIpc
         .getAppConfig()
         .then((fresh) => {
