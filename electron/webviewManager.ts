@@ -41,10 +41,8 @@ import {
   isGoogleAuthUrl,
 } from "./state";
 import {
-  fetchAsDataUrl,
   getSavedMediaVolume,
   loadConfig,
-  saveFaviconToCache,
 } from "./storage";
 
 const MIN_SPLIT_RATIO = 0.3;
@@ -408,27 +406,9 @@ function createBrowserView(
 
   wc.on("page-favicon-updated", (_ev, favicons) => {
     const iconUrl = favicons?.[0];
-    const pageUrl = wc.getURL();
-    if (!iconUrl || !pageUrl) return;
+    if (!iconUrl) return;
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
-    const fullId = getFullId(meta);
-    void fetchAsDataUrl(iconUrl).then((dataUrl) => {
-      if (!dataUrl) return;
-      let origin = pageUrl;
-      try {
-        origin = new URL(pageUrl).origin;
-      } catch {}
-      saveFaviconToCache(pageUrl, dataUrl, iconUrl, wc.getTitle());
-      emitToUI("webview-favicon-cached", {
-        tab_id: fullId,
-        url: pageUrl,
-        origin,
-        data_url: dataUrl,
-        icon_url: iconUrl,
-        title: wc.getTitle(),
-        from_cache: false,
-      });
-    });
+    emitToUI("webview-favicon-updated", { tab_id: getFullId(meta), icon_url: iconUrl });
   });
 
   // Keyboard shortcuts inside webviews

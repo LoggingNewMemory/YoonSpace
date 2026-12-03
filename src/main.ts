@@ -24,7 +24,6 @@ import { createSplitPresetsSection } from "./components/split_presets";
 import type {
   AppConfig,
   DownloadItem,
-  FaviconCachedEvent,
   MinimizedTab,
   SplitBounds,
   SplitPreset,
@@ -39,7 +38,6 @@ import {
 import {
   normalizeUrlForCache,
   onFaviconCached,
-  setCachedFaviconDataUrl,
 } from "./utils/favicon";
 import { recordSearchHistory } from "./utils/autocomplete";
 import {
@@ -1871,16 +1869,14 @@ async function init() {
     }
   });
 
-  // 5c. Detected & cached site logos from native WebViews
-  tauriIpc.listen<FaviconCachedEvent>("webview-favicon-cached", (event) => {
-    const payload = event.payload;
-    if (!payload?.url || !payload?.data_url) return;
-    setCachedFaviconDataUrl(payload.url, payload.data_url);
-    void tauriIpc.updateHistoryFavicon(payload.url, payload.data_url);
-    if (payload.tab_id) {
-      const rootTabId = payload.tab_id.replace(/_(left|right)$/, "");
-      dock.updateTabIcon?.(rootTabId);
-    }
+  // 5c. Live tab favicon updates directly from native WebViews
+  tauriIpc.listen<{ tab_id?: string; icon_url?: string }>("webview-favicon-updated", (event) => {
+    const { tab_id, icon_url } = event.payload || {};
+    if (!tab_id || !icon_url) return;
+    const paneMatch = tab_id.match(/_(left|right)$/);
+    const pane = paneMatch ? (paneMatch[1] as "left" | "right") : undefined;
+    const rootTabId = tab_id.replace(/_(left|right)$/, "");
+    dock.setTabIcon?.(rootTabId, icon_url, pane);
   });
 
   onFaviconCached(() => {
