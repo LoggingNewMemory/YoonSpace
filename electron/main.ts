@@ -62,6 +62,7 @@ import {
   updateShieldSettings,
 } from "./shield";
 import {
+  emitToUI,
   FIREFOX_AUTH_UA,
   getMainWindow,
   getResourcePath,
@@ -153,6 +154,24 @@ app.commandLine.appendSwitch("enable-gpu-rasterization");
 app.commandLine.appendSwitch("enable-zero-copy");
 app.commandLine.appendSwitch("disable-blink-features", "AutomationControlled");
 app.commandLine.appendSwitch("disable-features", "WaylandWpColorManager,WaylandColorManagement");
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", (_event, argv) => {
+    const win = getMainWindow();
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+    const targetUrl = argv.find((a) => /^https?:\/\//i.test(a));
+    if (targetUrl) {
+      emitToUI("webview-new-tab-requested", { url: targetUrl, background: false });
+    }
+  });
+}
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -545,6 +564,7 @@ function createMainWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) return;
   // Strip Electron/yoonspace tokens so sites like WhatsApp Web & Google Sign-In recognize Chromium as standard Chrome
   const rawUa = session.defaultSession.getUserAgent();
   const chromeMatch = rawUa.match(/Chrome\/(\d+)\.[\d.]+/);
