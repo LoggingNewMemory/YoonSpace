@@ -141,7 +141,7 @@ let pendingStartupUrl: string | null = extractExternalUrl(process.argv);
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
-  app.quit();
+  app.exit(0);
 } else {
   app.on("second-instance", (_event, argv) => {
     const win = getMainWindow();
@@ -502,13 +502,16 @@ function createMainWindow(): void {
     applyUiScale(loadConfig().ui_scale);
     win.show();
     uiView.webContents.focus();
-    if (pendingStartupUrl) {
-      const urlToOpen = pendingStartupUrl;
-      pendingStartupUrl = null;
-      setTimeout(() => {
-        emitToUI("webview-new-tab-requested", { url: urlToOpen, background: false });
-      }, 250);
-    }
+    setImmediate(() => {
+      void initShieldEngine().then(() => {
+        if (pendingStartupUrl) {
+          const urlToOpen = pendingStartupUrl;
+          pendingStartupUrl = null;
+          emitToUI("webview-new-tab-requested", { url: urlToOpen, background: false });
+        }
+      });
+      void initExtensions();
+    });
   });
 }
 
@@ -576,11 +579,10 @@ app.whenReady().then(async () => {
     }
   });
 
+  loadConfig();
   registerIpcHandlers();
   initDownloadHandler();
   createMainWindow();
-  void initShieldEngine();
-  void initExtensions();
 });
 
 app.on("window-all-closed", () => {
