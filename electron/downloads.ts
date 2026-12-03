@@ -113,7 +113,7 @@ export function initDownloadHandler(): void {
       record.received_bytes = item.getReceivedBytes();
       record.progress =
         record.total_bytes > 0
-          ? Math.min(100, Math.round((record.received_bytes / record.total_bytes) * 100))
+          ? Math.min(1, Math.max(0, record.received_bytes / record.total_bytes))
           : 0;
 
       if (state === "progressing") {
@@ -128,7 +128,7 @@ export function initDownloadHandler(): void {
       record.received_bytes = item.getReceivedBytes();
       if (state === "completed") {
         record.state = "completed";
-        record.progress = 100;
+        record.progress = 1;
         emitToUI("download-completed", { ...record });
         if (dlSettings?.open_folder_on_complete && record.destination) {
           shell.showItemInFolder(record.destination);
