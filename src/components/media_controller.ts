@@ -28,6 +28,7 @@ export interface WebviewMediaState {
   muted: boolean;
   title: string;
   artist: string;
+  artwork?: string;
 }
 
 export interface MediaController {
@@ -206,6 +207,7 @@ export function createMediaController(
           <!-- Artwork / Equalizer Banner -->
           <div class="flex items-center gap-3.5 mb-3.5 relative z-10">
             <div id="now-playing-artwork" class="w-14 h-14 rounded-xl bg-[#2b2b30] border border-[#3f3f46] flex items-center justify-center text-neutral-300 shadow-inner shrink-0 relative overflow-hidden">
+              <img id="now-playing-artwork-img" class="hidden absolute inset-0 w-full h-full object-cover object-center z-10 select-none pointer-events-none" alt="" draggable="false" />
               <span id="now-playing-artwork-icon" class="material-symbols-outlined text-[24px] transition-colors">music_note</span>
             </div>
 
@@ -394,7 +396,29 @@ export function createMediaController(
   const npSub = sidebar.querySelector("#now-playing-sub") as HTMLElement;
   const npDomain = sidebar.querySelector("#now-playing-domain") as HTMLElement;
   const npIcon = sidebar.querySelector("#now-playing-icon") as HTMLElement;
+  const artworkImg = sidebar.querySelector("#now-playing-artwork-img") as HTMLImageElement | null;
   const artworkIcon = sidebar.querySelector("#now-playing-artwork-icon") as HTMLElement | null;
+
+  const applyArtworkUI = (artwork?: string) => {
+    const nextUrl = artwork?.trim() || "";
+    if (!artworkImg || !artworkIcon) return;
+    if (!nextUrl) {
+      artworkImg.classList.add("hidden");
+      artworkImg.removeAttribute("src");
+      artworkIcon.style.display = "";
+      return;
+    }
+    if (artworkImg.getAttribute("src") !== nextUrl) {
+      artworkImg.src = nextUrl;
+    }
+    artworkImg.classList.remove("hidden");
+    artworkIcon.style.display = "none";
+  };
+
+  artworkImg?.addEventListener("error", () => {
+    artworkImg.classList.add("hidden");
+    if (artworkIcon) artworkIcon.style.display = "";
+  });
   const btnJumpTab = sidebar.querySelector("#btn-media-jump-tab") as HTMLButtonElement;
   const seekSlider = sidebar.querySelector("#media-seek-slider") as HTMLInputElement;
   const timeCurrent = sidebar.querySelector("#media-time-current") as HTMLElement;
@@ -697,6 +721,7 @@ export function createMediaController(
     tabMediaDuration = 0;
     tabMediaSeek = 0;
     isTabMediaMuted = tabMediaVolume === 0;
+    applyArtworkUI("");
     if (playIcon) playIcon.textContent = "play_arrow";
     if (seekSlider && !isSeeking) seekSlider.value = "0";
     if (timeCurrent) timeCurrent.textContent = "0:00";
@@ -751,6 +776,7 @@ export function createMediaController(
     if (state.artist && npSub) {
       npSub.textContent = state.artist;
     }
+    applyArtworkUI(state.artwork);
 
     notifyOverallMediaState();
   }

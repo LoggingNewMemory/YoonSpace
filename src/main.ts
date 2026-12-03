@@ -1499,6 +1499,7 @@ async function init() {
     muted: boolean;
     title: string;
     artist: string;
+    artwork?: string;
   }>("webview-media-state", (event) => {
     if (event.payload) {
       mediaController?.updateMediaState(event.payload);

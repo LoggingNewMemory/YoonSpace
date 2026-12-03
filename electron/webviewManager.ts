@@ -127,6 +127,12 @@ function getMediaObserverScript(tabId: string): string {
       const list = Array.from(document.querySelectorAll("video, audio"));
       if (list.length === 0) return null;
       const m = list.find((el) => !el.paused) || list[0];
+      const artList = navigator.mediaSession && navigator.mediaSession.metadata && Array.isArray(navigator.mediaSession.metadata.artwork)
+        ? navigator.mediaSession.metadata.artwork
+        : [];
+      const bestArt = artList.length > 0 ? (artList[artList.length - 1].src || artList[0].src || "") : "";
+      const ogMeta = document.querySelector('meta[property="og:image"], meta[name="twitter:image"]');
+      const artwork = bestArt || m.poster || (ogMeta ? ogMeta.getAttribute("content") || "" : "");
       return {
         tabId: TAB_ID,
         hasMedia: true,
@@ -136,7 +142,8 @@ function getMediaObserverScript(tabId: string): string {
         volume: typeof m.volume === "number" ? m.volume : 1,
         muted: Boolean(m.muted),
         title: (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.title) || document.title || "",
-        artist: (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.artist) || location.hostname || ""
+        artist: (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.artist) || location.hostname || "",
+        artwork
       };
     };
     setInterval(() => {

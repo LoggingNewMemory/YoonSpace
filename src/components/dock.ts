@@ -190,7 +190,6 @@ export function createDock(
 
   const updateMediaButtonUI = () => {
     const mediaBtn = aside.querySelector("#dock-btn-media");
-    const indicator = aside.querySelector("#dock-media-indicator");
     const icon = aside.querySelector("#dock-media-icon");
 
     if (mediaBtn) {
@@ -200,14 +199,6 @@ export function createDock(
       } else {
         mediaBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
         mediaBtn.classList.add("text-[#e2bfb4]");
-      }
-    }
-
-    if (indicator) {
-      if (isMediaPlayingState) {
-        indicator.classList.remove("hidden");
-      } else {
-        indicator.classList.add("hidden");
       }
     }
 
@@ -270,7 +261,6 @@ export function createDock(
           class="dock-item relative w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
         >
           <span id="dock-media-icon" class="material-symbols-outlined text-[22px]">music_note</span>
-          <span id="dock-media-indicator" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-[#f85e2a] ring-2 ring-[#0e0e0e] animate-pulse"></span>
         </button>
 
         <!-- Settings Button -->
