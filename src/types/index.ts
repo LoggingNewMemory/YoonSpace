@@ -43,13 +43,6 @@ export interface PerformanceInfo {
   driver_info?: string;
 }
 
-export interface MemoryOptimizationResult {
-  freed_mb: number;
-  before_mb: number;
-  after_mb: number;
-  status: string;
-}
-
 export interface SearchEngine {
   id: string;
   name: string;

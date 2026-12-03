@@ -50,7 +50,6 @@ import type {
   HistoryItem,
   HistoryQueryResult,
   HistoryStats,
-  MemoryOptimizationResult,
   MemoryStats,
   PerformanceInfo,
   PerformancePreset,
@@ -895,15 +894,6 @@ export const tauriIpc = {
       return await invoke<PerformanceInfo>("set_performance_preset", { preset });
     } catch (e) {
       console.warn("set_performance_preset failed:", e);
-      throw e;
-    }
-  },
-
-  async optimizeSystemMemory(): Promise<MemoryOptimizationResult> {
-    try {
-      return await invoke<MemoryOptimizationResult>("optimize_system_memory");
-    } catch (e) {
-      console.warn("optimize_system_memory failed:", e);
       throw e;
     }
   },

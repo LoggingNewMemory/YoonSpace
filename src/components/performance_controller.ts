@@ -41,7 +41,6 @@ export function createPerformanceController(
   let isDrawerVisible = false;
   let refreshTimer: number | null = null;
   let currentInfo: PerformanceInfo | null = null;
-  let isOptimizing = false;
 
   sidebar.innerHTML = `
     <!-- Header -->
@@ -182,32 +181,6 @@ export function createPerformanceController(
           </div>
         </div>
       </div>
-
-      <!-- Section: Linux System Optimizations -->
-      <div class="rounded-xl border border-[#2b2b2e] bg-[#1a1a1c] p-3 space-y-3">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-            Performance Actions
-          </span>
-        </div>
-
-        <!-- One-click RAM Cleanup -->
-        <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-white">Optimize Memory</div>
-            <div class="text-[11px] text-neutral-400 leading-tight mt-0.5">Purges WebKit caches &amp; trims heap to kernel</div>
-          </div>
-          <button
-            type="button"
-            id="btn-optimize-ram"
-            class="px-3 py-1.5 rounded-lg bg-[#28282b] hover:bg-[#323236] text-xs font-medium text-white flex items-center gap-1.5 border border-[#3e3e42] hover:border-[#525258] transition-all cursor-pointer shrink-0 active:scale-95"
-          >
-            <span id="icon-optimize-ram" class="material-symbols-outlined text-[16px] text-[#4ade80]">cleaning_services</span>
-            <span>Trim RAM</span>
-          </button>
-        </div>
-        <div id="perf-optimize-result" class="hidden text-[10px] font-mono text-[#4ade80] bg-[#14291e]/50 border border-[#235338] px-2.5 py-1.5 rounded-lg"></div>
-      </div>
     </div>
   `;
 
@@ -219,9 +192,6 @@ export function createPerformanceController(
   const ramProgress = sidebar.querySelector("#perf-ram-progress") as HTMLElement;
   const batteryIcon = sidebar.querySelector("#perf-battery-icon") as HTMLElement;
   const batteryBadge = sidebar.querySelector("#perf-battery-badge") as HTMLElement;
-  const btnOptimizeRam = sidebar.querySelector("#btn-optimize-ram") as HTMLButtonElement;
-  const iconOptimizeRam = sidebar.querySelector("#icon-optimize-ram") as HTMLElement;
-  const optimizeResult = sidebar.querySelector("#perf-optimize-result") as HTMLElement;
 
   function updatePresetUI(preset: PerformancePreset) {
     const buttons = sidebar.querySelectorAll(".perf-preset-btn");
@@ -311,16 +281,6 @@ export function createPerformanceController(
     }
   }
 
-  function startPolling() {
-    stopPolling();
-    loadData();
-    refreshTimer = window.setInterval(() => {
-      if (isDrawerVisible) {
-        loadData();
-      }
-    }, 3000);
-  }
-
   function stopPolling() {
     if (refreshTimer !== null) {
       clearInterval(refreshTimer);
@@ -349,34 +309,8 @@ export function createPerformanceController(
     });
   });
 
-  btnOptimizeRam?.addEventListener("click", async () => {
-    if (isOptimizing) return;
-    isOptimizing = true;
-    btnOptimizeRam.disabled = true;
-    if (iconOptimizeRam) {
-      iconOptimizeRam.classList.add("animate-spin");
-    }
-
-    try {
-      const res = await tauriIpc.optimizeSystemMemory();
-      if (optimizeResult) {
-        optimizeResult.classList.remove("hidden");
-        optimizeResult.textContent = `✓ Freed ${res.freed_mb.toFixed(1)} MB RAM. YoonSpace RSS: ${res.after_mb.toFixed(1)} MB`;
-        setTimeout(() => {
-          optimizeResult.classList.add("hidden");
-        }, 5000);
-      }
-      loadData();
-    } catch (e) {
-      console.error("Memory optimization failed:", e);
-    } finally {
-      isOptimizing = false;
-      btnOptimizeRam.disabled = false;
-      if (iconOptimizeRam) {
-        iconOptimizeRam.classList.remove("animate-spin");
-      }
-    }
-  });
+  // Prime performance data once in background so opening the drawer is instant
+  void loadData();
 
   const controller: PerformanceController = {
     element: sidebar,
@@ -385,8 +319,19 @@ export function createPerformanceController(
         document.body.appendChild(sidebar);
       }
       isDrawerVisible = true;
+      if (currentInfo) {
+        renderInfo(currentInfo);
+      }
       sidebar.classList.remove("hidden");
-      startPolling();
+      stopPolling();
+      refreshTimer = window.setInterval(() => {
+        if (isDrawerVisible) {
+          void loadData();
+        }
+      }, 3000);
+      requestAnimationFrame(() => {
+        if (isDrawerVisible) void loadData();
+      });
     },
     hide() {
       isDrawerVisible = false;

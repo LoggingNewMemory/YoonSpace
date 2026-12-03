@@ -15,11 +15,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { execFileSync } from "child_process";
-import { app, session, WebContentsView } from "electron";
+import { app, WebContentsView } from "electron";
 import * as fs from "fs";
 import * as os from "os";
 import type {
-  MemoryOptimizationResult,
   MemoryStats,
   PerformanceInfo,
   PerformancePreset,
@@ -78,7 +77,13 @@ function readMemInfoMb(): { totalMb: number; usedMb: number } {
   return { totalMb, usedMb: Math.max(0, totalMb - freeMb) };
 }
 
-function getSystemPowerProfile(): { active: string; available: string[] } {
+let cachedPowerProfile: { at: number; active: string; available: string[] } | null = null;
+
+function getSystemPowerProfile(force = false): { active: string; available: string[] } {
+  const now = Date.now();
+  if (!force && cachedPowerProfile && now - cachedPowerProfile.at < 15_000) {
+    return { active: cachedPowerProfile.active, available: cachedPowerProfile.available };
+  }
   try {
     const active = execFileSync("powerprofilesctl", ["get"], { encoding: "utf-8", timeout: 1500 }).trim();
     const listOut = execFileSync("powerprofilesctl", ["list"], { encoding: "utf-8", timeout: 1500 });
@@ -87,10 +92,12 @@ function getSystemPowerProfile(): { active: string; available: string[] } {
       const m = line.match(/^\s*\*?\s*(power-saver|balanced|performance):/);
       if (m && !available.includes(m[1])) available.push(m[1]);
     }
-    return {
+    const res = {
       active: active || "balanced",
       available: available.length > 0 ? available : ["power-saver", "balanced", "performance"],
     };
+    cachedPowerProfile = { at: now, ...res };
+    return res;
   } catch {
     return {
       active: currentPreset === "battery" ? "power-saver" : currentPreset,
@@ -271,28 +278,11 @@ export function setPerformancePreset(preset: PerformancePreset): PerformanceInfo
   const targetProfile = presetToProfile(preset);
   try {
     execFileSync("powerprofilesctl", ["set", targetProfile], { timeout: 2000 });
+    cachedPowerProfile = null;
   } catch (err) {
     console.warn(`powerprofilesctl set ${targetProfile} failed:`, err);
   }
   return getPerformanceInfo();
-}
-
-export async function optimizeSystemMemory(): Promise<MemoryOptimizationResult> {
-  const before = getTelemetry().total_rss_mb;
-  try {
-    await session.defaultSession.clearCache();
-    if (typeof global.gc === "function") {
-      global.gc();
-    }
-  } catch {}
-  const after = getTelemetry().total_rss_mb;
-  const freed = Math.max(0, Math.round((before - after) * 10) / 10);
-  return {
-    freed_mb: freed,
-    before_mb: before,
-    after_mb: after,
-    status: "Chromium cache & V8 heap trimmed",
-  };
 }
 
 export function isDefaultBrowser(): boolean {

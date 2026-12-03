@@ -102,7 +102,6 @@ import {
   getTelemetry,
   hideOverlayNotification,
   isDefaultBrowser,
-  optimizeSystemMemory,
   setAsDefaultBrowser,
   setOverlayRightOffset,
   setPerformancePreset,
@@ -269,7 +268,6 @@ function registerIpcHandlers(): void {
   handleCmd("set_performance_preset", ({ preset }) =>
     setPerformancePreset(preset as PerformancePreset)
   );
-  handleCmd("optimize_system_memory", () => optimizeSystemMemory());
 
   // Config & Search
   handleCmd("get_app_config", () => loadConfig());
