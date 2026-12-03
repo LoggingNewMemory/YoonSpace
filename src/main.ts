@@ -1086,6 +1086,7 @@ async function init() {
     onSelectPane: (pane) => {
       activeSplitPane = pane;
       if (activeTab && activeTab.isSplit) {
+        void ipc.setActiveSplitPane(activeTab.id, pane);
         const url = pane === "left" ? activeTab.leftUrl : activeTab.rightUrl;
         if (url) setOmnibarText(url);
       }

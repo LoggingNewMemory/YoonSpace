@@ -116,6 +116,7 @@ import {
   navigateSplit,
   navigateTab,
   resetActiveSplitRatio,
+  setActiveSplitPane,
   setDragMode,
   setSplitRatio,
   showTabView,
@@ -296,6 +297,9 @@ function registerIpcHandlers(): void {
   );
   handleCmd("navigate_split", ({ pane, url }) =>
     navigateSplit(pane as "left" | "right", String(url))
+  );
+  handleCmd("set_active_split_pane", ({ tabId, pane }) =>
+    setActiveSplitPane(String(tabId), pane === "right" ? "right" : "left")
   );
   handleCmd("navigate_tab", ({ tabId, url }) => navigateTab(String(tabId), String(url)));
   handleCmd("webview_go_back", ({ tabId }) => webviewGoBack(String(tabId)));

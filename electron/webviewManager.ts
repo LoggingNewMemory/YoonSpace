@@ -56,6 +56,7 @@ interface TabEntry {
   left?: WebContentsView;
   right?: WebContentsView;
   splitRatio: number;
+  activePane?: "left" | "right";
   zoomSingle: number;
   zoomLeft: number;
   zoomRight: number;
@@ -459,6 +460,9 @@ function createBrowserView(
     emitToUI("webview-focused", {});
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     if (meta.pane === "left" || meta.pane === "right") {
+      const entry = tabs.get(meta.tabId);
+      if (entry) entry.activePane = meta.pane;
+      selectExtensionTab(wc);
       emitToUI("webview-split-pane-focused", { tab_id: meta.tabId, pane: meta.pane });
     }
   });
@@ -677,7 +681,8 @@ function layoutActiveViews(): void {
     entry.left.setBounds({ x, y, width: leftW, height: h });
     divider.setBounds({ x: x + leftW, y, width: gap, height: h });
     entry.right.setBounds({ x: x + leftW + gap, y, width: rightW, height: h });
-    selectExtensionTab(entry.left.webContents);
+    const focusedPane = entry.activePane === "right" ? entry.right : entry.left;
+    selectExtensionTab(focusedPane.webContents);
   }
 }
 
@@ -830,12 +835,24 @@ export function setSplitRatio(tabId: string | undefined, ratio: number): void {
   }
 }
 
+export function setActiveSplitPane(tabId: string, pane: "left" | "right"): void {
+  const entry = tabs.get(tabId);
+  if (!entry || !entry.isSplit) return;
+  entry.activePane = pane;
+  const target = pane === "right" ? entry.right : entry.left;
+  if (target && !target.webContents.isDestroyed()) {
+    selectExtensionTab(target.webContents);
+  }
+}
+
 export function navigateSplit(pane: "left" | "right", url: string): void {
   if (!activeTabId) return;
   const entry = tabs.get(activeTabId);
   if (!entry) return;
+  entry.activePane = pane;
   const target = pane === "left" ? entry.left : entry.right;
   if (target) {
+    selectExtensionTab(target.webContents);
     void target.webContents.loadURL(normalizeUrl(url));
   }
 }

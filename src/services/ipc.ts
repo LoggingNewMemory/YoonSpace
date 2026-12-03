@@ -178,6 +178,10 @@ export const ipc = {
     }
   },
 
+  async setActiveSplitPane(tabId: string, pane: "left" | "right"): Promise<void> {
+    await invoke("set_active_split_pane", { tabId, pane }).catch(() => {});
+  },
+
   async navigateTab(tabId: string, url: string): Promise<void> {
     try {
       await invoke("navigate_tab", { tabId, url });
