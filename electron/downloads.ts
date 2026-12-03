@@ -30,6 +30,17 @@ function getDownloadsHistoryPath(): string {
   return path.join(getUserDataDir(), "downloads.json");
 }
 
+function pruneMissingDownloads(): boolean {
+  let removed = false;
+  for (const [id, item] of Array.from(downloads.entries())) {
+    if (item.state === "completed" && (!item.destination || !fs.existsSync(item.destination))) {
+      downloads.delete(id);
+      removed = true;
+    }
+  }
+  return removed;
+}
+
 function loadDownloadsHistory(): void {
   const p = getDownloadsHistoryPath();
   if (!fs.existsSync(p)) return;
@@ -41,6 +52,9 @@ function loadDownloadsHistory(): void {
           item.state = "cancelled";
         }
         downloads.set(item.id, item);
+      }
+      if (pruneMissingDownloads()) {
+        persistDownloadsHistory();
       }
     }
   } catch {
@@ -147,6 +161,9 @@ export function initDownloadHandler(): void {
 }
 
 export function getDownloads(): DownloadItem[] {
+  if (pruneMissingDownloads()) {
+    persistDownloadsHistory();
+  }
   return Array.from(downloads.values()).sort((a, b) => b.created_at - a.created_at);
 }
 
