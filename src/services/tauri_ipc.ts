@@ -45,23 +45,18 @@ import type {
   BookmarkItem,
   CacheInfo,
   DownloadItem,
-  EngineerToken,
   ExtensionItem,
   HistoryItem,
   HistoryQueryResult,
-  HistoryStats,
   MemoryStats,
   PerformanceInfo,
   PerformancePreset,
   ResolvedSiteLogo,
-  SavedCredential,
   ShieldBlockEvent,
-  ShieldSettings,
   ShieldStats,
   SplitBounds,
   TabBreakdown,
   VaultStats,
-  WebviewLoadProgressEvent,
 } from "../types";
 
 export const tauriIpc = {
@@ -70,94 +65,26 @@ export const tauriIpc = {
     return listen<T>(event, handler);
   },
   // Window controls
-  async startDragging(): Promise<void> {
-    try {
-      await invoke("window_start_dragging");
-    } catch (e) {
-      console.warn("window_start_dragging failed:", e);
-    }
-  },
-
   async minimizeWindow(): Promise<void> {
-    try {
-      await invoke("window_minimize");
-    } catch (e) {
-      console.warn("window_minimize failed:", e);
-    }
+    await invoke("window_minimize");
   },
 
   async toggleMaximizeWindow(): Promise<void> {
-    try {
-      await invoke("window_toggle_maximize");
-    } catch (e) {
-      console.warn("window_toggle_maximize failed:", e);
-    }
+    await invoke("window_toggle_maximize");
   },
 
   async closeWindow(): Promise<void> {
-    try {
-      await invoke("window_close");
-    } catch (e) {
-      console.warn("window_close failed:", e);
-    }
-  },
-
-  async isWindowMaximized(): Promise<boolean> {
-    try {
-      return await invoke<boolean>("window_is_maximized");
-    } catch {
-      return false;
-    }
+    await invoke("window_close");
   },
 
   // Telemetry
   async getTelemetry(): Promise<MemoryStats> {
-    try {
-      return await invoke<MemoryStats>("get_telemetry");
-    } catch (e) {
-      console.warn("get_telemetry failed:", e);
-      return { resident_mb: 42.0, total_rss_mb: 180.0, shared_mb: 138.0, virtual_mb: 500.0 };
-    }
+    return invoke<MemoryStats>("get_telemetry");
   },
 
   // Config
   async getAppConfig(): Promise<AppConfig> {
-    try {
-      return await invoke<AppConfig>("get_app_config");
-    } catch (e) {
-      console.warn("get_app_config failed, returning fallback:", e);
-      return {
-        active_search_engine: "google",
-        search_engines: [
-          {
-            id: "google",
-            name: "Google",
-            query_url: "https://www.google.com/search?q=",
-            icon: "travel_explore",
-          },
-          {
-            id: "duckduckgo",
-            name: "DuckDuckGo",
-            query_url: "https://duckduckgo.com/?q=",
-            icon: "search",
-          },
-          {
-            id: "brave",
-            name: "Brave Search",
-            query_url: "https://search.brave.com/search?q=",
-            icon: "shield",
-          },
-        ],
-        split_presets: [],
-        media_volume: 100,
-        wallpaper_settings: {
-          folder_path: "",
-          transparency: 50,
-          order: "randomized",
-          change_interval_secs: 300,
-        },
-      };
-    }
+    return invoke<AppConfig>("get_app_config");
   },
 
   async updateAppConfig(config: AppConfig): Promise<void> {
@@ -284,31 +211,6 @@ export const tauriIpc = {
     }
   },
 
-  async setWebviewZoom(tabId: string, zoom: number, pane?: "single" | "left" | "right"): Promise<number> {
-    try {
-      return await invoke<number>("set_webview_zoom", {
-        tabId,
-        pane: pane && pane !== "single" ? pane : null,
-        zoom,
-      });
-    } catch (e) {
-      console.warn("set_webview_zoom failed:", e);
-      return zoom;
-    }
-  },
-
-  async getWebviewZoom(tabId: string, pane?: "single" | "left" | "right"): Promise<number> {
-    try {
-      return await invoke<number>("get_webview_zoom", {
-        tabId,
-        pane: pane && pane !== "single" ? pane : null,
-      });
-    } catch (e) {
-      console.warn("get_webview_zoom failed:", e);
-      return 1.0;
-    }
-  },
-
   async zoomIn(tabId: string, pane?: "single" | "left" | "right"): Promise<number> {
     try {
       return await invoke<number>("webview_zoom_in", {
@@ -354,14 +256,6 @@ export const tauriIpc = {
       await invoke("webview_media_command", { tabId: tabId || null, command, value: value ?? null });
     } catch (e) {
       console.warn("webview_media_command failed:", e);
-    }
-  },
-
-  async checkSplitActive(): Promise<boolean> {
-    try {
-      return await invoke<boolean>("check_split_active");
-    } catch {
-      return false;
     }
   },
 
@@ -440,41 +334,9 @@ export const tauriIpc = {
     }
   },
 
-  async closeSplit(): Promise<void> {
-    try {
-      await invoke("close_split");
-    } catch (e) {
-      console.warn("close_split failed:", e);
-    }
-  },
-
   // YoonSpace Shields (Powered by Brave adblock-rust)
   async getShieldStats(): Promise<ShieldStats> {
-    try {
-      return await invoke<ShieldStats>("get_shield_stats");
-    } catch (e) {
-      console.warn("get_shield_stats failed:", e);
-      return {
-        enabled: true,
-        block_trackers: true,
-        upgrade_https: true,
-        aggressive_sandbox: false,
-        total_blocked: 0,
-        total_breakdown: { total: 0, trackers: 0, ads: 0, miners: 0 },
-        tab_blocked: {},
-        tab_breakdown: {},
-        recent_blocked: [],
-      };
-    }
-  },
-
-  async updateShieldSettings(settings: ShieldSettings): Promise<ShieldStats> {
-    try {
-      return await invoke<ShieldStats>("update_shield_settings", { settings });
-    } catch (e) {
-      console.warn("update_shield_settings failed:", e);
-      return this.getShieldStats();
-    }
+    return invoke<ShieldStats>("get_shield_stats");
   },
 
   async toggleShield(enabled: boolean): Promise<boolean> {
@@ -513,14 +375,6 @@ export const tauriIpc = {
     }
   },
 
-  async getTabShieldCount(tabId: string): Promise<number> {
-    try {
-      return await invoke<number>("get_tab_shield_count", { tabId });
-    } catch {
-      return 0;
-    }
-  },
-
   async getTabShieldBreakdown(tabId: string): Promise<TabBreakdown> {
     try {
       return await invoke<TabBreakdown>("get_tab_shield_breakdown", { tabId });
@@ -529,152 +383,22 @@ export const tauriIpc = {
     }
   },
 
-  async checkShieldUrl(url: string, sourceUrl?: string, reqType?: string): Promise<boolean> {
-    try {
-      return await invoke<boolean>("check_shield_url", { url, sourceUrl, reqType });
-    } catch {
-      return false;
-    }
-  },
-
-  async recordShieldBlock(tabId: string, url: string, category?: string): Promise<void> {
-    try {
-      await invoke("record_shield_block", { tabId, url, category });
-    } catch (e) {
-      console.warn("record_shield_block failed:", e);
-    }
-  },
-
   async onShieldBlocked(callback: (event: ShieldBlockEvent) => void): Promise<UnlistenFn> {
     return listen<ShieldBlockEvent>("shield-blocked-event", (e) => callback(e.payload));
   },
 
-  async onLoadProgress(callback: (event: WebviewLoadProgressEvent) => void): Promise<UnlistenFn> {
-    return listen<WebviewLoadProgressEvent>("webview-load-progress", (e) => callback(e.payload));
-  },
-
   // Cache management
   async getCacheInfo(): Promise<CacheInfo> {
-    try {
-      return await invoke<CacheInfo>("get_cache_info");
-    } catch (e) {
-      console.warn("get_cache_info failed:", e);
-      return {
-        size_bytes: 0,
-        formatted_size: "0 B",
-        http_cache_bytes: 0,
-        http_cache_formatted: "0 B",
-        site_data_bytes: 0,
-        site_data_formatted: "0 B",
-        favicon_cache_bytes: 0,
-        favicon_cache_formatted: "0 B",
-        shield_cache_bytes: 0,
-        shield_cache_formatted: "0 B",
-        cache_dir: "",
-        cache_limit_mb: 512,
-        categories: [],
-      };
-    }
+    return invoke<CacheInfo>("get_cache_info");
   },
 
   async clearBrowserCache(scope: "http_cache" | "site_data" | "favicons" | "all" = "all"): Promise<CacheInfo> {
-    try {
-      return await invoke<CacheInfo>("clear_browser_cache", { scope });
-    } catch (e) {
-      console.warn("clear_browser_cache failed:", e);
-      return {
-        size_bytes: 0,
-        formatted_size: "0 B",
-        http_cache_bytes: 0,
-        http_cache_formatted: "0 B",
-        site_data_bytes: 0,
-        site_data_formatted: "0 B",
-        favicon_cache_bytes: 0,
-        favicon_cache_formatted: "0 B",
-        shield_cache_bytes: 0,
-        shield_cache_formatted: "0 B",
-        cache_dir: "",
-        cache_limit_mb: 512,
-        categories: [],
-      };
-    }
+    return invoke<CacheInfo>("clear_browser_cache", { scope });
   },
 
-  // User Data & Encrypted Vault (AES-256-GCM)
+  // User Data & Cookies
   async getVaultStats(): Promise<VaultStats> {
-    try {
-      return await invoke<VaultStats>("get_vault_stats");
-    } catch (e) {
-      console.warn("get_vault_stats failed:", e);
-      return {
-        is_encrypted: true,
-        encryption_algorithm: "AES-256-GCM",
-        credentials_count: 0,
-        tokens_count: 0,
-        storage_dir: "",
-        vault_file_bytes: 0,
-        cookies_size_bytes: 0,
-        cookies_formatted_size: "0 B",
-      };
-    }
-  },
-
-  async listSavedCredentials(): Promise<SavedCredential[]> {
-    try {
-      return await invoke<SavedCredential[]>("list_saved_credentials");
-    } catch (e) {
-      console.warn("list_saved_credentials failed:", e);
-      return [];
-    }
-  },
-
-  async saveCredential(
-    origin: string,
-    username: string,
-    password: string,
-    title?: string
-  ): Promise<SavedCredential> {
-    return await invoke<SavedCredential>("save_credential", {
-      origin,
-      username,
-      password,
-      title,
-    });
-  },
-
-  async deleteCredential(id: string): Promise<void> {
-    await invoke("delete_credential", { id });
-  },
-
-  async listEngineerTokens(): Promise<EngineerToken[]> {
-    try {
-      return await invoke<EngineerToken[]>("list_engineer_tokens");
-    } catch (e) {
-      console.warn("list_engineer_tokens failed:", e);
-      return [];
-    }
-  },
-
-  async saveEngineerToken(
-    service: string,
-    label: string,
-    token: string,
-    notes?: string
-  ): Promise<EngineerToken> {
-    return await invoke<EngineerToken>("save_engineer_token", {
-      service,
-      label,
-      token,
-      notes,
-    });
-  },
-
-  async deleteEngineerToken(id: string): Promise<void> {
-    await invoke("delete_engineer_token", { id });
-  },
-
-  async clearVaultData(): Promise<void> {
-    await invoke("clear_vault_data");
+    return invoke<VaultStats>("get_vault_stats");
   },
 
   async clearPersistentCookies(): Promise<void> {
@@ -729,41 +453,6 @@ export const tauriIpc = {
       await invoke("cancel_download", { id });
     } catch (e) {
       console.warn("cancel_download failed:", e);
-    }
-  },
-
-  // Overlay Notifications
-  async showOverlayNotification(
-    title: string,
-    message: string,
-    notificationType: "info" | "success" | "error" | "download" = "info",
-    downloadId?: string
-  ): Promise<void> {
-    try {
-      await invoke("show_overlay_notification", {
-        title,
-        message,
-        notificationType,
-        downloadId,
-      });
-    } catch (e) {
-      console.warn("show_overlay_notification failed:", e);
-    }
-  },
-
-  async hideOverlayNotification(): Promise<void> {
-    try {
-      await invoke("hide_overlay_notification");
-    } catch (e) {
-      console.warn("hide_overlay_notification failed:", e);
-    }
-  },
-
-  async setOverlayRightOffset(offset: number): Promise<void> {
-    try {
-      await invoke("set_overlay_right_offset", { offset });
-    } catch (e) {
-      console.warn("set_overlay_right_offset failed:", e);
     }
   },
 
@@ -834,14 +523,6 @@ export const tauriIpc = {
     }
   },
 
-  async clearFaviconCache(): Promise<void> {
-    try {
-      await invoke("clear_favicon_cache");
-    } catch (e) {
-      console.warn("clear_favicon_cache failed:", e);
-    }
-  },
-
   // Wallpaper
   async selectWallpaperDir(): Promise<string | null> {
     try {
@@ -861,32 +542,9 @@ export const tauriIpc = {
     }
   },
 
-  async loadWallpaperImage(filePath: string): Promise<string> {
-    return await invoke<string>("load_wallpaper_image", { filePath });
-  },
-
   // Performance
   async getPerformanceInfo(): Promise<PerformanceInfo> {
-    try {
-      return await invoke<PerformanceInfo>("get_performance_info");
-    } catch (e) {
-      console.warn("get_performance_info failed, using fallback:", e);
-      return {
-        current_preset: "balanced",
-        system_profile: "balanced",
-        available_profiles: ["power-saver", "balanced", "performance"],
-        cpu_governor: "powersave",
-        cpu_model: "Linux CPU",
-        cpu_cores: 4,
-        cpu_usage_pct: 12.0,
-        cpu_freq_mhz: 2400,
-        ram_used_mb: 4096.0,
-        ram_total_mb: 16384.0,
-        yoonspace_ram_mb: 128.0,
-        battery_supported: false,
-        is_ac_connected: true,
-      };
-    }
+    return invoke<PerformanceInfo>("get_performance_info");
   },
 
   async setPerformancePreset(preset: PerformancePreset): Promise<PerformanceInfo> {
@@ -921,15 +579,6 @@ export const tauriIpc = {
       return await invoke<boolean>("update_history_title", { url, title });
     } catch (e) {
       console.warn("update_history_title failed:", e);
-      return false;
-    }
-  },
-
-  async updateHistoryFavicon(url: string, dataUrl: string): Promise<boolean> {
-    try {
-      return await invoke<boolean>("update_history_favicon", { url, dataUrl });
-    } catch (e) {
-      console.warn("update_history_favicon failed:", e);
       return false;
     }
   },
@@ -975,21 +624,6 @@ export const tauriIpc = {
     } catch (e) {
       console.warn("clear_history failed:", e);
       return 0;
-    }
-  },
-
-  async getHistoryStats(): Promise<HistoryStats> {
-    try {
-      return await invoke<HistoryStats>("get_history_stats");
-    } catch (e) {
-      console.warn("get_history_stats failed:", e);
-      return {
-        total_entries: 0,
-        unique_domains: 0,
-        file_size_bytes: 0,
-        formatted_size: "0 B",
-        is_enabled: true,
-      };
     }
   },
 

@@ -334,8 +334,6 @@ export function createTitlebar(
       }
       if (e.detail === 2) {
         tauriIpc.toggleMaximizeWindow();
-      } else {
-        tauriIpc.startDragging();
       }
     }
   });

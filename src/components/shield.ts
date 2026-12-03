@@ -61,14 +61,19 @@ export function initShieldUI(
   const statMinersEl = sidebar.querySelector("#shield-stat-miners") as HTMLElement | null;
 
   // Initialize initial state from backend
-  tauriIpc.getShieldStats().then((stats) => {
-    isShieldEnabled = stats.enabled;
-    if (toggleInput) toggleInput.checked = stats.enabled;
-    if (optTrackers) optTrackers.checked = stats.block_trackers;
-    if (optHttps) optHttps.checked = stats.upgrade_https;
-    if (optSandbox) optSandbox.checked = stats.aggressive_sandbox;
-    updateVisualState();
-  });
+  tauriIpc
+    .getShieldStats()
+    .then((stats) => {
+      isShieldEnabled = stats.enabled;
+      if (toggleInput) toggleInput.checked = stats.enabled;
+      if (optTrackers) optTrackers.checked = stats.block_trackers;
+      if (optHttps) optHttps.checked = stats.upgrade_https;
+      if (optSandbox) optSandbox.checked = stats.aggressive_sandbox;
+      updateVisualState();
+    })
+    .catch((e) => {
+      console.warn("getShieldStats failed:", e);
+    });
 
   function updateVisualState() {
     if (toggleInput) {

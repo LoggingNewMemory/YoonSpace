@@ -26,7 +26,6 @@ import type {
   CacheInfo,
   HistoryItem,
   HistoryQueryResult,
-  HistoryStats,
   ResolvedSiteLogo,
 } from "../src/types";
 import {
@@ -478,20 +477,6 @@ export function updateHistoryTitle(url: string, title: string): boolean {
   return true;
 }
 
-export function updateHistoryFavicon(url: string, dataUrl: string): boolean {
-  if (!url || !dataUrl) return false;
-  const items = loadHistoryRaw();
-  let changed = false;
-  for (const item of items) {
-    if (item.url === url) {
-      item.icon_data_url = dataUrl;
-      changed = true;
-    }
-  }
-  if (changed) saveHistoryRaw(items);
-  return changed;
-}
-
 export function listHistory(search?: string, limit = 100, offset = 0): HistoryQueryResult {
   let items = loadHistoryRaw();
   if (search && search.trim()) {
@@ -545,26 +530,6 @@ export function clearHistory(timeRange?: string): number {
   return removed;
 }
 
-export function getHistoryStats(): HistoryStats {
-  const cfg = loadConfig();
-  const items = loadHistoryRaw();
-  const domains = new Set<string>();
-  for (const item of items) {
-    try {
-      domains.add(new URL(item.url).hostname);
-    } catch {}
-  }
-  const p = getHistoryPath();
-  const size = fs.existsSync(p) ? fs.statSync(p).size : 0;
-  return {
-    total_entries: items.length,
-    unique_domains: domains.size,
-    file_size_bytes: size,
-    formatted_size: formatBytes(size),
-    is_enabled: cfg.history_settings?.enabled ?? true,
-  };
-}
-
 // ---------- Wallpapers ----------
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"]);
 
@@ -589,13 +554,6 @@ export function listWallpaperImages(folderPath: string): string[] {
   } catch {
     return [];
   }
-}
-
-export function loadWallpaperImage(filePath: string): string {
-  const buf = fs.readFileSync(filePath);
-  const ext = path.extname(filePath).toLowerCase().replace(".", "");
-  const mime = ext === "jpg" ? "image/jpeg" : `image/${ext || "png"}`;
-  return `data:${mime};base64,${buf.toString("base64")}`;
 }
 
 export function readWallpaperBytes(filePath: string): { mime: string; data: Buffer } {

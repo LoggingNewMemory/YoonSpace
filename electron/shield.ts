@@ -315,11 +315,6 @@ export function getShieldStats(): ShieldStats {
   };
 }
 
-export function updateShieldSettings(settings: ShieldSettings): ShieldStats {
-  saveSettings(settings);
-  return getShieldStats();
-}
-
 export function toggleShield(enabled: boolean): boolean {
   const s = getSettings();
   s.enabled = enabled;
@@ -346,10 +341,6 @@ export function toggleShieldSandbox(enabled: boolean): boolean {
   s.aggressive_sandbox = enabled;
   saveSettings(s);
   return enabled;
-}
-
-export function getTabShieldCount(tabId: string): number {
-  return tabBlocked.get(tabId.replace(/_(left|right)$/, "")) ?? 0;
 }
 
 export function getTabShieldBreakdown(tabId: string): TabBreakdown {
@@ -382,10 +373,6 @@ export function checkShieldUrl(rawUrl: string, sourceUrl?: string, reqType?: str
 
 export function isShieldEnabled(): boolean {
   return getSettings().enabled;
-}
-
-export function isBlockTrackersEnabled(): boolean {
-  return getSettings().block_trackers;
 }
 
 export function isUpgradeHttpsEnabled(): boolean {

@@ -31,7 +31,6 @@ export interface SettingsPageController {
   isOpen: () => boolean;
   refreshCacheSize: () => Promise<void>;
   refreshVault: () => Promise<void>;
-  refreshHistoryStats: () => Promise<void>;
 }
 
 export function createSettingsPage(
@@ -875,10 +874,6 @@ export function createSettingsPage(
     renderClearHistoryRange(selectedClearRange);
   }
 
-  async function refreshHistoryStats(): Promise<void> {
-    // Stats elements removed per user request
-  }
-
   function renderSearchEngines() {
     engineListEl.innerHTML = "";
     config.search_engines.forEach((engine) => {
@@ -1292,7 +1287,6 @@ export function createSettingsPage(
       await tauriIpc.clearHistory(range);
       if (clearHistoryIcon) clearHistoryIcon.textContent = "check";
       if (clearHistoryText) clearHistoryText.textContent = "Cleared!";
-      await refreshHistoryStats();
       await refreshCacheSize();
     } catch (e) {
       console.warn("Failed to clear history:", e);
@@ -1317,7 +1311,6 @@ export function createSettingsPage(
     void renderWallpaperSettings();
     void refreshCacheSize();
     void refreshVault();
-    void refreshHistoryStats();
   }, 250);
 
   let hideTimer: number | null = null;
@@ -1543,7 +1536,6 @@ export function createSettingsPage(
       void renderWallpaperSettings();
       void refreshCacheSize();
       void refreshVault();
-      void refreshHistoryStats();
       void refreshExtensions();
       void refreshDefaultBrowser();
       tauriIpc
@@ -1591,6 +1583,5 @@ export function createSettingsPage(
     isOpen: () => isVisibleState,
     refreshCacheSize,
     refreshVault,
-    refreshHistoryStats,
   };
 }

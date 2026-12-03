@@ -24,10 +24,6 @@ export interface DownloadController {
   hideDrawer: () => void;
   toggleDrawer: () => void;
   isDrawerOpen: () => boolean;
-  // Aliases for compatibility
-  showPopover: () => void;
-  hidePopover: () => void;
-  isPopoverOpen: () => boolean;
   showToast: (
     title: string,
     message: string,
@@ -606,10 +602,6 @@ export function initDownloadsUI(
     hideDrawer,
     toggleDrawer,
     isDrawerOpen: () => !sidebar.classList.contains("hidden"),
-    // Aliases
-    showPopover: showDrawer,
-    hidePopover: hideDrawer,
-    isPopoverOpen: () => !sidebar.classList.contains("hidden"),
     showToast,
   };
 }

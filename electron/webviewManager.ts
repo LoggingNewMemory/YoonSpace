@@ -58,11 +58,6 @@ interface TabEntry {
   zoomSingle: number;
   zoomLeft: number;
   zoomRight: number;
-  lastActiveAt: number;
-  suspended?: boolean;
-  suspendedSingleUrl?: string;
-  suspendedLeftUrl?: string;
-  suspendedRightUrl?: string;
 }
 
 interface ViewMeta {
@@ -495,7 +490,6 @@ setInterval(() => {
   const jobs: Array<Promise<{ rootTabId: string; isActive: boolean; state: { hasMedia?: boolean; isPlaying?: boolean } | null }>> = [];
 
   for (const [rootTabId, entry] of tabs.entries()) {
-    if (entry.suspended) continue;
     const wcs = [entry.single, entry.left, entry.right]
       .filter((v): v is WebContentsView => Boolean(v && !v.webContents.isDestroyed()))
       .map((v) => v.webContents)
@@ -730,7 +724,6 @@ export function spawnSingleView(
     zoomSingle: z,
     zoomLeft: z,
     zoomRight: z,
-    lastActiveAt: Date.now(),
   });
   activeTabId = tabId;
   layoutActiveViews();
@@ -771,7 +764,6 @@ export function spawnSplit(
     zoomSingle: lz,
     zoomLeft: lz,
     zoomRight: rz,
-    lastActiveAt: Date.now(),
   });
   activeTabId = tabId;
   layoutActiveViews();
@@ -877,11 +869,6 @@ export function webviewReload(tabId: string): void {
   entry.right?.webContents.reload();
 }
 
-export function checkSplitActive(): boolean {
-  if (!activeTabId) return false;
-  return Boolean(tabs.get(activeTabId)?.isSplit);
-}
-
 export function hideWebviews(): void {
   closeExtensionPopup();
   webviewsHidden = true;
@@ -930,7 +917,6 @@ export function minimizeSplitPane(
     zoomSingle: minZoom,
     zoomLeft: minZoom,
     zoomRight: minZoom,
-    lastActiveAt: Date.now(),
   });
 
   setViewMeta(keepView, tabId, "single");
@@ -942,7 +928,6 @@ export function minimizeSplitPane(
     zoomSingle: keepZoom,
     zoomLeft: keepZoom,
     zoomRight: keepZoom,
-    lastActiveAt: Date.now(),
   });
 
   currentBounds = bounds;
@@ -979,7 +964,6 @@ export function mergeTabsToSplit(
     zoomSingle: lz,
     zoomLeft: lz,
     zoomRight: rz,
-    lastActiveAt: Date.now(),
   });
 
   currentBounds = bounds;
@@ -1024,11 +1008,6 @@ export function closeTab(tabId: string): void {
       artist: "",
     });
   }
-}
-
-export function closeSplit(): void {
-  if (!activeTabId) return;
-  closeTab(activeTabId);
 }
 
 export function handleWebviewWheelZoom(webContentsId: number, deltaY: number): void {

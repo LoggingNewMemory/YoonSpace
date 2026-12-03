@@ -229,13 +229,9 @@ export function createHomepageWallpaper(
     const targetPath = imagePaths[normalizedIdx];
 
     try {
-      let imageUrl = buildWallpaperProtocolUrl(targetPath);
+      const imageUrl = buildWallpaperProtocolUrl(targetPath);
       const protocolOk = await preloadImage(imageUrl);
-      if (!protocolOk) {
-        imageUrl = await tauriIpc.loadWallpaperImage(targetPath);
-        await preloadImage(imageUrl);
-      }
-      if (seq !== loadSeq) return;
+      if (!protocolOk || seq !== loadSeq) return;
 
       const incoming = activeSurface === "A" ? surfaceB : surfaceA;
       const outgoing = activeSurface === "A" ? surfaceA : surfaceB;

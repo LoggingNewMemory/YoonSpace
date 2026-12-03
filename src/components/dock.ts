@@ -34,16 +34,9 @@ export interface DockController {
   setMediaActive: (active: boolean) => void;
   setMediaPlaying: (playing: boolean) => void;
   setBookmarkActive: (active: boolean) => void;
-  setHistoryActive: (active: boolean) => void;
   setPerformanceActive: (active: boolean) => void;
   setPerformancePreset: (preset: "battery" | "balanced" | "performance") => void;
   refreshIcons: () => void;
-  // Backward-compatible aliases
-  addMinimizedTab: (tab: MinimizedTab) => void;
-  removeMinimizedTab: (tabId: string) => void;
-  updateMinimizedTab: (tabId: string, title: string) => void;
-  setActiveTab: (tabId: string) => void;
-  getMinimizedTab: (tabId: string) => MinimizedTab | undefined;
 }
 
 function renderSingleIcon(tab: MinimizedTab, liveIcon?: string): string {
@@ -657,9 +650,6 @@ export function createDock(
       isBookmarkActiveState = active;
       updateBookmarkButtonUI();
     },
-    setHistoryActive: (_active: boolean) => {
-      // History is now only accessed via Settings
-    },
     setPerformanceActive: (active: boolean) => {
       isPerformanceActiveState = active;
       updatePerformanceButtonUI();
@@ -718,11 +708,5 @@ export function createDock(
         }
       });
     },
-    // Backward-compatible aliases
-    addMinimizedTab: addTab,
-    removeMinimizedTab: removeTab,
-    updateMinimizedTab: (id, title) => updateTabTitle(id, title),
-    setActiveTab: (id) => setActiveTabId(id),
-    getMinimizedTab: (id) => tabsMap.get(id),
   };
 }

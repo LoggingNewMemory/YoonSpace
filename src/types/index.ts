@@ -162,18 +162,6 @@ export interface ShieldBlockEvent {
   tab_breakdown: TabBreakdown;
 }
 
-export interface WebviewLoadProgressEvent {
-  tab_id: string;
-  progress: number;
-  status: "started" | "progress" | "finished" | "failed";
-}
-
-export interface WebviewZoomChangedEvent {
-  tab_id: string;
-  pane?: string;
-  zoom: number;
-}
-
 export interface MinimizedTab {
   id: string;
   title: string;
@@ -222,26 +210,6 @@ export interface CacheInfo {
 
 export type CacheClearScope = "http_cache" | "site_data" | "favicons" | "all";
 
-export interface SavedCredential {
-  id: string;
-  origin: string;
-  username: string;
-  password: string;
-  title?: string;
-  created_at: number;
-  updated_at: number;
-}
-
-export interface EngineerToken {
-  id: string;
-  service: string;
-  label: string;
-  token: string;
-  notes?: string;
-  created_at: number;
-  updated_at: number;
-}
-
 export interface VaultStats {
   is_encrypted: boolean;
   encryption_algorithm: string;
@@ -271,16 +239,6 @@ export interface ResolvedSiteLogo {
   from_cache: boolean;
 }
 
-export interface FaviconCachedEvent {
-  tab_id: string;
-  url: string;
-  origin: string;
-  data_url: string;
-  icon_url?: string;
-  title?: string;
-  from_cache: boolean;
-}
-
 export interface HistoryItem {
   id: string;
   url: string;
@@ -295,16 +253,6 @@ export interface HistoryQueryResult {
   items: HistoryItem[];
   total: number;
   has_more: boolean;
-}
-
-export interface HistoryStats {
-  total_entries: number;
-  unique_domains: number;
-  earliest_visited_at?: number;
-  latest_visited_at?: number;
-  file_size_bytes: number;
-  formatted_size: string;
-  is_enabled: boolean;
 }
 
 export type HistoryTimeRange = "hour" | "day" | "week" | "month" | "all";

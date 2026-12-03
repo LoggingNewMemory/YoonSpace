@@ -21,7 +21,6 @@ import type {
   AppConfig,
   CacheClearScope,
   PerformancePreset,
-  ShieldSettings,
   SplitBounds,
 } from "../src/types";
 import {
@@ -44,22 +43,18 @@ import {
   toggleExtension,
 } from "./extensions";
 import {
-  checkShieldUrl,
   getCosmeticResources,
   getShieldStats,
   getTabIdForWebContents,
   getTabShieldBreakdown,
-  getTabShieldCount,
   initShieldEngine,
   isAggressiveSandboxEnabled,
-  isBlockTrackersEnabled,
   isShieldEnabled,
   recordShieldBlock,
   toggleShield,
   toggleShieldHttps,
   toggleShieldSandbox,
   toggleShieldTrackers,
-  updateShieldSettings,
 } from "./shield";
 import {
   emitToUI,
@@ -73,20 +68,17 @@ import {
 import {
   addBookmark,
   clearBrowserCache,
-  clearFaviconCache,
   clearHistory,
   deleteBookmark,
   deleteHistoryItem,
   deleteHistoryItems,
   getCacheInfo,
   getCachedFavicon,
-  getHistoryStats,
   getSearchSuggestions,
   listBookmarks,
   listHistory,
   listWallpaperImages,
   loadConfig,
-  loadWallpaperImage,
   readWallpaperBytes,
   recordHistory,
   resolveSiteLogo,
@@ -94,36 +86,22 @@ import {
   selectWallpaperDir,
   setSavedMediaVolume,
   updateBookmark,
-  updateHistoryFavicon,
   updateHistoryTitle,
 } from "./storage";
 import {
   getPerformanceInfo,
   getTelemetry,
-  hideOverlayNotification,
   isDefaultBrowser,
   setAsDefaultBrowser,
-  setOverlayRightOffset,
   setPerformancePreset,
-  showOverlayNotification,
 } from "./system";
 import {
   clearPersistentCookies,
-  clearVaultData,
-  deleteCredential,
-  deleteEngineerToken,
   getVaultStats,
-  listEngineerTokens,
-  listSavedCredentials,
-  saveCredential,
-  saveEngineerToken,
 } from "./vault";
 import {
-  checkSplitActive,
-  closeSplit,
   closeTab,
   getActiveWebContents,
-  getWebviewZoom,
   handleSplitDragScreenX,
   handleWebviewWheelZoom,
   hideWebviews,
@@ -134,7 +112,6 @@ import {
   resetActiveSplitRatio,
   setDragMode,
   setSplitRatio,
-  setWebviewZoom,
   showTabView,
   spawnSingleView,
   spawnSplit,
@@ -202,12 +179,6 @@ function handleCmd(
 
 function registerIpcHandlers(): void {
   // Synchronous & async shield hooks for tabPreload.ts
-  ipcMain.on("yoonspace:shield:state", (event) => {
-    event.returnValue = {
-      enabled: isShieldEnabled(),
-      blockTrackers: isBlockTrackersEnabled(),
-    };
-  });
   ipcMain.on("yoonspace:shield:cosmetics", (event, pageUrl: string) => {
     const enabled = isShieldEnabled();
     const aggressiveSandbox = isAggressiveSandboxEnabled();
@@ -254,12 +225,6 @@ function registerIpcHandlers(): void {
   });
   handleCmd("window_close", () => {
     getMainWindow()?.close();
-  });
-  handleCmd("window_is_maximized", () => {
-    return getMainWindow()?.isMaximized() ?? false;
-  });
-  handleCmd("window_start_dragging", () => {
-    // Handled natively in Chromium via -webkit-app-region: drag
   });
 
   // Telemetry & Performance
@@ -313,7 +278,6 @@ function registerIpcHandlers(): void {
   handleCmd("webview_go_back", ({ tabId }) => webviewGoBack(String(tabId)));
   handleCmd("webview_go_forward", ({ tabId }) => webviewGoForward(String(tabId)));
   handleCmd("webview_reload", ({ tabId }) => webviewReload(String(tabId)));
-  handleCmd("check_split_active", () => checkSplitActive());
   handleCmd("hide_webviews", () => hideWebviews());
   handleCmd("set_drag_mode", ({ active }) => setDragMode(Boolean(active)));
   handleCmd("show_tab_view", ({ tabId, bounds }) =>
@@ -336,7 +300,6 @@ function registerIpcHandlers(): void {
     )
   );
   handleCmd("close_tab", ({ tabId }) => closeTab(String(tabId)));
-  handleCmd("close_split", () => closeSplit());
   handleCmd("get_cache_info", () => getCacheInfo());
   handleCmd("clear_browser_cache", ({ scope }) =>
     clearBrowserCache((scope as CacheClearScope) || "all")
@@ -347,12 +310,6 @@ function registerIpcHandlers(): void {
       String(command),
       typeof value === "number" ? value : null
     )
-  );
-  handleCmd("set_webview_zoom", ({ tabId, pane, zoom }) =>
-    setWebviewZoom(String(tabId), (pane as string | null) ?? null, Number(zoom))
-  );
-  handleCmd("get_webview_zoom", ({ tabId, pane }) =>
-    getWebviewZoom(String(tabId), (pane as string | null) ?? null)
   );
   handleCmd("webview_zoom_in", ({ tabId, pane }) =>
     webviewZoomIn(String(tabId), (pane as string | null) ?? null)
@@ -366,22 +323,6 @@ function registerIpcHandlers(): void {
 
   // Vault & User Data
   handleCmd("get_vault_stats", () => getVaultStats());
-  handleCmd("list_saved_credentials", () => listSavedCredentials());
-  handleCmd("save_credential", ({ origin, username, password, title }) =>
-    saveCredential(String(origin), String(username), String(password), title as string | undefined)
-  );
-  handleCmd("delete_credential", ({ id }) => deleteCredential(String(id)));
-  handleCmd("list_engineer_tokens", () => listEngineerTokens());
-  handleCmd("save_engineer_token", ({ service, label, token, notes }) =>
-    saveEngineerToken(
-      String(service),
-      String(label),
-      String(token),
-      notes as string | undefined
-    )
-  );
-  handleCmd("delete_engineer_token", ({ id }) => deleteEngineerToken(String(id)));
-  handleCmd("clear_vault_data", () => clearVaultData());
   handleCmd("clear_persistent_cookies", () => clearPersistentCookies());
 
   // Bookmarks & Favicons
@@ -411,7 +352,6 @@ function registerIpcHandlers(): void {
       Boolean(forceRefresh)
     )
   );
-  handleCmd("clear_favicon_cache", () => clearFaviconCache());
 
   // History
   handleCmd("record_history", ({ url, title, candidateIcon }) =>
@@ -424,9 +364,6 @@ function registerIpcHandlers(): void {
   handleCmd("update_history_title", ({ url, title }) =>
     updateHistoryTitle(String(url), String(title))
   );
-  handleCmd("update_history_favicon", ({ url, dataUrl }) =>
-    updateHistoryFavicon(String(url), String(dataUrl))
-  );
   handleCmd("list_history", ({ search, limit, offset }) =>
     listHistory(
       search as string | undefined,
@@ -437,26 +374,14 @@ function registerIpcHandlers(): void {
   handleCmd("delete_history_item", ({ id }) => deleteHistoryItem(String(id)));
   handleCmd("delete_history_items", ({ ids }) => deleteHistoryItems((ids as string[]) || []));
   handleCmd("clear_history", ({ timeRange }) => clearHistory(timeRange as string | undefined));
-  handleCmd("get_history_stats", () => getHistoryStats());
 
   // Shield
   handleCmd("get_shield_stats", () => getShieldStats());
-  handleCmd("update_shield_settings", ({ settings }) =>
-    updateShieldSettings(settings as ShieldSettings)
-  );
   handleCmd("toggle_shield", ({ enabled }) => toggleShield(Boolean(enabled)));
   handleCmd("toggle_shield_trackers", ({ enabled }) => toggleShieldTrackers(Boolean(enabled)));
   handleCmd("toggle_shield_https", ({ enabled }) => toggleShieldHttps(Boolean(enabled)));
   handleCmd("toggle_shield_sandbox", ({ enabled }) => toggleShieldSandbox(Boolean(enabled)));
-  handleCmd("record_shield_block", ({ tabId, url, category }) =>
-    recordShieldBlock(String(tabId), String(url), category as string | undefined)
-  );
-  handleCmd("get_tab_shield_count", ({ tabId }) => getTabShieldCount(String(tabId)));
   handleCmd("get_tab_shield_breakdown", ({ tabId }) => getTabShieldBreakdown(String(tabId)));
-  handleCmd("check_shield_url", ({ url }) => checkShieldUrl(String(url)));
-  handleCmd("get_cosmetic_resources", ({ url }) =>
-    getCosmeticResources(url as string | undefined)
-  );
 
   // Downloads
   handleCmd("get_downloads", () => getDownloads());
@@ -470,20 +395,6 @@ function registerIpcHandlers(): void {
   handleCmd("select_wallpaper_dir", () => selectWallpaperDir());
   handleCmd("list_wallpaper_images", ({ folderPath }) =>
     listWallpaperImages(String(folderPath ?? ""))
-  );
-  handleCmd("load_wallpaper_image", ({ filePath }) => loadWallpaperImage(String(filePath ?? "")));
-
-  // Overlay notifications
-  handleCmd("show_overlay_notification", ({ title, message, notificationType }) =>
-    showOverlayNotification(
-      String(title ?? ""),
-      String(message ?? ""),
-      (notificationType as "info" | "success" | "error" | "download") || "info"
-    )
-  );
-  handleCmd("hide_overlay_notification", () => hideOverlayNotification());
-  handleCmd("set_overlay_right_offset", ({ offset }) =>
-    setOverlayRightOffset(Number(offset ?? 16))
   );
 
   // Chrome Extensions

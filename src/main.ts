@@ -1271,7 +1271,6 @@ async function init() {
     webBar.setRightOffset(rightOffset);
     mainWrapper.style.paddingLeft = `${dockWidth + leftOffset}px`;
     mainWrapper.style.paddingRight = `${rightOffset}px`;
-    tauriIpc.setOverlayRightOffset(rightOffset);
     if (isViewOpen) {
       const bounds = getSplitBounds();
       tauriIpc.updateSplitLayout(bounds);
@@ -1593,11 +1592,14 @@ async function init() {
   });
 
   // Synchronize initial Linux performance preset with dock
-  void tauriIpc.getPerformanceInfo().then((info) => {
-    if (info?.current_preset) {
-      dock?.setPerformancePreset(info.current_preset);
-    }
-  });
+  void tauriIpc
+    .getPerformanceInfo()
+    .then((info) => {
+      if (info?.current_preset) {
+        dock?.setPerformancePreset(info.current_preset);
+      }
+    })
+    .catch(() => {});
 
   // Drag Split Overlay for dropping tab onto active view
   dragOverlay = createDragSplitOverlay();
@@ -1926,9 +1928,6 @@ async function init() {
       if (isHistoryOpen) {
         void historyPage?.refresh();
       }
-      if (isSettingsOpen) {
-        void settingsPage?.refreshHistoryStats();
-      }
     }
     dock.updateTabUrl(tab_id, url);
     if (isViewOpen && activeTab && activeTab.id === tab_id) {
@@ -1953,9 +1952,6 @@ async function init() {
       });
       if (isHistoryOpen) {
         void historyPage?.refresh();
-      }
-      if (isSettingsOpen) {
-        void settingsPage?.refreshHistoryStats();
       }
     }
     dock.updateTabUrl(tab_id, url, pane);
@@ -2144,7 +2140,6 @@ async function init() {
   );
 
   startTelemetryLoop();
-  (window as any).tauriIpc = tauriIpc;
 }
 
 window.addEventListener("DOMContentLoaded", init);

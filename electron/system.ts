@@ -15,7 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { execFileSync } from "child_process";
-import { app, WebContentsView } from "electron";
+import { app } from "electron";
 import * as fs from "fs";
 import * as os from "os";
 import type {
@@ -23,7 +23,6 @@ import type {
   PerformanceInfo,
   PerformancePreset,
 } from "../src/types";
-import { getMainWindow } from "./state";
 
 let currentPreset: PerformancePreset = "balanced";
 let prevCpuSample: { total: number; idle: number } | null = null;
@@ -322,101 +321,4 @@ export function setAsDefaultBrowser(): boolean {
   } catch {
     return isDefaultBrowser();
   }
-}
-
-// ---------- Overlay Toast Notification (Chromium WebContentsView) ----------
-let toastView: WebContentsView | null = null;
-let toastRightOffset = 16;
-let toastHideTimer: NodeJS.Timeout | null = null;
-
-function positionToastView(): void {
-  const win = getMainWindow();
-  if (!win || !toastView) return;
-  const bounds = win.getContentBounds();
-  const width = 340;
-  const height = 84;
-  const x = Math.max(0, bounds.width - toastRightOffset - width);
-  const y = 116;
-  toastView.setBounds({ x, y, width, height });
-}
-
-export function showOverlayNotification(
-  title: string,
-  message: string,
-  notificationType: "info" | "success" | "error" | "download" = "info"
-): void {
-  const win = getMainWindow();
-  if (!win) return;
-
-  if (!toastView || toastView.webContents.isDestroyed()) {
-    toastView = new WebContentsView({
-      webPreferences: {
-        contextIsolation: true,
-        sandbox: true,
-      },
-    });
-    toastView.setBackgroundColor("#00000000");
-  }
-
-  const accent =
-    notificationType === "error"
-      ? "#f87171"
-      : notificationType === "success"
-        ? "#4ade80"
-        : notificationType === "download"
-          ? "#60a5fa"
-          : "#a78bfa";
-
-  const esc = (s: string) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-  const html = `<!doctype html>
-  <html><head><meta charset="utf-8"><style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    html, body { background: transparent; overflow: hidden; }
-    .toast {
-      margin: 4px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: rgba(18, 18, 24, 0.92);
-      border: 1px solid rgba(255,255,255,0.12);
-      border-left: 3px solid ${accent};
-      color: #f4f4f5;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.45);
-    }
-    .title { font-size: 13px; font-weight: 600; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .msg { font-size: 11.5px; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  </style></head>
-  <body><div class="toast"><div class="title">${esc(title)}</div><div class="msg">${esc(message)}</div></div></body></html>`;
-
-  void toastView.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-
-  try {
-    win.contentView.removeChildView(toastView);
-  } catch {}
-  win.contentView.addChildView(toastView);
-  positionToastView();
-
-  if (toastHideTimer) clearTimeout(toastHideTimer);
-  toastHideTimer = setTimeout(() => {
-    hideOverlayNotification();
-  }, 4000);
-}
-
-export function hideOverlayNotification(): void {
-  const win = getMainWindow();
-  if (toastHideTimer) {
-    clearTimeout(toastHideTimer);
-    toastHideTimer = null;
-  }
-  if (win && toastView) {
-    try {
-      win.contentView.removeChildView(toastView);
-    } catch {}
-  }
-}
-
-export function setOverlayRightOffset(offset: number): void {
-  toastRightOffset = Math.max(8, Math.round(offset));
-  positionToastView();
 }
