@@ -156,6 +156,12 @@ I don't forbid you to learn with LLM. And yes, ignore those anti-AI. Don't liste
 
 ---
 
+## Thanks To
+
+- **Brave team** for references (`brave-core`) and `adblock-rust`.
+
+---
+
 ## Support Me
 
 - [SociaBuzz (Global)](https://sociabuzz.com/kanagawa_yamada/tribe)

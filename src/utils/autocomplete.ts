@@ -166,13 +166,35 @@ export function getLocalSuggestions(
   const seen = new Set<string>();
   const candidates: AutocompleteItem[] = [];
 
-  // 1. Open / Minimized tabs
+  // 1. Bookmarks (highest priority so bookmarked sites like github.com win immediately)
+  for (const bm of bookmarks) {
+    const displayUrl = stripProtocol(bm.url);
+    const s1 = matchScore(q, displayUrl, 420);
+    const s2 = matchScore(q, bm.title, 400);
+    const best = Math.max(s1, s2);
+    if (best > 0) {
+      const dedupeKey = bm.url.toLowerCase();
+      if (!seen.has(dedupeKey)) {
+        seen.add(dedupeKey);
+        candidates.push({
+          id: `bm:${bm.id}`,
+          value: bm.url,
+          title: bm.title || displayUrl,
+          subtitle: displayUrl,
+          kind: "bookmark",
+          score: best,
+        });
+      }
+    }
+  }
+
+  // 2. Open / Minimized tabs
   for (const tab of tabs) {
     const url = tab.url || tab.leftUrl || "";
     const title = tab.title || url;
     const displayUrl = url ? stripProtocol(url) : title;
-    const s1 = matchScore(q, displayUrl, 220);
-    const s2 = matchScore(q, title, 200);
+    const s1 = matchScore(q, displayUrl, 240);
+    const s2 = matchScore(q, title, 220);
     const best = Math.max(s1, s2);
     if (best > 0) {
       const dedupeKey = (url || title).toLowerCase();
@@ -185,28 +207,6 @@ export function getLocalSuggestions(
           subtitle: url ? displayUrl : "Open tab",
           kind: "tab",
           tabId: tab.id,
-          score: best,
-        });
-      }
-    }
-  }
-
-  // 2. Bookmarks
-  for (const bm of bookmarks) {
-    const displayUrl = stripProtocol(bm.url);
-    const s1 = matchScore(q, displayUrl, 190);
-    const s2 = matchScore(q, bm.title, 185);
-    const best = Math.max(s1, s2);
-    if (best > 0) {
-      const dedupeKey = bm.url.toLowerCase();
-      if (!seen.has(dedupeKey)) {
-        seen.add(dedupeKey);
-        candidates.push({
-          id: `bm:${bm.id}`,
-          value: bm.url,
-          title: bm.title || displayUrl,
-          subtitle: displayUrl,
-          kind: "bookmark",
           score: best,
         });
       }
@@ -269,9 +269,9 @@ export function getInlineCompletion(
 ): string | null {
   if (!rawQuery || rawQuery.length < 2) return null;
   const qLower = rawQuery.toLowerCase();
-  for (const item of items) {
-    if (item.kind === "search") continue;
-    const candidate = item.kind === "bookmark" || item.kind === "tab"
+
+  const tryMatch = (item: AutocompleteItem): string | null => {
+    const candidate = isLikelyUrlInput(item.value) || /^https?:\/\//i.test(item.value)
       ? stripProtocol(item.value)
       : item.value;
     if (
@@ -280,6 +280,20 @@ export function getInlineCompletion(
     ) {
       return candidate;
     }
+    return null;
+  };
+
+  // Prefer bookmarked URLs first, then tabs/URL history
+  for (const item of items) {
+    if (item.kind !== "bookmark") continue;
+    const match = tryMatch(item);
+    if (match) return match;
+  }
+  for (const item of items) {
+    if (item.kind === "search" || item.kind === "bookmark") continue;
+    if (!isLikelyUrlInput(item.value) && !/^https?:\/\//i.test(item.value)) continue;
+    const match = tryMatch(item);
+    if (match) return match;
   }
   return null;
 }
