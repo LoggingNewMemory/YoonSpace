@@ -66,16 +66,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="Nightly"
-          NOTES="YoonSpace Nightly single-binary AppImage bundle (with \`install.sh\` and \`uninstall.sh\`) from commit \`${GITHUB_SHA}\`."
+          DATE_STR=$(date -u +"%Y.%m.%d")
+          TAG="Nightly-${DATE_STR}-r${GITHUB_RUN_NUMBER}"
           ZIPFILE=$(ls -1 release/*.zip | head -n 1)
           SHAFILE="${ZIPFILE}.sha256"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ZIPFILE" "$SHAFILE" --clobber
-            gh release edit "$TAG" --title "YoonSpace Nightly" --notes "$NOTES" --prerelease=false
-          else
-            gh release create "$TAG" "$ZIPFILE" "$SHAFILE" \
-              --title "YoonSpace Nightly" \
-              --notes "$NOTES" \
-              --target "$GITHUB_REF_NAME"
-          fi
+          gh release create "$TAG" "$ZIPFILE" "$SHAFILE" \
+            --title "YoonSpace Nightly (${DATE_STR} #${GITHUB_RUN_NUMBER})" \
+            --generate-notes \
+            --target "$GITHUB_REF_NAME" \
+            --latest
