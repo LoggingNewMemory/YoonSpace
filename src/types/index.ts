@@ -19,7 +19,6 @@ export interface MemoryStats {
   total_rss_mb: number;  // Total VmRSS (including shared system libs)
   shared_mb: number;     // Shared library pages
   virtual_mb: number;    // Virtual address space
-  gpu_renderer?: string; // Active GPU render node/device
 }
 
 export type PerformancePreset = "battery" | "balanced" | "performance";
@@ -42,7 +41,6 @@ export interface PerformanceInfo {
   battery_status?: string;
   is_ac_connected: boolean;
   driver_info?: string;
-  tab_saver_enabled: boolean;
 }
 
 export interface MemoryOptimizationResult {

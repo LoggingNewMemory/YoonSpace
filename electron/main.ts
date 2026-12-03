@@ -106,7 +106,6 @@ import {
   setAsDefaultBrowser,
   setOverlayRightOffset,
   setPerformancePreset,
-  setTabSaverMode,
   showOverlayNotification,
 } from "./system";
 import {
@@ -271,7 +270,6 @@ function registerIpcHandlers(): void {
     setPerformancePreset(preset as PerformancePreset)
   );
   handleCmd("optimize_system_memory", () => optimizeSystemMemory());
-  handleCmd("set_tab_saver_mode", ({ enabled }) => setTabSaverMode(Boolean(enabled)));
 
   // Config & Search
   handleCmd("get_app_config", () => loadConfig());

@@ -886,7 +886,6 @@ export const tauriIpc = {
         yoonspace_ram_mb: 128.0,
         battery_supported: false,
         is_ac_connected: true,
-        tab_saver_enabled: true,
       };
     }
   },
@@ -906,15 +905,6 @@ export const tauriIpc = {
     } catch (e) {
       console.warn("optimize_system_memory failed:", e);
       throw e;
-    }
-  },
-
-  async setTabSaverMode(enabled: boolean): Promise<boolean> {
-    try {
-      return await invoke<boolean>("set_tab_saver_mode", { enabled });
-    } catch (e) {
-      console.warn("set_tab_saver_mode failed:", e);
-      return enabled;
     }
   },
 

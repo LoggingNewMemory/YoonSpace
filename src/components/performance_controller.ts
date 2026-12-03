@@ -207,18 +207,6 @@ export function createPerformanceController(
           </button>
         </div>
         <div id="perf-optimize-result" class="hidden text-[10px] font-mono text-[#4ade80] bg-[#14291e]/50 border border-[#235338] px-2.5 py-1.5 rounded-lg"></div>
-
-        <!-- Tab Energy Saver Switch -->
-        <div class="flex items-center justify-between gap-3 pt-2 border-t border-[#26262a]">
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-white">Background Tab Throttling</div>
-            <div class="text-[11px] text-neutral-400 leading-tight mt-0.5">Reduces CPU wakes on inactive web tabs</div>
-          </div>
-          <label class="relative inline-flex items-center cursor-pointer shrink-0">
-            <input type="checkbox" id="perf-toggle-tab-saver" class="sr-only peer" checked>
-            <div class="w-8 h-4.5 bg-[#2b2b2e] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-[#f85e2a]"></div>
-          </label>
-        </div>
       </div>
     </div>
   `;
@@ -234,7 +222,6 @@ export function createPerformanceController(
   const btnOptimizeRam = sidebar.querySelector("#btn-optimize-ram") as HTMLButtonElement;
   const iconOptimizeRam = sidebar.querySelector("#icon-optimize-ram") as HTMLElement;
   const optimizeResult = sidebar.querySelector("#perf-optimize-result") as HTMLElement;
-  const toggleTabSaver = sidebar.querySelector("#perf-toggle-tab-saver") as HTMLInputElement;
 
   function updatePresetUI(preset: PerformancePreset) {
     const buttons = sidebar.querySelectorAll(".perf-preset-btn");
@@ -313,10 +300,6 @@ export function createPerformanceController(
         batteryBadge.textContent = "AC Power";
       }
     }
-
-    if (toggleTabSaver) {
-      toggleTabSaver.checked = info.tab_saver_enabled;
-    }
   }
 
   async function loadData() {
@@ -392,14 +375,6 @@ export function createPerformanceController(
       if (iconOptimizeRam) {
         iconOptimizeRam.classList.remove("animate-spin");
       }
-    }
-  });
-
-  toggleTabSaver?.addEventListener("change", async () => {
-    try {
-      await tauriIpc.setTabSaverMode(toggleTabSaver.checked);
-    } catch (e) {
-      console.error("Failed to update tab saver mode:", e);
     }
   });
 

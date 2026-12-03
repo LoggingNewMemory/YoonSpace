@@ -25,40 +25,9 @@ import type {
   PerformancePreset,
 } from "../src/types";
 import { getMainWindow } from "./state";
-import { suspendInactiveTabs } from "./webviewManager";
 
 let currentPreset: PerformancePreset = "balanced";
-let tabSaverEnabled = true;
 let prevCpuSample: { total: number; idle: number } | null = null;
-
-// Periodic Tab Saver sweep every 30s for tabs idle > 5 minutes
-setInterval(() => {
-  if (tabSaverEnabled) {
-    suspendInactiveTabs(5 * 60 * 1000);
-  }
-}, 30_000);
-
-export function isTabSaverEnabled(): boolean {
-  return tabSaverEnabled;
-}
-
-function getActiveGpuName(): string {
-  try {
-    const cards = fs.readdirSync("/sys/class/drm").filter((c) => /^card\d+$/.test(c));
-    for (const card of cards) {
-      const vendorPath = `/sys/class/drm/${card}/device/vendor`;
-      if (fs.existsSync(vendorPath)) {
-        const vendor = fs.readFileSync(vendorPath, "utf-8").trim().toLowerCase();
-        if (vendor === "0x10de") return "NVIDIA GPU (Chromium Vulkan/GL)";
-        if (vendor === "0x1002") return "AMD Radeon GPU (Chromium Mesa)";
-        if (vendor === "0x8086") return "Intel Integrated GPU (Chromium Mesa)";
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return "Chromium Hardware GPU";
-}
 
 function readCpuUsagePct(): number {
   try {
@@ -222,7 +191,6 @@ export function getTelemetry(): MemoryStats {
     total_rss_mb: truePssMb,
     shared_mb: sharedMb,
     virtual_mb: Math.round((totalRssKb / 1024) * 10) / 10,
-    gpu_renderer: getActiveGpuName(),
   };
   cachedTelemetry = { at: now, stats };
   return stats;
@@ -295,7 +263,6 @@ export function getPerformanceInfo(): PerformanceInfo {
     battery_status: batteryStatus,
     is_ac_connected: isAcConnected,
     driver_info: cpuDriver ? `${cpuDriver} • Chromium Blink` : "Chromium Blink + V8",
-    tab_saver_enabled: tabSaverEnabled,
   };
 }
 
@@ -312,7 +279,6 @@ export function setPerformancePreset(preset: PerformancePreset): PerformanceInfo
 
 export async function optimizeSystemMemory(): Promise<MemoryOptimizationResult> {
   const before = getTelemetry().total_rss_mb;
-  const suspended = suspendInactiveTabs(10_000);
   try {
     await session.defaultSession.clearCache();
     if (typeof global.gc === "function") {
@@ -325,19 +291,8 @@ export async function optimizeSystemMemory(): Promise<MemoryOptimizationResult> 
     freed_mb: freed,
     before_mb: before,
     after_mb: after,
-    status:
-      suspended > 0
-        ? `Suspended ${suspended} idle tab(s) & trimmed Chromium cache`
-        : "Chromium cache & V8 heap trimmed",
+    status: "Chromium cache & V8 heap trimmed",
   };
-}
-
-export function setTabSaverMode(enabled: boolean): boolean {
-  tabSaverEnabled = enabled;
-  if (enabled) {
-    suspendInactiveTabs(5 * 60 * 1000);
-  }
-  return enabled;
 }
 
 export function isDefaultBrowser(): boolean {

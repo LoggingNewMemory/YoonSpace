@@ -922,58 +922,9 @@ export function showTabView(tabId: string, bounds: SplitBounds): boolean {
   const entry = tabs.get(tabId);
   if (!entry) return false;
   webviewsHidden = false;
-
-  if (entry.suspended) {
-    entry.suspended = false;
-    if (!entry.isSplit && entry.suspendedSingleUrl) {
-      entry.single = createBrowserView(tabId, "single", entry.zoomSingle);
-      void entry.single.webContents.loadURL(entry.suspendedSingleUrl);
-    } else if (entry.isSplit && entry.suspendedLeftUrl && entry.suspendedRightUrl) {
-      entry.left = createBrowserView(tabId, "left", entry.zoomLeft);
-      entry.right = createBrowserView(tabId, "right", entry.zoomRight);
-      void entry.left.webContents.loadURL(entry.suspendedLeftUrl);
-      void entry.right.webContents.loadURL(entry.suspendedRightUrl);
-    }
-  }
-
-  entry.lastActiveAt = Date.now();
   activeTabId = tabId;
   layoutActiveViews();
   return true;
-}
-
-export function suspendInactiveTabs(minIdleMs = 5 * 60 * 1000): number {
-  const now = Date.now();
-  let suspendedCount = 0;
-  for (const [id, entry] of tabs.entries()) {
-    if (id === activeTabId || entry.suspended) continue;
-    if (now - (entry.lastActiveAt || 0) < minIdleMs) continue;
-
-    if (!entry.isSplit && entry.single && !entry.single.webContents.isDestroyed()) {
-      const url = entry.single.webContents.getURL();
-      if (url && url !== "about:blank") {
-        entry.suspendedSingleUrl = url;
-        destroyView(entry.single);
-        entry.single = undefined;
-        entry.suspended = true;
-        suspendedCount++;
-      }
-    } else if (entry.isSplit && entry.left && entry.right) {
-      const lUrl = !entry.left.webContents.isDestroyed() ? entry.left.webContents.getURL() : "";
-      const rUrl = !entry.right.webContents.isDestroyed() ? entry.right.webContents.getURL() : "";
-      if (lUrl && rUrl) {
-        entry.suspendedLeftUrl = lUrl;
-        entry.suspendedRightUrl = rUrl;
-        destroyView(entry.left);
-        destroyView(entry.right);
-        entry.left = undefined;
-        entry.right = undefined;
-        entry.suspended = true;
-        suspendedCount++;
-      }
-    }
-  }
-  return suspendedCount;
 }
 
 export function minimizeSplitPane(
