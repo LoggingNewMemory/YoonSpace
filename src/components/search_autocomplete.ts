@@ -430,6 +430,12 @@ export function attachSearchAutocomplete(
   });
 
   if (useOverlay) {
+    void ipc.listen("webview-focused", () => {
+      close();
+      if (document.activeElement === input) {
+        input.blur();
+      }
+    });
     void ipc.listen<{ type: "select" | "remove" | "hover"; index: number }>(
       "omnibar-popup-action",
       (event) => {

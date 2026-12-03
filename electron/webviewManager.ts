@@ -24,6 +24,7 @@ import {
   trackExtensionTab,
   untrackExtensionTab,
 } from "./extensions";
+import { hideOmnibarPopup } from "./omnibarOverlay";
 import {
   checkShieldUrl,
   isAggressiveSandboxEnabled,
@@ -454,6 +455,8 @@ function createBrowserView(
   });
 
   wc.on("focus", () => {
+    hideOmnibarPopup();
+    emitToUI("webview-focused", {});
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     if (meta.pane === "left" || meta.pane === "right") {
       emitToUI("webview-split-pane-focused", { tab_id: meta.tabId, pane: meta.pane });
