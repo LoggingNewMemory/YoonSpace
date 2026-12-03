@@ -19,13 +19,12 @@ import type { BookmarkItem, MinimizedTab } from "../types";
 import {
   getCachedFaviconSync,
   getDomain,
-  getFallbackIcon,
   normalizeUrlForCache,
   onFaviconCached,
   primeFaviconCacheFromBookmarks,
   resolveAndCacheFavicon,
 } from "../utils/favicon";
-import { escapeHtml } from "./dock_context_menu";
+import { escapeHtml, renderSiteLogoHtml } from "../utils/html";
 
 export interface BookmarksController {
   element: HTMLElement;
@@ -49,23 +48,6 @@ function normalizeCompareUrl(raw: string): string {
   } catch {
     return raw.trim().toLowerCase();
   }
-}
-
-function renderSiteLogoHtml(url: string, dataUrl?: string, sizeClass = "w-8 h-8", iconSize = "18px"): string {
-  const src = dataUrl || getCachedFaviconSync(url);
-  const fallback = getFallbackIcon(url);
-  return `
-    <div class="${sizeClass} rounded-lg bg-[#242428] border border-[#323238] flex items-center justify-center overflow-hidden shrink-0 select-none">
-      ${
-        src
-          ? `<img src="${escapeHtml(src)}" alt="" draggable="false" class="w-4/5 h-4/5 object-contain rounded-sm pointer-events-none" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" />`
-          : ""
-      }
-      <span class="material-symbols-outlined text-[#ffb59e] items-center justify-center pointer-events-none" style="font-size: ${iconSize}; ${src ? "display: none;" : "display: flex;"}">
-        ${fallback}
-      </span>
-    </div>
-  `;
 }
 
 export function createBookmarksController(

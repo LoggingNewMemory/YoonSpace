@@ -16,6 +16,7 @@
 
 import { ipc } from "../services/ipc";
 import type { MinimizedTab } from "../types";
+import { escapeHtml } from "../utils/html";
 
 export interface WebviewMediaState {
   tabId?: string;
@@ -61,15 +62,6 @@ const DEFAULT_QUICK_APPS: QuickApp[] = [
     desc: "Watch videos, music & live streams",
   },
 ];
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
 
 function loadCustomApps(): QuickApp[] {
   try {

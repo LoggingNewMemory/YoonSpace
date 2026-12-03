@@ -16,7 +16,7 @@
 
 import "./styles/main.css";
 import { ipc } from "./services/ipc";
-import { createTitlebar } from "./components/titlebar";
+import { createTitlebar, type TitlebarElement } from "./components/titlebar";
 import { createDock, type DockController } from "./components/dock";
 import { createWebBar, type WebBarController } from "./components/web_bar";
 import { createWelcomeScreen } from "./components/welcome";
@@ -73,6 +73,7 @@ let isViewOpen = false;
 let activeTab: MinimizedTab | null = null;
 let activeSplitPane: "left" | "right" = "left";
 let dock: DockController;
+let titlebar: TitlebarElement;
 let webBar: WebBarController;
 let isShieldOpen = false;
 let isDownloadOpen = false;
@@ -114,35 +115,56 @@ function getSplitBounds(): SplitBounds {
 function updateShieldForTab(tab: MinimizedTab | null) {
   mediaController?.updateActiveTab(tab);
   bookmarksController?.updateActiveSite(tab, isViewOpen && Boolean(tab));
-  const header = document.querySelector("header") as any;
-  if (!header || !header.shieldController) return;
+  const sc = titlebar?.shieldController;
+  if (!sc) return;
   if (!tab) {
-    header.shieldController.setTabId(null);
-    header.shieldController.setDomain("YoonSpace");
-    header.shieldController.updateBreakdown({ total: 0, trackers: 0, ads: 0, miners: 0 });
+    sc.setTabId(null);
+    sc.setDomain("YoonSpace");
+    sc.updateBreakdown({ total: 0, trackers: 0, ads: 0, miners: 0 });
     return;
   }
-  header.shieldController.setTabId(tab.id);
+  sc.setTabId(tab.id);
   if (tab.isSplit && tab.leftUrl && tab.rightUrl) {
     try {
       const leftDomain = new URL(tab.leftUrl).hostname.replace(/^www\./, "");
       const rightDomain = new URL(tab.rightUrl).hostname.replace(/^www\./, "");
-      header.shieldController.setDomain(`${leftDomain} | ${rightDomain}`);
+      sc.setDomain(`${leftDomain} | ${rightDomain}`);
     } catch {
-      header.shieldController.setDomain("Split View");
+      sc.setDomain("Split View");
     }
   } else {
     const targetUrl = tab.url || tab.leftUrl || "";
     try {
       const domain = new URL(targetUrl).hostname.replace(/^www\./, "");
-      header.shieldController.setDomain(domain);
+      sc.setDomain(domain);
     } catch {
-      header.shieldController.setDomain("Current Website");
+      sc.setDomain("Current Website");
     }
   }
   ipc.getTabShieldBreakdown(tab.id).then((breakdown) => {
-    header.shieldController.updateBreakdown(breakdown);
+    sc.updateBreakdown(breakdown);
   });
+}
+
+function showMainCanvas() {
+  const mainCanvas = document.getElementById("main-canvas");
+  if (!mainCanvas) return;
+  mainCanvas.classList.add("transition-opacity", "duration-200", "ease-out", "opacity-0");
+  mainCanvas.classList.remove("hidden");
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      mainCanvas.classList.remove("opacity-0");
+      mainCanvas.classList.add("opacity-100");
+    });
+  });
+}
+
+function hideMainCanvas() {
+  document.getElementById("main-canvas")?.classList.add("hidden");
+}
+
+function scheduleTelemetryRefresh() {
+  setTimeout(refreshTelemetry, 200);
 }
 
 function normalizeUrl(input: string, activeEngineId: string): string {
@@ -202,8 +224,7 @@ async function handleSpawnPreset(preset: SplitPreset) {
   try {
     webBar.startProgress("left");
     webBar.startProgress("right");
-    const headerEl = document.querySelector("header") as any;
-    headerEl?.setLoading?.(true);
+    titlebar?.setLoading?.(true);
 
     await ipc.spawnSplit(
       preset.left_url,
@@ -214,18 +235,12 @@ async function handleSpawnPreset(preset: SplitPreset) {
       initialZoom
     );
     isViewOpen = true;
-
-    const mainCanvas = document.getElementById("main-canvas");
-    if (mainCanvas) {
-      mainCanvas.classList.add("hidden");
-    }
+    hideMainCanvas();
 
     webBar.setSplitMode(leftTitle, rightTitle, 0.5);
     webBar.setZoomLevel(initialZoom, "left");
     webBar.setZoomLevel(initialZoom, "right");
     webBar.show();
-    headerEl?.setZoom?.(initialZoom);
-    headerEl?.setZoomVisible?.(true);
     updateShieldForTab(activeTab);
   } catch (e) {
     console.error("Failed to spawn preset:", e);
@@ -234,7 +249,47 @@ async function handleSpawnPreset(preset: SplitPreset) {
   }
 }
 
-async function handleSearch(query: string, engineId: string, forceNewTab = false) {
+async function openNewSingleTab(targetUrl: string, displayTitle: string, omnibarText: string) {
+  if (isSpawning) {
+    console.warn("[YoonSpace] Spawn single view ignored: already initializing a view");
+    return;
+  }
+  isSpawning = true;
+
+  const initialZoom = currentConfig.default_zoom || 1.0;
+  activeTab = {
+    id: "tab-" + Date.now(),
+    title: displayTitle,
+    url: targetUrl,
+    query: omnibarText,
+    isSplit: false,
+    zoomLevel: initialZoom,
+  };
+
+  dock.addTab(activeTab);
+  dock.setActiveTabId(activeTab.id);
+
+  try {
+    webBar.startProgress("single");
+    titlebar?.setLoading?.(true);
+
+    await ipc.spawnSingleView(targetUrl, getSplitBounds(), activeTab.id, initialZoom);
+    isViewOpen = true;
+    hideMainCanvas();
+
+    webBar.setSingleMode(displayTitle);
+    webBar.setZoomLevel(initialZoom, "single");
+    webBar.show();
+    setOmnibarText(omnibarText);
+    updateShieldForTab(activeTab);
+  } catch (e) {
+    console.error("Failed to spawn single view:", e);
+  } finally {
+    isSpawning = false;
+  }
+}
+
+function closeOverlayPages() {
   if (isSettingsOpen) {
     isSettingsOpen = false;
     settingsPage?.hide();
@@ -243,6 +298,19 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     historyPage?.hide(undefined, true);
     isHistoryOpen = false;
   }
+}
+
+function resetWelcomeInput() {
+  setOmnibarText("");
+  const welcomeInput = document.getElementById("engineerOmniInput") as HTMLInputElement | null;
+  if (welcomeInput) {
+    welcomeInput.value = "";
+    welcomeInput.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
+async function handleSearch(query: string, engineId: string, forceNewTab = false) {
+  closeOverlayPages();
   const targetUrl = normalizeUrl(query, engineId);
   const displayTitle = deriveTitleFromInput(query);
   recordSearchHistory(query, targetUrl, displayTitle);
@@ -257,9 +325,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     dock.updateTabUrl(activeTab.id, targetUrl);
     webBar.setSingleMode(displayTitle);
     webBar.startProgress("single");
-    const headerEl = document.querySelector("header") as any;
-    headerEl?.setLoading?.(true);
-
+    titlebar?.setLoading?.(true);
     setOmnibarText(query);
 
     try {
@@ -286,8 +352,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     activeTab.title = combined;
     dock.updateTabTitle(activeTab.id, combined, activeTab.leftTitle, activeTab.rightTitle);
     webBar.startProgress(pane);
-    const headerEl = document.querySelector("header") as any;
-    headerEl?.setLoading?.(true);
+    titlebar?.setLoading?.(true);
     setOmnibarText(targetUrl);
 
     try {
@@ -299,56 +364,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     return;
   }
 
-  if (isSpawning) {
-    console.warn("[YoonSpace] Spawn single view ignored: already initializing a view");
-    return;
-  }
-  isSpawning = true;
-
-  const tabId = "tab-" + Date.now();
-
-  const initialZoom = currentConfig.default_zoom || 1.0;
-  activeTab = {
-    id: tabId,
-    title: displayTitle,
-    url: targetUrl,
-    query: query,
-    isSplit: false,
-    zoomLevel: initialZoom,
-  };
-
-  dock.addTab(activeTab);
-  dock.setActiveTabId(activeTab.id);
-
-  const bounds = getSplitBounds();
-
-  try {
-    webBar.startProgress("single");
-    const headerEl = document.querySelector("header") as any;
-    headerEl?.setLoading?.(true);
-
-    await ipc.spawnSingleView(targetUrl, bounds, activeTab.id, initialZoom);
-    isViewOpen = true;
-
-    const mainCanvas = document.getElementById("main-canvas");
-    if (mainCanvas) {
-      mainCanvas.classList.add("hidden");
-    }
-
-    webBar.setSingleMode(displayTitle);
-    webBar.setZoomLevel(initialZoom, "single");
-    webBar.show();
-    headerEl?.setZoom?.(initialZoom);
-    headerEl?.setZoomVisible?.(true);
-
-    setOmnibarText(query);
-
-    updateShieldForTab(activeTab);
-  } catch (e) {
-    console.error("Failed to spawn single view:", e);
-  } finally {
-    isSpawning = false;
-  }
+  await openNewSingleTab(targetUrl, displayTitle, query);
 }
 
 async function refreshTelemetry() {
@@ -375,8 +391,7 @@ async function handleCloseTab(tabId: string) {
 
   try {
     await ipc.closeTab(tabId);
-    setTimeout(refreshTelemetry, 100);
-    setTimeout(refreshTelemetry, 300);
+    scheduleTelemetryRefresh();
   } catch (e) {
     console.error("Failed to close webview on tab close:", e);
   }
@@ -397,18 +412,8 @@ async function handleCloseTab(tabId: string) {
 
     // No tabs remain: return to Welcome screen
     updateShieldForTab(null);
-    const mainCanvas = document.getElementById("main-canvas");
-    if (mainCanvas) {
-      mainCanvas.classList.remove("hidden");
-    }
-
-    setOmnibarText("");
-    const welcomeInput = document.getElementById("engineerOmniInput") as HTMLInputElement | null;
-    if (welcomeInput) {
-      welcomeInput.value = "";
-      welcomeInput.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-
+    showMainCanvas();
+    resetWelcomeInput();
     dock.setActiveTabId(null);
   }
 }
@@ -422,10 +427,14 @@ async function handleCloseWeb() {
   }
 }
 
-// User clicked Minimize on Left pane of dual split view
-async function handleMinimizeLeft() {
-  if (!activeTab || !activeTab.isSplit || !activeTab.leftUrl || !activeTab.rightUrl) {
-    await handleMinimizeWeb();
+async function collapseSplitPane(paneToRemove: "left" | "right", keepRemovedAsTab: boolean) {
+  const removedUrl = paneToRemove === "left" ? activeTab?.leftUrl : activeTab?.rightUrl;
+  const removedTitle = paneToRemove === "left" ? activeTab?.leftTitle : activeTab?.rightTitle;
+  const remainingUrl = paneToRemove === "left" ? activeTab?.rightUrl : activeTab?.leftUrl;
+  const remainingTitle = (paneToRemove === "left" ? activeTab?.rightTitle : activeTab?.leftTitle) || "Web View";
+
+  if (!activeTab || !activeTab.isSplit || !remainingUrl || (keepRemovedAsTab && !removedUrl)) {
+    await (keepRemovedAsTab ? handleMinimizeWeb() : handleCloseWeb());
     return;
   }
 
@@ -433,16 +442,15 @@ async function handleMinimizeLeft() {
   isSpawning = true;
 
   const tabId = activeTab.id;
-  const leftTab: MinimizedTab = {
-    id: "tab-" + Date.now(),
-    title: activeTab.leftTitle || "Web Tab",
-    url: activeTab.leftUrl,
-    isSplit: false,
-  };
-  dock.addTab(leftTab);
-
-  const remainingUrl = activeTab.rightUrl;
-  const remainingTitle = activeTab.rightTitle || "Web View";
+  const targetPaneTabId = keepRemovedAsTab ? `tab-${Date.now()}` : `close-${Date.now()}`;
+  if (keepRemovedAsTab && removedUrl) {
+    dock.addTab({
+      id: targetPaneTabId,
+      title: removedTitle || "Web Tab",
+      url: removedUrl,
+      isSplit: false,
+    });
+  }
 
   activeTab.isSplit = false;
   activeTab.url = remainingUrl;
@@ -457,180 +465,20 @@ async function handleMinimizeLeft() {
   dock.setActiveTabId(activeTab.id);
 
   const bounds = getSplitBounds();
-
   try {
-    const minimized = await ipc.minimizeSplitPane(tabId, "left", leftTab.id, bounds);
-    if (!minimized) {
+    const minimized = await ipc.minimizeSplitPane(tabId, paneToRemove, targetPaneTabId, bounds);
+    if (minimized && !keepRemovedAsTab) {
+      await ipc.closeTab(targetPaneTabId);
+    } else if (!minimized) {
       await ipc.closeTab(tabId);
       await ipc.spawnSingleView(remainingUrl, bounds, activeTab.id);
     }
     webBar.setSingleMode(remainingTitle);
-
     setOmnibarText(remainingUrl);
-
     updateShieldForTab(activeTab);
-    setTimeout(refreshTelemetry, 100);
-    setTimeout(refreshTelemetry, 300);
+    scheduleTelemetryRefresh();
   } catch (e) {
-    console.error("Failed to minimize left tab:", e);
-  } finally {
-    isSpawning = false;
-  }
-}
-
-// User clicked Close on Left pane of dual split view -> closes left pane, Right goes full
-async function handleCloseLeft() {
-  if (!activeTab || !activeTab.isSplit || !activeTab.rightUrl) {
-    await handleCloseWeb();
-    return;
-  }
-
-  if (isSpawning) return;
-  isSpawning = true;
-
-  const tabId = activeTab.id;
-  const remainingUrl = activeTab.rightUrl;
-  const remainingTitle = activeTab.rightTitle || "Web View";
-
-  activeTab.isSplit = false;
-  activeTab.url = remainingUrl;
-  activeTab.title = remainingTitle;
-  delete activeTab.leftUrl;
-  delete activeTab.rightUrl;
-  delete activeTab.leftTitle;
-  delete activeTab.rightTitle;
-  delete activeTab.splitRatio;
-
-  dock.addTab(activeTab);
-  dock.setActiveTabId(activeTab.id);
-
-  const bounds = getSplitBounds();
-
-  try {
-    const tempCloseId = "close-" + Date.now();
-    const minimized = await ipc.minimizeSplitPane(tabId, "left", tempCloseId, bounds);
-    if (minimized) {
-      await ipc.closeTab(tempCloseId);
-    } else {
-      await ipc.closeTab(tabId);
-      await ipc.spawnSingleView(remainingUrl, bounds, activeTab.id);
-    }
-    webBar.setSingleMode(remainingTitle);
-
-    setOmnibarText(remainingUrl);
-
-    updateShieldForTab(activeTab);
-    setTimeout(refreshTelemetry, 100);
-    setTimeout(refreshTelemetry, 300);
-  } catch (e) {
-    console.error("Failed to convert split to single on close left:", e);
-  } finally {
-    isSpawning = false;
-  }
-}
-
-// User clicked Minimize on Right pane of dual split view
-async function handleMinimizeRight() {
-  if (!activeTab || !activeTab.isSplit || !activeTab.leftUrl || !activeTab.rightUrl) {
-    await handleMinimizeWeb();
-    return;
-  }
-
-  if (isSpawning) return;
-  isSpawning = true;
-
-  const tabId = activeTab.id;
-  const rightTab: MinimizedTab = {
-    id: "tab-" + Date.now(),
-    title: activeTab.rightTitle || "Web Tab",
-    url: activeTab.rightUrl,
-    isSplit: false,
-  };
-  dock.addTab(rightTab);
-
-  const remainingUrl = activeTab.leftUrl;
-  const remainingTitle = activeTab.leftTitle || "Web View";
-
-  activeTab.isSplit = false;
-  activeTab.url = remainingUrl;
-  activeTab.title = remainingTitle;
-  delete activeTab.leftUrl;
-  delete activeTab.rightUrl;
-  delete activeTab.leftTitle;
-  delete activeTab.rightTitle;
-  delete activeTab.splitRatio;
-
-  dock.addTab(activeTab);
-  dock.setActiveTabId(activeTab.id);
-
-  const bounds = getSplitBounds();
-
-  try {
-    const minimized = await ipc.minimizeSplitPane(tabId, "right", rightTab.id, bounds);
-    if (!minimized) {
-      await ipc.closeTab(tabId);
-      await ipc.spawnSingleView(remainingUrl, bounds, activeTab.id);
-    }
-    webBar.setSingleMode(remainingTitle);
-
-    setOmnibarText(remainingUrl);
-
-    updateShieldForTab(activeTab);
-    setTimeout(refreshTelemetry, 100);
-    setTimeout(refreshTelemetry, 300);
-  } catch (e) {
-    console.error("Failed to minimize right tab:", e);
-  } finally {
-    isSpawning = false;
-  }
-}
-
-// User clicked Close on Right pane of dual split view -> closes right pane, Left goes full
-async function handleCloseRight() {
-  if (!activeTab || !activeTab.isSplit || !activeTab.leftUrl) {
-    await handleCloseWeb();
-    return;
-  }
-
-  if (isSpawning) return;
-  isSpawning = true;
-
-  const tabId = activeTab.id;
-  const remainingUrl = activeTab.leftUrl;
-  const remainingTitle = activeTab.leftTitle || "Web View";
-
-  activeTab.isSplit = false;
-  activeTab.url = remainingUrl;
-  activeTab.title = remainingTitle;
-  delete activeTab.leftUrl;
-  delete activeTab.rightUrl;
-  delete activeTab.leftTitle;
-  delete activeTab.rightTitle;
-  delete activeTab.splitRatio;
-
-  dock.addTab(activeTab);
-  dock.setActiveTabId(activeTab.id);
-
-  const bounds = getSplitBounds();
-
-  try {
-    const tempCloseId = "close-" + Date.now();
-    const minimized = await ipc.minimizeSplitPane(tabId, "right", tempCloseId, bounds);
-    if (minimized) {
-      await ipc.closeTab(tempCloseId);
-    } else {
-      await ipc.closeTab(tabId);
-      await ipc.spawnSingleView(remainingUrl, bounds, activeTab.id);
-    }
-    webBar.setSingleMode(remainingTitle);
-
-    setOmnibarText(remainingUrl);
-
-    updateShieldForTab(activeTab);
-    setTimeout(refreshTelemetry, 100);
-    setTimeout(refreshTelemetry, 300);
-  } catch (e) {
-    console.error("Failed to convert split to single on close right:", e);
+    console.error(`Failed to ${keepRemovedAsTab ? "minimize" : "close"} ${paneToRemove} pane:`, e);
   } finally {
     isSpawning = false;
   }
@@ -638,14 +486,7 @@ async function handleCloseRight() {
 
 // User clicked on a tab on the sidebar dock -> restores / activates it
 async function handleRestoreTab(tab: MinimizedTab) {
-  if (isSettingsOpen) {
-    isSettingsOpen = false;
-    settingsPage?.hide();
-  }
-  if (isHistoryOpen) {
-    historyPage?.hide(undefined, true);
-    isHistoryOpen = false;
-  }
+  closeOverlayPages();
   activeTab = tab;
   dock.setActiveTabId(tab.id);
 
@@ -654,11 +495,7 @@ async function handleRestoreTab(tab: MinimizedTab) {
   try {
     const shown = await ipc.showTabView(tab.id, bounds);
     if (!shown) {
-      webBar.resetProgress();
-    const headerEl = document.querySelector("header") as any;
-    headerEl?.setLoading?.(false);
-
-    if (tab.isSplit && tab.leftUrl && tab.rightUrl) {
+      if (tab.isSplit && tab.leftUrl && tab.rightUrl) {
         await ipc.spawnSplit(tab.leftUrl, tab.rightUrl, bounds, tab.id);
       } else {
         await ipc.spawnSingleView(tab.url || "", bounds, tab.id);
@@ -666,8 +503,7 @@ async function handleRestoreTab(tab: MinimizedTab) {
     }
 
     webBar.resetProgress();
-    const headerEl = document.querySelector("header") as any;
-    headerEl?.setLoading?.(false);
+    titlebar?.setLoading?.(false);
 
     const tabZoom = tab.zoomLevel ?? currentConfig.default_zoom ?? 1.0;
     if (tab.isSplit && tab.leftUrl && tab.rightUrl) {
@@ -687,18 +523,10 @@ async function handleRestoreTab(tab: MinimizedTab) {
       webBar.setZoomLevel(tabZoom, "single");
       webBar.show();
     }
-    headerEl?.setZoom?.(tabZoom);
-    headerEl?.setZoomVisible?.(true);
 
     isViewOpen = true;
-
-    const mainCanvas = document.getElementById("main-canvas");
-    if (mainCanvas) {
-      mainCanvas.classList.add("hidden");
-    }
-
+    hideMainCanvas();
     setOmnibarText(tab.url || tab.query || tab.title || "");
-
     updateShieldForTab(tab);
   } catch (e) {
     console.error("Failed to restore tab:", e);
@@ -771,48 +599,68 @@ async function handleTabDragCancel() {
   }
 }
 
+async function finalizeSplitMerge(
+  targetTab: MinimizedTab,
+  otherTabId: string,
+  otherPane: "left" | "right",
+  leftUrl: string,
+  rightUrl: string,
+  leftTitle: string,
+  rightTitle: string
+) {
+  const bounds = getSplitBounds();
+  const merged = await ipc.mergeTabsToSplit(targetTab.id, otherTabId, otherPane, bounds);
+  if (!merged) {
+    try {
+      await ipc.closeTab(otherTabId);
+    } catch {}
+    try {
+      await ipc.closeTab(targetTab.id);
+    } catch {}
+    await ipc.spawnSplit(leftUrl, rightUrl, bounds, targetTab.id);
+  }
+  await ipc.setDragMode(false);
+  activeTab = targetTab;
+  dock.setActiveTabId(targetTab.id);
+  isViewOpen = true;
+  hideMainCanvas();
+  webBar.setSplitMode(leftTitle, rightTitle, 0.5);
+  webBar.show();
+  updateShieldForTab(targetTab);
+  scheduleTelemetryRefresh();
+}
+
 async function handleSplitWithActive(draggedTab: MinimizedTab, pane: "left" | "right") {
   isDropHandled = true;
-  if (!activeTab || activeTab.id === draggedTab.id) {
-    await ipc.setDragMode(false);
-    return;
-  }
-
-  if (isSpawning) {
+  if (!activeTab || activeTab.id === draggedTab.id || isSpawning) {
     await ipc.setDragMode(false);
     return;
   }
   isSpawning = true;
-
   dragOverlay.hide();
 
   const leftTab = pane === "left" ? draggedTab : activeTab;
   const rightTab = pane === "left" ? activeTab : draggedTab;
-
   const leftUrl = getTabEffectiveUrl(leftTab, "left");
   const leftTitle = getTabEffectiveTitle(leftTab, "left");
   const rightUrl = getTabEffectiveUrl(rightTab, "right");
   const rightTitle = getTabEffectiveTitle(rightTab, "right");
 
-  // Remove dragged tab from dock
   dock.removeTab(draggedTab.id);
 
-  // If activeTab was already a split view, preserve replaced pane back to dock
   if (activeTab.isSplit) {
     const replacedUrl = pane === "left" ? activeTab.leftUrl : activeTab.rightUrl;
     const replacedTitle = pane === "left" ? activeTab.leftTitle : activeTab.rightTitle;
     if (replacedUrl) {
-      const savedTab: MinimizedTab = {
+      dock.addTab({
         id: "tab-" + Date.now(),
         title: replacedTitle || "Web View",
         url: replacedUrl,
         isSplit: false,
-      };
-      dock.addTab(savedTab);
+      });
     }
   }
 
-  // Update activeTab to be a split tab
   activeTab.isSplit = true;
   activeTab.leftUrl = leftUrl;
   activeTab.leftTitle = leftTitle;
@@ -820,35 +668,10 @@ async function handleSplitWithActive(draggedTab: MinimizedTab, pane: "left" | "r
   activeTab.rightTitle = rightTitle;
   activeTab.title = `${leftTitle} | ${rightTitle}`;
   activeTab.splitRatio = 0.5;
-
   dock.addTab(activeTab);
-  dock.setActiveTabId(activeTab.id);
 
-  const bounds = getSplitBounds();
   try {
-    const merged = await ipc.mergeTabsToSplit(activeTab.id, draggedTab.id, pane, bounds);
-    if (!merged) {
-      try {
-        await ipc.closeTab(draggedTab.id);
-      } catch {}
-      try {
-        await ipc.closeTab(activeTab.id);
-      } catch {}
-      await ipc.spawnSplit(leftUrl, rightUrl, bounds, activeTab.id);
-    }
-    await ipc.setDragMode(false);
-    isViewOpen = true;
-
-    const mainCanvas = document.getElementById("main-canvas");
-    if (mainCanvas) {
-      mainCanvas.classList.add("hidden");
-    }
-
-    webBar.setSplitMode(leftTitle, rightTitle, 0.5);
-    webBar.show();
-    updateShieldForTab(activeTab);
-    setTimeout(refreshTelemetry, 100);
-    setTimeout(refreshTelemetry, 300);
+    await finalizeSplitMerge(activeTab, draggedTab.id, pane, leftUrl, rightUrl, leftTitle, rightTitle);
   } catch (e) {
     console.error("Failed to spawn split view from drag:", e);
   } finally {
@@ -858,22 +681,19 @@ async function handleSplitWithActive(draggedTab: MinimizedTab, pane: "left" | "r
 
 async function handleTabDropOnTab(sourceTabId: string, targetTabId: string) {
   isDropHandled = true;
-  if (sourceTabId === targetTabId) return;
+  if (sourceTabId === targetTabId || isSpawning) return;
 
   const sourceTab = dock.getTab(sourceTabId);
   const targetTab = dock.getTab(targetTabId);
   if (!sourceTab || !targetTab) return;
 
-  if (isSpawning) return;
   isSpawning = true;
-
   const leftUrl = getTabEffectiveUrl(targetTab, "left");
   const leftTitle = getTabEffectiveTitle(targetTab, "left");
   const rightUrl = getTabEffectiveUrl(sourceTab, "right");
   const rightTitle = getTabEffectiveTitle(sourceTab, "right");
 
   dock.removeTab(sourceTabId);
-
   targetTab.isSplit = true;
   targetTab.leftUrl = leftUrl;
   targetTab.leftTitle = leftTitle;
@@ -881,39 +701,11 @@ async function handleTabDropOnTab(sourceTabId: string, targetTabId: string) {
   targetTab.rightTitle = rightTitle;
   targetTab.title = `${leftTitle} | ${rightTitle}`;
   targetTab.splitRatio = 0.5;
-
   dock.addTab(targetTab);
-
   dragOverlay.hide();
 
-  const bounds = getSplitBounds();
   try {
-    const merged = await ipc.mergeTabsToSplit(targetTab.id, sourceTab.id, "right", bounds);
-    if (!merged) {
-      try {
-        await ipc.closeTab(sourceTab.id);
-      } catch {}
-      try {
-        await ipc.closeTab(targetTab.id);
-      } catch {}
-      await ipc.spawnSplit(leftUrl, rightUrl, bounds, targetTab.id);
-    }
-    await ipc.setDragMode(false);
-
-    activeTab = targetTab;
-    dock.setActiveTabId(targetTab.id);
-    isViewOpen = true;
-
-    const mainCanvas = document.getElementById("main-canvas");
-    if (mainCanvas) {
-      mainCanvas.classList.add("hidden");
-    }
-
-    webBar.setSplitMode(leftTitle, rightTitle, 0.5);
-    webBar.show();
-    updateShieldForTab(targetTab);
-    setTimeout(refreshTelemetry, 100);
-    setTimeout(refreshTelemetry, 300);
+    await finalizeSplitMerge(targetTab, sourceTab.id, "right", leftUrl, rightUrl, leftTitle, rightTitle);
   } catch (e) {
     console.error("Failed to merge dropped tabs:", e);
   } finally {
@@ -938,125 +730,40 @@ async function handleHomeClick() {
   if (wasViewOpen) {
     try {
       await ipc.hideWebviews();
-      setTimeout(refreshTelemetry, 100);
-      setTimeout(refreshTelemetry, 300);
+      scheduleTelemetryRefresh();
     } catch (e) {
       console.error("Failed to hide webviews on workspace click:", e);
     }
 
     webBar.hide();
-    const headerEl = document.querySelector("header") as any;
-    headerEl?.setZoomVisible?.(false);
     updateShieldForTab(null);
   }
 
-  const showWelcome = () => {
-    const mainCanvas = document.getElementById("main-canvas");
-    if (mainCanvas) {
-      mainCanvas.classList.add("transition-opacity", "duration-200", "ease-out", "opacity-0");
-      mainCanvas.classList.remove("hidden");
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          mainCanvas.classList.remove("opacity-0");
-          mainCanvas.classList.add("opacity-100");
-        });
-      });
-    }
-  };
-
   if (wasSettingsOpen) {
-    settingsPage?.hide(showWelcome);
+    settingsPage?.hide(showMainCanvas);
   } else if (wasHistoryOpen) {
-    historyPage?.hide(showWelcome);
+    historyPage?.hide(showMainCanvas);
   } else {
-    showWelcome();
+    showMainCanvas();
   }
 
-  setOmnibarText("");
-  const welcomeInput = document.getElementById("engineerOmniInput") as HTMLInputElement | null;
-  if (welcomeInput) {
-    welcomeInput.value = "";
-    welcomeInput.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-
+  resetWelcomeInput();
   dock.setActiveTabId(null);
 }
 
-// Open a bookmarked URL in a dedicated new tab (or switch to Settings off first)
+// Open a bookmarked URL in a dedicated new tab (or switch Settings/History off first)
 async function handleOpenBookmark(rawUrl: string, title?: string) {
-  if (isSettingsOpen) {
-    isSettingsOpen = false;
-    settingsPage?.hide();
-  }
-  if (isHistoryOpen) {
-    historyPage?.hide(undefined, true);
-    isHistoryOpen = false;
-  }
-  if (isSpawning) {
-    console.warn("[YoonSpace] Open bookmark ignored: already initializing a view");
-    return;
-  }
-  isSpawning = true;
+  closeOverlayPages();
 
   const targetUrl = normalizeUrlForCache(rawUrl);
   const displayTitle = title?.trim() || deriveTitleFromInput(targetUrl);
   recordSearchHistory(targetUrl, targetUrl, displayTitle);
-  const tabId = "tab-" + Date.now();
-
-  const initialZoom = currentConfig.default_zoom || 1.0;
-  activeTab = {
-    id: tabId,
-    title: displayTitle,
-    url: targetUrl,
-    query: targetUrl,
-    isSplit: false,
-    zoomLevel: initialZoom,
-  };
-
-  dock.addTab(activeTab);
-  dock.setActiveTabId(activeTab.id);
-
-  const bounds = getSplitBounds();
-
-  try {
-    webBar.startProgress("single");
-    const headerEl = document.querySelector("header") as any;
-    headerEl?.setLoading?.(true);
-
-    await ipc.spawnSingleView(targetUrl, bounds, activeTab.id, initialZoom);
-    isViewOpen = true;
-
-    const mainCanvas = document.getElementById("main-canvas");
-    if (mainCanvas) {
-      mainCanvas.classList.add("hidden");
-    }
-
-    webBar.setSingleMode(displayTitle);
-    webBar.setZoomLevel(initialZoom, "single");
-    webBar.show();
-    headerEl?.setZoom?.(initialZoom);
-    headerEl?.setZoomVisible?.(true);
-    setOmnibarText(targetUrl);
-    updateShieldForTab(activeTab);
-  } catch (e) {
-    console.error("Failed to open bookmark:", e);
-  } finally {
-    isSpawning = false;
-  }
+  await openNewSingleTab(targetUrl, displayTitle, targetUrl);
 }
 
 async function startTelemetryLoop() {
-  const ramBadge = document.getElementById("telemetry-ram");
-
-  const update = async () => {
-    const stats = await ipc.getTelemetry();
-    if (ramBadge) {
-      ramBadge.textContent = `${stats.total_rss_mb.toFixed(0)} MB RAM`;
-    }
-  };
-
-  await update();
-  setInterval(update, 2000);
+  await refreshTelemetry();
+  setInterval(refreshTelemetry, 2000);
 }
 
 window.addEventListener("resize", () => {
@@ -1076,20 +783,14 @@ async function handleOpenSettings() {
   if (isViewOpen) {
     try {
       await ipc.hideWebviews();
-      setTimeout(refreshTelemetry, 100);
-      setTimeout(refreshTelemetry, 300);
+      scheduleTelemetryRefresh();
     } catch (e) {
       console.error("Failed to hide webviews for settings page:", e);
     }
   }
 
   webBar.hide();
-
-  const mainCanvas = document.getElementById("main-canvas");
-  if (mainCanvas) {
-    mainCanvas.classList.add("hidden");
-  }
-
+  hideMainCanvas();
   dock.setActiveTabId("settings");
   settingsPage.show();
 }
@@ -1104,11 +805,9 @@ async function handleBackFromSettings() {
     isViewOpen = true;
     webBar.show();
     dock.setActiveTabId(activeTab.id);
-    const bounds = getSplitBounds();
     try {
-      await ipc.showTabView(activeTab.id, bounds);
-      setTimeout(refreshTelemetry, 100);
-      setTimeout(refreshTelemetry, 300);
+      await ipc.showTabView(activeTab.id, getSplitBounds());
+      scheduleTelemetryRefresh();
     } catch (e) {
       console.error("Failed to restore active tab from settings:", e);
     }
@@ -1116,19 +815,7 @@ async function handleBackFromSettings() {
     isViewOpen = false;
     webBar.hide();
     dock.setActiveTabId(null);
-    settingsPage.hide(() => {
-      const mainCanvas = document.getElementById("main-canvas");
-      if (mainCanvas) {
-        mainCanvas.classList.add("transition-opacity", "duration-200", "ease-out", "opacity-0");
-        mainCanvas.classList.remove("hidden");
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            mainCanvas.classList.remove("opacity-0");
-            mainCanvas.classList.add("opacity-100");
-          });
-        });
-      }
-    });
+    settingsPage.hide(showMainCanvas);
   }
 }
 
@@ -1148,8 +835,7 @@ async function handleOpenHistory(fromSettings = true) {
       previousViewBeforeHistory = "tab";
       try {
         await ipc.hideWebviews();
-        setTimeout(refreshTelemetry, 100);
-        setTimeout(refreshTelemetry, 300);
+        scheduleTelemetryRefresh();
       } catch (e) {
         console.error("Failed to hide webviews before opening history:", e);
       }
@@ -1159,12 +845,7 @@ async function handleOpenHistory(fromSettings = true) {
 
     isViewOpen = false;
     webBar.hide();
-
-    const mainCanvas = document.getElementById("main-canvas");
-    if (mainCanvas) {
-      mainCanvas.classList.add("hidden");
-    }
-
+    hideMainCanvas();
     dock.setActiveTabId("settings");
     historyPage?.show();
   }
@@ -1185,11 +866,9 @@ async function handleBackFromHistory() {
     isViewOpen = true;
     webBar.show();
     dock.setActiveTabId(activeTab.id);
-    const bounds = getSplitBounds();
     try {
-      await ipc.showTabView(activeTab.id, bounds);
-      setTimeout(refreshTelemetry, 100);
-      setTimeout(refreshTelemetry, 300);
+      await ipc.showTabView(activeTab.id, getSplitBounds());
+      scheduleTelemetryRefresh();
     } catch (e) {
       console.error("Failed to restore active tab from history:", e);
     }
@@ -1197,19 +876,7 @@ async function handleBackFromHistory() {
     isViewOpen = false;
     webBar.hide();
     dock.setActiveTabId(null);
-    historyPage?.hide(() => {
-      const mainCanvas = document.getElementById("main-canvas");
-      if (mainCanvas) {
-        mainCanvas.classList.add("transition-opacity", "duration-200", "ease-out", "opacity-0");
-        mainCanvas.classList.remove("hidden");
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            mainCanvas.classList.remove("opacity-0");
-            mainCanvas.classList.add("opacity-100");
-          });
-        });
-      }
-    });
+    historyPage?.hide(showMainCanvas);
   }
 }
 
@@ -1230,7 +897,7 @@ async function init() {
       } else {
         webBar.startProgress("single");
       }
-      (titlebar as any).setLoading?.(true);
+      titlebar?.setLoading?.(true);
       ipc.goBack(activeTab.id);
     }
   };
@@ -1242,7 +909,7 @@ async function init() {
       } else {
         webBar.startProgress("single");
       }
-      (titlebar as any).setLoading?.(true);
+      titlebar?.setLoading?.(true);
       ipc.goForward(activeTab.id);
     }
   };
@@ -1255,7 +922,7 @@ async function init() {
       } else {
         webBar.startProgress("single");
       }
-      (titlebar as any).setLoading?.(true);
+      titlebar?.setLoading?.(true);
       ipc.reload(activeTab.id);
     }
   };
@@ -1278,77 +945,59 @@ async function init() {
     dragOverlay?.updateBounds(getSplitBounds());
   };
 
-  const handlePerformanceToggle = (isOpen?: boolean) => {
-    isPerformanceOpen = typeof isOpen === "boolean" ? isOpen : !isPerformanceOpen;
-    if (isPerformanceOpen) {
-      if (isMediaOpen) {
-        mediaController?.hide();
-        isMediaOpen = false;
-        dock?.setMediaActive(false);
-      }
-      if (isBookmarkOpen) {
-        bookmarksController?.hide();
-        isBookmarkOpen = false;
-        dock?.setBookmarkActive(false);
-      }
-      performanceController?.show();
-      dock?.setPerformanceActive(true);
-    } else {
-      performanceController?.hide();
-      dock?.setPerformanceActive(false);
-    }
-    updateLayoutOffset();
-  };
+  const toggleLeftDrawer = (which: "performance" | "media" | "bookmark", isOpen?: boolean) => {
+    const next =
+      typeof isOpen === "boolean"
+        ? isOpen
+        : !(which === "performance" ? isPerformanceOpen : which === "media" ? isMediaOpen : isBookmarkOpen);
 
-  const handleMediaToggle = (isOpen?: boolean) => {
-    isMediaOpen = typeof isOpen === "boolean" ? isOpen : !isMediaOpen;
-    if (isMediaOpen) {
-      if (isPerformanceOpen) {
+    if (next) {
+      if (which !== "performance" && isPerformanceOpen) {
         performanceController?.hide();
         isPerformanceOpen = false;
         dock?.setPerformanceActive(false);
       }
-      if (isBookmarkOpen) {
-        bookmarksController?.hide();
-        isBookmarkOpen = false;
-        dock?.setBookmarkActive(false);
-      }
-      mediaController?.show();
-      dock?.setMediaActive(true);
-    } else {
-      mediaController?.hide();
-      dock?.setMediaActive(false);
-    }
-    updateLayoutOffset();
-  };
-
-  const handleBookmarkToggle = (isOpen?: boolean) => {
-    isBookmarkOpen = typeof isOpen === "boolean" ? isOpen : !isBookmarkOpen;
-    if (isBookmarkOpen) {
-      if (isPerformanceOpen) {
-        performanceController?.hide();
-        isPerformanceOpen = false;
-        dock?.setPerformanceActive(false);
-      }
-      if (isMediaOpen) {
+      if (which !== "media" && isMediaOpen) {
         mediaController?.hide();
         isMediaOpen = false;
         dock?.setMediaActive(false);
       }
-      bookmarksController?.updateActiveSite(isViewOpen ? activeTab : null, isViewOpen);
-      bookmarksController?.show();
-      dock?.setBookmarkActive(true);
+      if (which !== "bookmark" && isBookmarkOpen) {
+        bookmarksController?.hide();
+        isBookmarkOpen = false;
+        dock?.setBookmarkActive(false);
+      }
+    }
+
+    if (which === "performance") {
+      isPerformanceOpen = next;
+      next ? performanceController?.show() : performanceController?.hide();
+      dock?.setPerformanceActive(next);
+    } else if (which === "media") {
+      isMediaOpen = next;
+      next ? mediaController?.show() : mediaController?.hide();
+      dock?.setMediaActive(next);
     } else {
-      bookmarksController?.hide();
-      dock?.setBookmarkActive(false);
+      isBookmarkOpen = next;
+      if (next) {
+        bookmarksController?.updateActiveSite(isViewOpen ? activeTab : null, isViewOpen);
+        bookmarksController?.show();
+      } else {
+        bookmarksController?.hide();
+      }
+      dock?.setBookmarkActive(next);
     }
     updateLayoutOffset();
   };
+
+  const handlePerformanceToggle = (isOpen?: boolean) => toggleLeftDrawer("performance", isOpen);
+  const handleMediaToggle = (isOpen?: boolean) => toggleLeftDrawer("media", isOpen);
+  const handleBookmarkToggle = (isOpen?: boolean) => toggleLeftDrawer("bookmark", isOpen);
 
   const handleShieldToggle = (isOpen: boolean) => {
     isShieldOpen = isOpen;
     if (isShieldOpen && isDownloadOpen) {
-      (titlebar as any).downloadController?.hideDrawer();
+      titlebar.downloadController?.hideDrawer();
       isDownloadOpen = false;
     }
     updateLayoutOffset();
@@ -1357,31 +1006,21 @@ async function init() {
   const handleDownloadToggle = (isOpen: boolean) => {
     isDownloadOpen = isOpen;
     if (isDownloadOpen && isShieldOpen) {
-      (titlebar as any).shieldController?.closePopover();
+      titlebar.shieldController?.closePopover();
       isShieldOpen = false;
     }
     updateLayoutOffset();
   };
 
-  const handleZoomIn = async (pane?: "single" | "left" | "right") => {
+  const applyZoom = async (action: "in" | "out" | "reset", pane?: "single" | "left" | "right") => {
     if (!activeTab) return;
-    const newZoom = await ipc.zoomIn(activeTab.id, pane);
-    if (pane === "left") {
-      activeTab.leftZoomLevel = newZoom;
-      webBar.setZoomLevel(newZoom, "left");
-    } else if (pane === "right") {
-      activeTab.rightZoomLevel = newZoom;
-      webBar.setZoomLevel(newZoom, "right");
-    } else {
-      activeTab.zoomLevel = newZoom;
-      webBar.setZoomLevel(newZoom, "single");
-      (titlebar as any)?.setZoom?.(newZoom);
-    }
-  };
+    const newZoom =
+      action === "in"
+        ? await ipc.zoomIn(activeTab.id, pane)
+        : action === "out"
+          ? await ipc.zoomOut(activeTab.id, pane)
+          : await ipc.resetZoom(activeTab.id, pane);
 
-  const handleZoomOut = async (pane?: "single" | "left" | "right") => {
-    if (!activeTab) return;
-    const newZoom = await ipc.zoomOut(activeTab.id, pane);
     if (pane === "left") {
       activeTab.leftZoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "left");
@@ -1391,30 +1030,12 @@ async function init() {
     } else {
       activeTab.zoomLevel = newZoom;
       webBar.setZoomLevel(newZoom, "single");
-      (titlebar as any)?.setZoom?.(newZoom);
-    }
-  };
-
-  const handleZoomReset = async (pane?: "single" | "left" | "right") => {
-    if (!activeTab) return;
-    const newZoom = await ipc.resetZoom(activeTab.id, pane);
-    if (pane === "left") {
-      activeTab.leftZoomLevel = newZoom;
-      webBar.setZoomLevel(newZoom, "left");
-    } else if (pane === "right") {
-      activeTab.rightZoomLevel = newZoom;
-      webBar.setZoomLevel(newZoom, "right");
-    } else {
-      activeTab.zoomLevel = newZoom;
-      webBar.setZoomLevel(newZoom, "single");
-      (titlebar as any)?.setZoom?.(newZoom);
     }
   };
 
   // 1. Titlebar (Fixed at top, height: 80px default)
-  const titlebar = createTitlebar(
+  titlebar = createTitlebar(
     (url) => handleSearch(url, currentConfig.active_search_engine),
-    handleHomeClick,
     handleBack,
     handleForward,
     handleReload,
@@ -1441,13 +1062,13 @@ async function init() {
   webBar = createWebBar({
     onMinimize: handleMinimizeWeb,
     onClose: handleCloseWeb,
-    onMinimizeLeft: handleMinimizeLeft,
-    onCloseLeft: handleCloseLeft,
-    onMinimizeRight: handleMinimizeRight,
-    onCloseRight: handleCloseRight,
-    onZoomIn: handleZoomIn,
-    onZoomOut: handleZoomOut,
-    onResetZoom: handleZoomReset,
+    onMinimizeLeft: () => collapseSplitPane("left", true),
+    onCloseLeft: () => collapseSplitPane("left", false),
+    onMinimizeRight: () => collapseSplitPane("right", true),
+    onCloseRight: () => collapseSplitPane("right", false),
+    onZoomIn: (pane) => void applyZoom("in", pane),
+    onZoomOut: (pane) => void applyZoom("out", pane),
+    onResetZoom: (pane) => void applyZoom("reset", pane),
     onSelectPane: (pane) => {
       activeSplitPane = pane;
       if (activeTab && activeTab.isSplit) {
@@ -1494,12 +1115,8 @@ async function init() {
     () => handleBookmarkToggle(),
     handleTabDragStart,
     handleTabDragEnd,
-    handleTabDropOnTab,
     handleTabDragMove,
     handleTabDragCancel,
-    (tab, pane) => {
-      handleSplitWithActive(tab, pane);
-    },
     () => {
       handleMediaToggle();
     },
@@ -1628,7 +1245,7 @@ async function init() {
       currentConfig = newConfig;
       await ipc.updateAppConfig(newConfig);
       welcome.refreshEngines(newConfig);
-      (titlebar as any).downloadController?.refresh();
+      titlebar.downloadController?.refresh();
       void homepageWallpaper.applySettings(newConfig.wallpaper_settings);
     },
     handleBackFromSettings,
@@ -1636,32 +1253,40 @@ async function init() {
   );
   mainWrapper.appendChild(settingsPage.element);
 
+  const triggerShortcut = (rawKey: string) => {
+    const key = rawKey.toLowerCase();
+    if (key === "l") {
+      const omnibar = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
+      omnibar?.focus();
+      omnibar?.select();
+    } else if (key === "t") {
+      void handleHomeClick().then(() => {
+        const welcomeInput = document.getElementById("engineerOmniInput") as HTMLInputElement | null;
+        welcomeInput?.focus();
+      });
+    } else if (key === "w") {
+      if (isViewOpen && activeTab) {
+        void handleCloseTab(activeTab.id);
+      }
+    } else if (key === ",") {
+      if (isHistoryOpen) void handleBackFromHistory();
+      else if (isSettingsOpen) handleBackFromSettings();
+      else handleOpenSettings();
+    } else if (key === "d") {
+      handleBookmarkToggle();
+    } else if (key === "h") {
+      if (isHistoryOpen) void handleBackFromHistory();
+      else void handleOpenHistory(isSettingsOpen);
+    }
+  };
+
   // Navigation keyboard shortcuts: Reload (Ctrl+R / F5), Back (Alt+Left), Forward (Alt+Right), Settings (Ctrl+,)
   window.addEventListener("keydown", (e) => {
-    // 0. Settings (Ctrl+, / Cmd+,)
-    if ((e.ctrlKey || e.metaKey) && e.key === ",") {
+    const key = e.key.toLowerCase();
+    // 0. Settings (Ctrl+,), Bookmarks (Ctrl+D), History (Ctrl+H), Omnibar (Ctrl+L), New Tab (Ctrl+T), Close Tab (Ctrl+W)
+    if ((e.ctrlKey || e.metaKey) && (key === "," || key === "d" || key === "h" || key === "l" || key === "t" || (key === "w" && isViewOpen && activeTab))) {
       e.preventDefault();
-      if (isHistoryOpen) {
-        void handleBackFromHistory();
-      } else if (isSettingsOpen) {
-        handleBackFromSettings();
-      } else {
-        handleOpenSettings();
-      }
-    }
-    // 0b. Bookmarks (Ctrl+D / Cmd+D)
-    else if ((e.ctrlKey || e.metaKey) && (e.key === "d" || e.key === "D")) {
-      e.preventDefault();
-      handleBookmarkToggle();
-    }
-    // 0c. History (Ctrl+H / Cmd+H)
-    else if ((e.ctrlKey || e.metaKey) && (e.key === "h" || e.key === "H")) {
-      e.preventDefault();
-      if (isHistoryOpen) {
-        void handleBackFromHistory();
-      } else {
-        void handleOpenHistory(isSettingsOpen);
-      }
+      triggerShortcut(key);
     }
     // Escape closes Bookmarks, History, Media, Performance, or Settings if open
     else if (e.key === "Escape") {
@@ -1715,43 +1340,21 @@ async function init() {
     else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) {
       if (isViewOpen && activeTab && !isSettingsOpen) {
         e.preventDefault();
-        void handleZoomIn();
+        void applyZoom("in");
       }
     }
     // 5. Zoom Out (Ctrl + Minus / Cmd + Minus)
     else if ((e.ctrlKey || e.metaKey) && (e.key === "-" || e.key === "_")) {
       if (isViewOpen && activeTab && !isSettingsOpen) {
         e.preventDefault();
-        void handleZoomOut();
+        void applyZoom("out");
       }
     }
     // 6. Zoom Reset (Ctrl + 0 / Cmd + 0)
     else if ((e.ctrlKey || e.metaKey) && e.key === "0") {
       if (isViewOpen && activeTab && !isSettingsOpen) {
         e.preventDefault();
-        void handleZoomReset();
-      }
-    }
-    // 7. Focus Omnibar (Ctrl + L / Cmd + L)
-    else if ((e.ctrlKey || e.metaKey) && (e.key === "l" || e.key === "L")) {
-      e.preventDefault();
-      const omnibar = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
-      omnibar?.focus();
-      omnibar?.select();
-    }
-    // 8. New Tab / Home (Ctrl + T / Cmd + T)
-    else if ((e.ctrlKey || e.metaKey) && (e.key === "t" || e.key === "T")) {
-      e.preventDefault();
-      void handleHomeClick().then(() => {
-        const welcomeInput = document.getElementById("engineerOmniInput") as HTMLInputElement | null;
-        welcomeInput?.focus();
-      });
-    }
-    // 9. Close Active Tab (Ctrl + W / Cmd + W)
-    else if ((e.ctrlKey || e.metaKey) && (e.key === "w" || e.key === "W")) {
-      if (isViewOpen && activeTab) {
-        e.preventDefault();
-        void handleCloseTab(activeTab.id);
+        void applyZoom("reset");
       }
     }
   });
@@ -1763,9 +1366,9 @@ async function init() {
       if ((e.ctrlKey || e.metaKey) && isViewOpen && activeTab && !isSettingsOpen) {
         e.preventDefault();
         if (e.deltaY < 0) {
-          void handleZoomIn();
+          void applyZoom("in");
         } else if (e.deltaY > 0) {
-          void handleZoomOut();
+          void applyZoom("out");
         }
       }
     },
@@ -1841,34 +1444,32 @@ async function init() {
     }
   });
 
-  ipc.listen<string>("webview-split-left-title-changed", (event) => {
-    if (event.payload && isViewOpen && activeTab && activeTab.isSplit) {
-      activeTab.leftTitle = event.payload;
-      webBar.setLeftTitle(event.payload);
-      const combined = `${event.payload} | ${activeTab.rightTitle || "Right"}`;
-      activeTab.title = combined;
-      dock.updateTabTitle(activeTab.id, combined, event.payload, activeTab.rightTitle);
-      mediaController?.updateActiveTab(activeTab);
-      bookmarksController?.updateActiveSite(activeTab, isViewOpen);
-      if (activeTab.leftUrl) {
-        void ipc.updateHistoryTitle(activeTab.leftUrl, event.payload);
-      }
+  const handleSplitTitleChanged = (pane: "left" | "right", title?: string) => {
+    if (!title || !isViewOpen || !activeTab || !activeTab.isSplit) return;
+    if (pane === "left") {
+      activeTab.leftTitle = title;
+      webBar.setLeftTitle(title);
+    } else {
+      activeTab.rightTitle = title;
+      webBar.setRightTitle(title);
     }
+    const combined = `${activeTab.leftTitle || "Left"} | ${activeTab.rightTitle || "Right"}`;
+    activeTab.title = combined;
+    dock.updateTabTitle(activeTab.id, combined, activeTab.leftTitle, activeTab.rightTitle);
+    mediaController?.updateActiveTab(activeTab);
+    bookmarksController?.updateActiveSite(activeTab, isViewOpen);
+    const paneUrl = pane === "left" ? activeTab.leftUrl : activeTab.rightUrl;
+    if (paneUrl) {
+      void ipc.updateHistoryTitle(paneUrl, title);
+    }
+  };
+
+  ipc.listen<string>("webview-split-left-title-changed", (event) => {
+    handleSplitTitleChanged("left", event.payload);
   });
 
   ipc.listen<string>("webview-split-right-title-changed", (event) => {
-    if (event.payload && isViewOpen && activeTab && activeTab.isSplit) {
-      activeTab.rightTitle = event.payload;
-      webBar.setRightTitle(event.payload);
-      const combined = `${activeTab.leftTitle || "Left"} | ${event.payload}`;
-      activeTab.title = combined;
-      dock.updateTabTitle(activeTab.id, combined, activeTab.leftTitle, event.payload);
-      mediaController?.updateActiveTab(activeTab);
-      bookmarksController?.updateActiveSite(activeTab, isViewOpen);
-      if (activeTab.rightUrl) {
-        void ipc.updateHistoryTitle(activeTab.rightUrl, event.payload);
-      }
-    }
+    handleSplitTitleChanged("right", event.payload);
   });
 
   // 5c. Live tab favicon updates directly from native WebViews
@@ -1967,7 +1568,7 @@ async function init() {
   // 7. Real-time Shields block events (Brave adblock-rust)
   ipc.onShieldBlocked((event) => {
     if (activeTab && (activeTab.id === event.tab_id || event.tab_id.startsWith(activeTab.id))) {
-      (titlebar as any).shieldController?.updateBreakdown(event.tab_breakdown);
+      titlebar.shieldController?.updateBreakdown(event.tab_breakdown);
     }
   });
 
@@ -1985,26 +1586,12 @@ async function init() {
     }
   });
 
-  // 9. Real-time Download Events (WebKitGTK Downloads)
-  ipc.listen<DownloadItem>("download-started", (event) => {
-    (titlebar as any).downloadController?.upsertItem(event.payload);
-  });
-
-  ipc.listen<DownloadItem>("download-progress", (event) => {
-    (titlebar as any).downloadController?.upsertItem(event.payload);
-  });
-
-  ipc.listen<DownloadItem>("download-completed", (event) => {
-    (titlebar as any).downloadController?.upsertItem(event.payload);
-  });
-
-  ipc.listen<DownloadItem>("download-failed", (event) => {
-    (titlebar as any).downloadController?.upsertItem(event.payload);
-  });
-
-  ipc.listen<DownloadItem>("download-cancelled", (event) => {
-    (titlebar as any).downloadController?.upsertItem(event.payload);
-  });
+  // 9. Real-time Download Events
+  for (const ev of ["download-started", "download-progress", "download-completed", "download-failed", "download-cancelled"]) {
+    ipc.listen<DownloadItem>(ev, (event) => {
+      titlebar.downloadController?.upsertItem(event.payload);
+    });
+  }
 
   // 10. Real-time Webview Load Progress Bar (Color is Orange #f85e2a / #ff7843)
   ipc.listen<{ tab_id: string; progress: number; status: string }>(
@@ -2013,51 +1600,25 @@ async function init() {
       const { tab_id, progress, status } = event.payload;
       if (!isViewOpen || !activeTab) return;
 
+      let targetPane: "single" | "left" | "right" | null = null;
       if (!activeTab.isSplit) {
-        if (tab_id === activeTab.id || tab_id === "single_view") {
-          if (status === "started") {
-            webBar.startProgress("single");
-            (titlebar as any).setLoading?.(true);
-          } else if (status === "finished" || status === "failed") {
-            webBar.finishProgress("single");
-            (titlebar as any).setLoading?.(false);
-          } else {
-            webBar.setProgress(progress, "single");
-            if (progress >= 1.0) {
-              (titlebar as any).setLoading?.(false);
-            }
-          }
-        }
+        if (tab_id === activeTab.id || tab_id === "single_view") targetPane = "single";
+      } else if (tab_id === `${activeTab.id}_left` || tab_id === "split_left") {
+        targetPane = "left";
+      } else if (tab_id === `${activeTab.id}_right` || tab_id === "split_right") {
+        targetPane = "right";
+      }
+      if (!targetPane) return;
+
+      if (status === "started") {
+        webBar.startProgress(targetPane);
+        titlebar.setLoading?.(true);
+      } else if (status === "finished" || status === "failed") {
+        webBar.finishProgress(targetPane);
+        titlebar.setLoading?.(false);
       } else {
-        const isLeft = tab_id === `${activeTab.id}_left` || tab_id === "split_left";
-        const isRight = tab_id === `${activeTab.id}_right` || tab_id === "split_right";
-        if (isLeft) {
-          if (status === "started") {
-            webBar.startProgress("left");
-            (titlebar as any).setLoading?.(true);
-          } else if (status === "finished" || status === "failed") {
-            webBar.finishProgress("left");
-            (titlebar as any).setLoading?.(false);
-          } else {
-            webBar.setProgress(progress, "left");
-            if (progress >= 1.0) {
-              (titlebar as any).setLoading?.(false);
-            }
-          }
-        } else if (isRight) {
-          if (status === "started") {
-            webBar.startProgress("right");
-            (titlebar as any).setLoading?.(true);
-          } else if (status === "finished" || status === "failed") {
-            webBar.finishProgress("right");
-            (titlebar as any).setLoading?.(false);
-          } else {
-            webBar.setProgress(progress, "right");
-            if (progress >= 1.0) {
-              (titlebar as any).setLoading?.(false);
-            }
-          }
-        }
+        webBar.setProgress(progress, targetPane);
+        if (progress >= 1.0) titlebar.setLoading?.(false);
       }
     }
   );
@@ -2081,7 +1642,6 @@ async function init() {
       } else {
         activeTab.zoomLevel = zoom;
         webBar.setZoomLevel(zoom, "single");
-        (titlebar as any)?.setZoom?.(zoom);
       }
     }
   );
@@ -2099,31 +1659,7 @@ async function init() {
 
   // 13. Browser shortcuts forwarded from focused webviews
   ipc.listen<{ key: string }>("webview-shortcut", (event) => {
-    const rawKey = event.payload?.key || "";
-    const key = rawKey.toLowerCase();
-    if (key === "l") {
-      const omnibar = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
-      omnibar?.focus();
-      omnibar?.select();
-    } else if (key === "t") {
-      void handleHomeClick().then(() => {
-        const welcomeInput = document.getElementById("engineerOmniInput") as HTMLInputElement | null;
-        welcomeInput?.focus();
-      });
-    } else if (key === "w") {
-      if (isViewOpen && activeTab) {
-        void handleCloseTab(activeTab.id);
-      }
-    } else if (key === ",") {
-      if (isHistoryOpen) void handleBackFromHistory();
-      else if (isSettingsOpen) handleBackFromSettings();
-      else handleOpenSettings();
-    } else if (key === "d") {
-      handleBookmarkToggle();
-    } else if (key === "h") {
-      if (isHistoryOpen) void handleBackFromHistory();
-      else void handleOpenHistory(isSettingsOpen);
-    }
+    if (event.payload?.key) triggerShortcut(event.payload.key);
   });
 
   // 14. Sync active split pane & omnibar URL when clicking inside left/right Chromium pane

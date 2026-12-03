@@ -16,12 +16,8 @@
 
 import { ipc } from "../services/ipc";
 import type { HistoryItem, HistoryTimeRange } from "../types";
-import {
-  getCachedFaviconSync,
-  getFallbackIcon,
-  onFaviconCached,
-} from "../utils/favicon";
-import { escapeHtml } from "./dock_context_menu";
+import { onFaviconCached } from "../utils/favicon";
+import { escapeHtml, renderSiteLogoHtml } from "../utils/html";
 
 export interface HistoryPageController {
   element: HTMLElement;
@@ -84,30 +80,6 @@ function groupHistoryByDate(items: HistoryItem[]): Map<string, HistoryItem[]> {
     groups.set(header, existing);
   }
   return groups;
-}
-
-function renderSiteLogoHtml(
-  url: string,
-  dataUrl?: string,
-  sizeClass = "w-8 h-8",
-  iconSize = "18px"
-): string {
-  const src = dataUrl || getCachedFaviconSync(url);
-  const fallback = getFallbackIcon(url);
-  return `
-    <div class="${sizeClass} rounded-xl bg-[#222227] border border-[#32323a] flex items-center justify-center overflow-hidden shrink-0 select-none">
-      ${
-        src
-          ? `<img src="${escapeHtml(src)}" alt="" draggable="false" class="w-4/5 h-4/5 object-contain rounded-sm pointer-events-none" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" />`
-          : ""
-      }
-      <span class="material-symbols-outlined text-[#ffb59e] items-center justify-center pointer-events-none" style="font-size: ${iconSize}; ${
-        src ? "display: none;" : "display: flex;"
-      }">
-        ${fallback}
-      </span>
-    </div>
-  `;
 }
 
 export function createHistoryPage(
@@ -394,7 +366,7 @@ export function createHistoryPage(
             }
 
             <!-- Favicon Box -->
-            ${renderSiteLogoHtml(item.url, item.icon_data_url, "w-8 h-8", "18px")}
+            ${renderSiteLogoHtml(item.url, item.icon_data_url, "w-8 h-8", "18px", "rounded-xl bg-[#222227] border-[#32323a]")}
 
             <!-- Title & Domain / URL -->
             <div class="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
@@ -727,5 +699,3 @@ export function createHistoryPage(
     },
   };
 }
-
-export const createHistoryController = createHistoryPage;

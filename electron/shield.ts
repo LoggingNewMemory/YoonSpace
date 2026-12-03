@@ -315,32 +315,27 @@ export function getShieldStats(): ShieldStats {
   };
 }
 
-export function toggleShield(enabled: boolean): boolean {
+function updateShieldSetting<K extends keyof ShieldSettings>(key: K, value: ShieldSettings[K]): ShieldSettings[K] {
   const s = getSettings();
-  s.enabled = enabled;
+  s[key] = value;
   saveSettings(s);
-  return enabled;
+  return value;
+}
+
+export function toggleShield(enabled: boolean): boolean {
+  return updateShieldSetting("enabled", enabled);
 }
 
 export function toggleShieldTrackers(enabled: boolean): boolean {
-  const s = getSettings();
-  s.block_trackers = enabled;
-  saveSettings(s);
-  return enabled;
+  return updateShieldSetting("block_trackers", enabled);
 }
 
 export function toggleShieldHttps(enabled: boolean): boolean {
-  const s = getSettings();
-  s.upgrade_https = enabled;
-  saveSettings(s);
-  return enabled;
+  return updateShieldSetting("upgrade_https", enabled);
 }
 
 export function toggleShieldSandbox(enabled: boolean): boolean {
-  const s = getSettings();
-  s.aggressive_sandbox = enabled;
-  saveSettings(s);
-  return enabled;
+  return updateShieldSetting("aggressive_sandbox", enabled);
 }
 
 export function getTabShieldBreakdown(tabId: string): TabBreakdown {

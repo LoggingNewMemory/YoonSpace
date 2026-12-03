@@ -120,12 +120,25 @@ export function loadConfig(): AppConfig {
   return def;
 }
 
+function writeJsonAtomic(filePath: string, data: unknown): void {
+  const tmp = `${filePath}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf-8");
+  fs.renameSync(tmp, filePath);
+}
+
+function readJsonArray<T>(filePath: string): T[] {
+  if (!fs.existsSync(filePath)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function saveConfig(cfg: AppConfig): void {
   configCache = cfg;
-  const p = getConfigPath();
-  const tmp = `${p}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2), "utf-8");
-  fs.renameSync(tmp, p);
+  writeJsonAtomic(getConfigPath(), cfg);
 }
 
 export function getSavedMediaVolume(): number {
@@ -291,21 +304,11 @@ function getBookmarksPath(): string {
 }
 
 function loadBookmarksRaw(): BookmarkItem[] {
-  const p = getBookmarksPath();
-  if (!fs.existsSync(p)) return [];
-  try {
-    const parsed = JSON.parse(fs.readFileSync(p, "utf-8"));
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readJsonArray<BookmarkItem>(getBookmarksPath());
 }
 
 function saveBookmarksRaw(items: BookmarkItem[]): void {
-  const p = getBookmarksPath();
-  const tmp = `${p}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(items, null, 2), "utf-8");
-  fs.renameSync(tmp, p);
+  writeJsonAtomic(getBookmarksPath(), items);
 }
 
 export function listBookmarks(): BookmarkItem[] {
@@ -400,21 +403,11 @@ function getHistoryPath(): string {
 }
 
 function loadHistoryRaw(): HistoryItem[] {
-  const p = getHistoryPath();
-  if (!fs.existsSync(p)) return [];
-  try {
-    const parsed = JSON.parse(fs.readFileSync(p, "utf-8"));
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readJsonArray<HistoryItem>(getHistoryPath());
 }
 
 function saveHistoryRaw(items: HistoryItem[]): void {
-  const p = getHistoryPath();
-  const tmp = `${p}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(items, null, 2), "utf-8");
-  fs.renameSync(tmp, p);
+  writeJsonAtomic(getHistoryPath(), items);
 }
 
 export function recordHistory(

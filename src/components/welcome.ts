@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { AppConfig } from "../types";
+import { escapeHtml } from "../utils/html";
 import {
   attachSearchAutocomplete,
   type AutocompleteContext,
@@ -23,14 +24,6 @@ import {
 export interface WelcomeScreenElement extends HTMLDivElement {
   refreshEngines: (updatedConfig: AppConfig) => void;
 }
-
-const escapeChipHtml = (str: string) =>
-  str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 
 export function createWelcomeScreen(
   config: AppConfig,
@@ -121,10 +114,10 @@ export function createWelcomeScreen(
         return `
           <button
             type="button"
-            data-engine-id="${escapeChipHtml(engine.id)}"
+            data-engine-id="${escapeHtml(engine.id)}"
             class="engine-chip px-3 py-1 rounded-full text-xs flex items-center transition-all cursor-pointer ${pillBase}"
           >
-            <span>${escapeChipHtml(engine.name)}</span>
+            <span>${escapeHtml(engine.name)}</span>
           </button>
         `;
       })
@@ -252,8 +245,6 @@ export function createWelcomeScreen(
     ];
 
     const chars = "0123456789!@#$%^&*<>[]{}/*+=~_";
-    const escapeHtml = (str: string) =>
-      str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
     let roleIndex = 0;
     let isAnimating = false;

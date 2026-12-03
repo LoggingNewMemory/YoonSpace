@@ -16,6 +16,7 @@
 
 import { ipc } from "../services/ipc";
 import type { DownloadItem } from "../types";
+import { escapeHtml } from "../utils/html";
 
 export interface DownloadController {
   refresh: () => Promise<void>;
@@ -24,12 +25,6 @@ export interface DownloadController {
   hideDrawer: () => void;
   toggleDrawer: () => void;
   isDrawerOpen: () => boolean;
-  showToast: (
-    title: string,
-    message: string,
-    type: "info" | "success" | "error",
-    actions?: { label: string; onClick: () => void }[]
-  ) => void;
 }
 
 export function formatBytes(bytes: number): string {
@@ -62,15 +57,6 @@ const FILE_ICONS: Record<string, string> = {
   // Documents
   txt: "description", md: "description", doc: "description", docx: "description",
 };
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 export function getFileIcon(filename: string): string {
   const ext = filename.split(".").pop()?.toLowerCase() || "";
@@ -158,19 +144,11 @@ export function initDownloadsUI(
     </div>
   `;
 
-  // 2. Create Toast Notification Container
-  const toastContainer = document.createElement("div");
-  toastContainer.id = "yoonspace-toast-container";
-  toastContainer.className =
-    "fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full";
-
   if (document.body) {
     document.body.appendChild(sidebar);
-    document.body.appendChild(toastContainer);
   } else {
     window.addEventListener("DOMContentLoaded", () => {
       document.body.appendChild(sidebar);
-      document.body.appendChild(toastContainer);
     });
   }
 
@@ -451,105 +429,6 @@ export function initDownloadsUI(
     }
   }
 
-  function showToast(
-    title: string,
-    message: string,
-    type: "info" | "success" | "error",
-    actions?: { label: string; onClick: () => void }[]
-  ) {
-    if (!toastContainer) return;
-
-    const toast = document.createElement("div");
-    toast.className =
-      "pointer-events-auto flex items-start gap-3 p-3.5 rounded-2xl border border-[#2e2e32] bg-[#1a1a1d]/95 backdrop-blur-xl text-[#e5e2e1] shadow-2xl transition-all duration-300 ease-out transform translate-y-2 opacity-0";
-
-    const iconType =
-      type === "success"
-        ? "check_circle"
-        : type === "error"
-        ? "error"
-        : "downloading";
-    const iconColor =
-      type === "success"
-        ? "text-[#71d98d]"
-        : type === "error"
-        ? "text-[#ff5449]"
-        : "text-[#f85e2a]";
-
-    let actionsHtml = "";
-    if (actions && actions.length > 0) {
-      actionsHtml = `
-        <div class="flex items-center gap-2 mt-2">
-          ${actions
-            .map(
-              (act, idx) => `
-            <button
-              type="button"
-              class="toast-action-btn px-2.5 py-1 rounded-lg bg-[#25252b] hover:bg-[#34343c] text-xs font-semibold text-[#e2bfb4] hover:text-white transition-colors cursor-pointer border border-[#36363f]"
-              data-action-index="${idx}"
-            >
-              ${act.label}
-            </button>
-          `
-            )
-            .join("")}
-        </div>
-      `;
-    }
-
-    toast.innerHTML = `
-      <span class="material-symbols-outlined ${iconColor} text-xl shrink-0 mt-0.5">${iconType}</span>
-      <div class="flex flex-col flex-1 min-w-0">
-        <div class="text-xs font-bold text-white tracking-tight truncate">${title}</div>
-        <div class="text-[11px] text-[#a09e9d] mt-0.5 leading-relaxed truncate">${message}</div>
-        ${actionsHtml}
-      </div>
-      <button
-        type="button"
-        class="toast-close-btn w-5 h-5 rounded-md hover:bg-[#25252b] text-[#8e8d91] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-        title="Dismiss"
-      >
-        <span class="material-symbols-outlined text-sm">close</span>
-      </button>
-    `;
-
-    toast.querySelector(".toast-close-btn")?.addEventListener("click", () => {
-      dismissToast(toast);
-    });
-
-    if (actions && actions.length > 0) {
-      toast.querySelectorAll(".toast-action-btn").forEach((btnEl) => {
-        btnEl.addEventListener("click", (e) => {
-          const idxStr = (e.currentTarget as HTMLElement).getAttribute("data-action-index");
-          if (idxStr !== null) {
-            const idx = parseInt(idxStr, 10);
-            actions[idx]?.onClick();
-            dismissToast(toast);
-          }
-        });
-      });
-    }
-
-    toastContainer.appendChild(toast);
-
-    requestAnimationFrame(() => {
-      toast.classList.remove("translate-y-2", "opacity-0");
-    });
-
-    const timeoutMs = type === "error" ? 6000 : 5000;
-    const timer = setTimeout(() => {
-      dismissToast(toast);
-    }, timeoutMs);
-
-    function dismissToast(el: HTMLElement) {
-      clearTimeout(timer);
-      el.classList.add("translate-y-2", "opacity-0");
-      setTimeout(() => {
-        el.remove();
-      }, 300);
-    }
-  }
-
   // Button Listeners
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -602,6 +481,5 @@ export function initDownloadsUI(
     hideDrawer,
     toggleDrawer,
     isDrawerOpen: () => !sidebar.classList.contains("hidden"),
-    showToast,
   };
 }

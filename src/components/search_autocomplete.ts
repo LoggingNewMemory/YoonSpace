@@ -23,6 +23,7 @@ import {
   removeSearchHistory,
   type AutocompleteItem,
 } from "../utils/autocomplete";
+import { escapeHtml } from "../utils/html";
 
 export interface AutocompleteContext {
   getBookmarks?: () => BookmarkItem[];
@@ -44,15 +45,6 @@ export interface SearchAutocompleteOptions {
 export interface SearchAutocompleteController {
   close: () => void;
   refresh: () => void;
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 function highlightMatch(text: string, query: string): string {

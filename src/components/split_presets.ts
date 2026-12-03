@@ -15,7 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { SplitPreset } from "../types";
-import { escapeHtml } from "./dock_context_menu";
+import { escapeHtml } from "../utils/html";
 
 function normalizeSplitUrl(raw: string): string | null {
   const trimmed = raw.trim();

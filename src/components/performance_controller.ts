@@ -193,35 +193,20 @@ export function createPerformanceController(
   const batteryIcon = sidebar.querySelector("#perf-battery-icon") as HTMLElement;
   const batteryBadge = sidebar.querySelector("#perf-battery-badge") as HTMLElement;
 
+  const PRESET_ACTIVE_CLASSES: Record<PerformancePreset, string[]> = {
+    battery: ["ring-1", "ring-[#4ade80]", "bg-[#18261e]/70", "border-[#235338]"],
+    balanced: ["ring-1", "ring-[#38bdf8]", "bg-[#132838]/70", "border-[#1e4868]"],
+    performance: ["ring-1", "ring-[#f85e2a]", "bg-[#351a14]/70", "border-[#6b2c1d]"],
+  };
+  const ALL_ACTIVE_CLASSES = Object.values(PRESET_ACTIVE_CLASSES).flat();
+
   function updatePresetUI(preset: PerformancePreset) {
-    const buttons = sidebar.querySelectorAll(".perf-preset-btn");
-    buttons.forEach((btn) => {
+    sidebar.querySelectorAll(".perf-preset-btn").forEach((btn) => {
       const p = btn.getAttribute("data-preset") as PerformancePreset;
+      btn.classList.remove(...ALL_ACTIVE_CLASSES, "border-[#2b2b2e]", "bg-[#1a1a1c]");
       if (p === preset) {
-        btn.classList.add("ring-1");
-        if (p === "battery") {
-          btn.classList.add("ring-[#4ade80]", "bg-[#18261e]/70", "border-[#235338]");
-          btn.classList.remove("border-[#2b2b2e]", "bg-[#1a1a1c]");
-        } else if (p === "balanced") {
-          btn.classList.add("ring-[#38bdf8]", "bg-[#132838]/70", "border-[#1e4868]");
-          btn.classList.remove("border-[#2b2b2e]", "bg-[#1a1a1c]");
-        } else {
-          btn.classList.add("ring-[#f85e2a]", "bg-[#351a14]/70", "border-[#6b2c1d]");
-          btn.classList.remove("border-[#2b2b2e]", "bg-[#1a1a1c]");
-        }
+        btn.classList.add(...PRESET_ACTIVE_CLASSES[p]);
       } else {
-        btn.classList.remove(
-          "ring-1",
-          "ring-[#4ade80]",
-          "ring-[#38bdf8]",
-          "ring-[#f85e2a]",
-          "bg-[#18261e]/70",
-          "bg-[#132838]/70",
-          "bg-[#351a14]/70",
-          "border-[#235338]",
-          "border-[#1e4868]",
-          "border-[#6b2c1d]"
-        );
         btn.classList.add("border-[#2b2b2e]", "bg-[#1a1a1c]");
       }
     });
@@ -360,9 +345,6 @@ export function createPerformanceController(
       sidebar.remove();
     },
   };
-
-  // Initial load
-  loadData();
 
   return controller;
 }

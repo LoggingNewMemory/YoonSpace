@@ -16,7 +16,7 @@
 
 import type { MinimizedTab } from "../types";
 import { getCachedFaviconSync, getFaviconUrl, getFallbackIcon } from "../utils/favicon";
-import { escapeHtml } from "./dock_context_menu";
+import { escapeHtml } from "../utils/html";
 
 export interface DockController {
   element: HTMLElement;
@@ -107,10 +107,8 @@ export function createDock(
   onNewTab?: () => void,
   onTabDragStart?: (tab: MinimizedTab) => void,
   onTabDragEnd?: (tab: MinimizedTab, x: number, y: number, targetTabId?: string) => void,
-  _onTabDropOnTab?: (sourceTabId: string, targetTabId: string) => void,
   onTabDragMove?: (tab: MinimizedTab, x: number, y: number) => void,
   onTabDragCancel?: () => void,
-  _onSplitTabAction?: (tab: MinimizedTab, pane: "left" | "right") => void,
   onToggleMedia?: () => void,
   onTogglePerformance?: () => void
 ): DockController {
@@ -457,7 +455,6 @@ export function createDock(
       };
 
       wrapper.addEventListener("click", handleTabClick);
-      p.addEventListener("click", handleTabClick);
     };
 
     // COMPACT ICON RAIL (64px)
@@ -540,21 +537,11 @@ export function createDock(
 
   const updateTabTitle = (tabId: string, title: string, leftTitle?: string, rightTitle?: string) => {
     const tab = tabsMap.get(tabId);
-    if (tab) {
-      tab.title = title;
-      if (leftTitle) tab.leftTitle = leftTitle;
-      if (rightTitle) tab.rightTitle = rightTitle;
-
-      const wrapper = aside.querySelector(`[data-tab-id="${tabId}"]`);
-      if (wrapper) {
-        wrapper.setAttribute("title", title);
-        const titleEl = wrapper.querySelector(".tab-title-text") as HTMLElement;
-        if (titleEl) {
-          titleEl.textContent = title;
-          titleEl.title = title;
-        }
-      }
-    }
+    if (!tab) return;
+    tab.title = title;
+    if (leftTitle) tab.leftTitle = leftTitle;
+    if (rightTitle) tab.rightTitle = rightTitle;
+    aside.querySelector(`[data-tab-id="${tabId}"]`)?.setAttribute("title", title);
   };
 
   const updateTabIcon = (tabId: string) => {

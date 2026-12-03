@@ -25,11 +25,9 @@ import { ipc } from "../services/ipc";
 import type { TabBreakdown } from "../types";
 
 export interface ShieldController {
-  updateCount: (count: number) => void;
   updateBreakdown: (breakdown: TabBreakdown) => void;
   setDomain: (domain: string) => void;
   setTabId: (tabId: string | null) => void;
-  togglePopover: () => void;
   closePopover: () => void;
 }
 
@@ -151,29 +149,15 @@ export function initShieldUI(
   });
 
   // Sub-features Toggles
-  optTrackers?.addEventListener("change", async () => {
-    if (optTrackers) {
-      const res = await ipc.toggleShieldTrackers(optTrackers.checked);
-      optTrackers.checked = res;
+  const bindSubToggle = (el: HTMLInputElement | null, fn: (enabled: boolean) => Promise<boolean>) => {
+    el?.addEventListener("change", async () => {
+      el.checked = await fn(el.checked);
       onReload?.();
-    }
-  });
-
-  optHttps?.addEventListener("change", async () => {
-    if (optHttps) {
-      const res = await ipc.toggleShieldHttps(optHttps.checked);
-      optHttps.checked = res;
-      onReload?.();
-    }
-  });
-
-  optSandbox?.addEventListener("change", async () => {
-    if (optSandbox) {
-      const res = await ipc.toggleShieldSandbox(optSandbox.checked);
-      optSandbox.checked = res;
-      onReload?.();
-    }
-  });
+    });
+  };
+  bindSubToggle(optTrackers, (v) => ipc.toggleShieldTrackers(v));
+  bindSubToggle(optHttps, (v) => ipc.toggleShieldHttps(v));
+  bindSubToggle(optSandbox, (v) => ipc.toggleShieldSandbox(v));
 
   async function openPopover() {
     sidebar.classList.remove("hidden");
@@ -233,10 +217,6 @@ export function initShieldUI(
   });
 
   return {
-    updateCount: (count: number) => {
-      currentBreakdown.total = count;
-      updateVisualState();
-    },
     updateBreakdown: (breakdown: TabBreakdown) => {
       currentBreakdown = { ...breakdown };
       updateVisualState();
@@ -249,7 +229,6 @@ export function initShieldUI(
     setTabId: (tabId: string | null) => {
       activeTabId = tabId;
     },
-    togglePopover,
     closePopover,
   };
 }

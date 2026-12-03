@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { ipc } from "../services/ipc";
+import { escapeHtml } from "../utils/html";
 import type {
   AppConfig,
   CacheClearScope,
@@ -681,67 +682,162 @@ export function createSettingsPage(
   const btnChangeDownloadDir = container.querySelector("#btn-settings-change-download-dir") as HTMLButtonElement;
   const optOpenCompleteInput = container.querySelector("#settings-opt-open-complete") as HTMLInputElement;
 
-  const ORDER_LABELS: Record<WallpaperOrder, string> = {
-    a_z: "A-Z",
-    z_a: "Z-A",
-    randomized: "Randomized",
-  };
+  function setupDropdown<T extends string | number>(opts: {
+    dropdown: HTMLElement | null;
+    btn: HTMLButtonElement | null;
+    labelEl: HTMLElement | null;
+    menu: HTMLElement | null;
+    optSelector: string;
+    attrName: string;
+    checkClass: string;
+    labels: Record<string, string>;
+    fallbackKey: T;
+    parseVal: (raw: string | null) => T;
+    onSelect: (val: T) => void | Promise<void>;
+  }) {
+    const render = (val: T) => {
+      const key = String(val) in opts.labels ? String(val) : String(opts.fallbackKey);
+      if (opts.labelEl) opts.labelEl.textContent = opts.labels[key];
+      opts.menu?.querySelectorAll(opts.optSelector).forEach((optEl) => {
+        const isActive = String(opts.parseVal(optEl.getAttribute(opts.attrName))) === key;
+        optEl.className = `${opts.optSelector.slice(1)} w-full px-3 py-2 text-left text-xs flex items-center justify-between cursor-pointer transition-colors ${
+          isActive
+            ? "bg-[#f85e2a]/15 text-[#ffb59e] font-semibold"
+            : "text-[#e5e2e1] hover:bg-[#2e2e36]"
+        }`;
+        const existingCheck = optEl.querySelector(`.${opts.checkClass}`);
+        if (isActive && !existingCheck) {
+          const icon = document.createElement("span");
+          icon.className = `${opts.checkClass} material-symbols-outlined text-sm text-[#f85e2a]`;
+          icon.textContent = "check";
+          optEl.appendChild(icon);
+        } else if (!isActive && existingCheck) {
+          existingCheck.remove();
+        }
+      });
+    };
 
-  function renderWallpaperOrder(order: WallpaperOrder) {
-    if (wallpaperOrderLabel) {
-      wallpaperOrderLabel.textContent = ORDER_LABELS[order];
-    }
-    wallpaperOrderMenu?.querySelectorAll(".wallpaper-order-opt").forEach((optEl) => {
-      const optVal = optEl.getAttribute("data-order");
-      const isActive = optVal === order;
-      optEl.className = `wallpaper-order-opt w-full px-3 py-2 text-left text-xs flex items-center justify-between cursor-pointer transition-colors ${
-        isActive
-          ? "bg-[#f85e2a]/15 text-[#ffb59e] font-semibold"
-          : "text-[#e5e2e1] hover:bg-[#2e2e36]"
-      }`;
-      const existingCheck = optEl.querySelector(".order-check");
-      if (isActive && !existingCheck) {
-        const icon = document.createElement("span");
-        icon.className = "order-check material-symbols-outlined text-sm text-[#f85e2a]";
-        icon.textContent = "check";
-        optEl.appendChild(icon);
-      } else if (!isActive && existingCheck) {
-        existingCheck.remove();
+    opts.btn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const isHidden = opts.menu?.classList.contains("hidden");
+      opts.menu?.classList.toggle("hidden", !isHidden);
+      opts.btn?.setAttribute("aria-expanded", String(isHidden));
+    });
+
+    opts.menu?.querySelectorAll(opts.optSelector).forEach((optEl) => {
+      optEl.addEventListener("click", async () => {
+        const val = opts.parseVal(optEl.getAttribute(opts.attrName));
+        opts.menu?.classList.add("hidden");
+        opts.btn?.setAttribute("aria-expanded", "false");
+        render(val);
+        await opts.onSelect(val);
+      });
+    });
+
+    document.addEventListener("click", (e) => {
+      if (opts.dropdown && !opts.dropdown.contains(e.target as Node)) {
+        opts.menu?.classList.add("hidden");
+        opts.btn?.setAttribute("aria-expanded", "false");
       }
     });
+
+    return render;
   }
 
-  const INTERVAL_LABELS: Record<number, string> = {
-    60: "1 minute",
-    300: "5 minutes",
-    1800: "30 minutes",
-    3600: "1 hour",
-  };
-
-  function renderWallpaperInterval(secs: number) {
-    const normalized = secs in INTERVAL_LABELS ? secs : 300;
-    if (wallpaperIntervalLabel) {
-      wallpaperIntervalLabel.textContent = INTERVAL_LABELS[normalized];
-    }
-    wallpaperIntervalMenu?.querySelectorAll(".wallpaper-interval-opt").forEach((optEl) => {
-      const optVal = Number(optEl.getAttribute("data-interval"));
-      const isActive = optVal === normalized;
-      optEl.className = `wallpaper-interval-opt w-full px-3 py-2 text-left text-xs flex items-center justify-between cursor-pointer transition-colors ${
-        isActive
-          ? "bg-[#f85e2a]/15 text-[#ffb59e] font-semibold"
-          : "text-[#e5e2e1] hover:bg-[#2e2e36]"
-      }`;
-      const existingCheck = optEl.querySelector(".interval-check");
-      if (isActive && !existingCheck) {
-        const icon = document.createElement("span");
-        icon.className = "interval-check material-symbols-outlined text-sm text-[#f85e2a]";
-        icon.textContent = "check";
-        optEl.appendChild(icon);
-      } else if (!isActive && existingCheck) {
-        existingCheck.remove();
+  const renderWallpaperOrder = setupDropdown<WallpaperOrder>({
+    dropdown: wallpaperOrderDropdown,
+    btn: wallpaperOrderBtn,
+    labelEl: wallpaperOrderLabel,
+    menu: wallpaperOrderMenu,
+    optSelector: ".wallpaper-order-opt",
+    attrName: "data-order",
+    checkClass: "order-check",
+    labels: { a_z: "A-Z", z_a: "Z-A", randomized: "Randomized" },
+    fallbackKey: "randomized",
+    parseVal: (raw) => (raw === "a_z" || raw === "z_a" || raw === "randomized" ? raw : "randomized"),
+    onSelect: async (order) => {
+      if (!config.wallpaper_settings) {
+        config.wallpaper_settings = { folder_path: "", transparency: 50, order };
+      } else {
+        config.wallpaper_settings.order = order;
       }
-    });
-  }
+      await ipc.updateAppConfig(config);
+      onConfigUpdated(config);
+    },
+  });
+
+  const renderWallpaperInterval = setupDropdown<number>({
+    dropdown: wallpaperIntervalDropdown,
+    btn: wallpaperIntervalBtn,
+    labelEl: wallpaperIntervalLabel,
+    menu: wallpaperIntervalMenu,
+    optSelector: ".wallpaper-interval-opt",
+    attrName: "data-interval",
+    checkClass: "interval-check",
+    labels: { "60": "1 minute", "300": "5 minutes", "1800": "30 minutes", "3600": "1 hour" },
+    fallbackKey: 300,
+    parseVal: (raw) => Number(raw) || 0,
+    onSelect: async (secs) => {
+      if (!config.wallpaper_settings) {
+        config.wallpaper_settings = {
+          folder_path: "",
+          transparency: 50,
+          order: "randomized",
+          change_interval_secs: secs,
+        };
+      } else {
+        config.wallpaper_settings.change_interval_secs = secs;
+      }
+      await ipc.updateAppConfig(config);
+      onConfigUpdated(config);
+    },
+  });
+
+  const renderHistoryRetention = setupDropdown<number>({
+    dropdown: historyRetentionDropdown,
+    btn: historyRetentionBtn,
+    labelEl: historyRetentionLabel,
+    menu: historyRetentionMenu,
+    optSelector: ".history-retention-opt",
+    attrName: "data-days",
+    checkClass: "retention-check",
+    labels: { "0": "Forever (Keep all)", "90": "90 Days", "30": "30 Days", "7": "7 Days", "1": "1 Day" },
+    fallbackKey: 90,
+    parseVal: (raw) => Number(raw) || 0,
+    onSelect: async (days) => {
+      if (!config.history_settings) {
+        config.history_settings = { enabled: true, retention_days: days, max_entries: 10000 };
+      } else {
+        config.history_settings.retention_days = days;
+      }
+      await ipc.updateAppConfig(config);
+      onConfigUpdated(config);
+    },
+  });
+
+  let selectedClearRange: HistoryTimeRange = "all";
+
+  const renderClearHistoryRange = setupDropdown<HistoryTimeRange>({
+    dropdown: historyRangeDropdown,
+    btn: historyRangeBtn,
+    labelEl: historyRangeLabel,
+    menu: historyRangeMenu,
+    optSelector: ".history-range-opt",
+    attrName: "data-range",
+    checkClass: "range-check",
+    labels: {
+      hour: "Last hour",
+      day: "Last 24 hours",
+      week: "Last 7 days",
+      month: "Last 4 weeks",
+      all: "All time",
+    },
+    fallbackKey: "all",
+    parseVal: (raw) => (raw || "all") as HistoryTimeRange,
+    onSelect: (range) => {
+      selectedClearRange = range;
+    },
+  });
 
   async function renderWallpaperSettings() {
     const ws = config.wallpaper_settings ?? {
@@ -796,74 +892,6 @@ export function createSettingsPage(
     if (optOpenCompleteInput) {
       optOpenCompleteInput.checked = Boolean(ds?.open_folder_on_complete);
     }
-  }
-
-  const RETENTION_LABELS: Record<number, string> = {
-    0: "Forever (Keep all)",
-    90: "90 Days",
-    30: "30 Days",
-    7: "7 Days",
-    1: "1 Day",
-  };
-
-  function renderHistoryRetention(days: number) {
-    const normalized = days in RETENTION_LABELS ? days : 90;
-    if (historyRetentionLabel) {
-      historyRetentionLabel.textContent = RETENTION_LABELS[normalized];
-    }
-    historyRetentionMenu?.querySelectorAll(".history-retention-opt").forEach((optEl) => {
-      const optVal = Number(optEl.getAttribute("data-days"));
-      const isActive = optVal === normalized;
-      optEl.className = `history-retention-opt w-full px-3 py-2 text-left text-xs flex items-center justify-between cursor-pointer transition-colors ${
-        isActive
-          ? "bg-[#f85e2a]/15 text-[#ffb59e] font-semibold"
-          : "text-[#e5e2e1] hover:bg-[#2e2e36]"
-      }`;
-      const existingCheck = optEl.querySelector(".retention-check");
-      if (isActive && !existingCheck) {
-        const icon = document.createElement("span");
-        icon.className = "retention-check material-symbols-outlined text-sm text-[#f85e2a]";
-        icon.textContent = "check";
-        optEl.appendChild(icon);
-      } else if (!isActive && existingCheck) {
-        existingCheck.remove();
-      }
-    });
-  }
-
-  let selectedClearRange: HistoryTimeRange = "all";
-
-  const RANGE_LABELS: Record<HistoryTimeRange, string> = {
-    hour: "Last hour",
-    day: "Last 24 hours",
-    week: "Last 7 days",
-    month: "Last 4 weeks",
-    all: "All time",
-  };
-
-  function renderClearHistoryRange(range: HistoryTimeRange) {
-    selectedClearRange = range;
-    if (historyRangeLabel) {
-      historyRangeLabel.textContent = RANGE_LABELS[range] || "All time";
-    }
-    historyRangeMenu?.querySelectorAll(".history-range-opt").forEach((optEl) => {
-      const optVal = (optEl.getAttribute("data-range") || "all") as HistoryTimeRange;
-      const isActive = optVal === range;
-      optEl.className = `history-range-opt w-full px-3 py-2 text-left text-xs flex items-center justify-between cursor-pointer transition-colors ${
-        isActive
-          ? "bg-[#f85e2a]/15 text-[#ffb59e] font-semibold"
-          : "text-[#e5e2e1] hover:bg-[#2e2e36]"
-      }`;
-      const existingCheck = optEl.querySelector(".range-check");
-      if (isActive && !existingCheck) {
-        const icon = document.createElement("span");
-        icon.className = "range-check material-symbols-outlined text-sm text-[#f85e2a]";
-        icon.textContent = "check";
-        optEl.appendChild(icon);
-      } else if (!isActive && existingCheck) {
-        existingCheck.remove();
-      }
-    });
   }
 
   function renderHistorySettings() {
@@ -1085,76 +1113,6 @@ export function createSettingsPage(
     onConfigUpdated(config);
   });
 
-  wallpaperOrderBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const isHidden = wallpaperOrderMenu.classList.contains("hidden");
-    wallpaperOrderMenu.classList.toggle("hidden", !isHidden);
-    wallpaperOrderBtn.setAttribute("aria-expanded", String(isHidden));
-  });
-
-  wallpaperOrderMenu?.querySelectorAll(".wallpaper-order-opt").forEach((optEl) => {
-    optEl.addEventListener("click", async () => {
-      const order = (optEl.getAttribute("data-order") || "randomized") as WallpaperOrder;
-      wallpaperOrderMenu.classList.add("hidden");
-      wallpaperOrderBtn.setAttribute("aria-expanded", "false");
-      if (!config.wallpaper_settings) {
-        config.wallpaper_settings = { folder_path: "", transparency: 50, order };
-      } else {
-        config.wallpaper_settings.order = order;
-      }
-      renderWallpaperOrder(order);
-      await ipc.updateAppConfig(config);
-      onConfigUpdated(config);
-    });
-  });
-
-  wallpaperIntervalBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const isHidden = wallpaperIntervalMenu.classList.contains("hidden");
-    wallpaperIntervalMenu.classList.toggle("hidden", !isHidden);
-    wallpaperIntervalBtn.setAttribute("aria-expanded", String(isHidden));
-  });
-
-  wallpaperIntervalMenu?.querySelectorAll(".wallpaper-interval-opt").forEach((optEl) => {
-    optEl.addEventListener("click", async () => {
-      const secs = Number(optEl.getAttribute("data-interval")) || 0;
-      wallpaperIntervalMenu.classList.add("hidden");
-      wallpaperIntervalBtn.setAttribute("aria-expanded", "false");
-      if (!config.wallpaper_settings) {
-        config.wallpaper_settings = {
-          folder_path: "",
-          transparency: 50,
-          order: "randomized",
-          change_interval_secs: secs,
-        };
-      } else {
-        config.wallpaper_settings.change_interval_secs = secs;
-      }
-      renderWallpaperInterval(secs);
-      await ipc.updateAppConfig(config);
-      onConfigUpdated(config);
-    });
-  });
-
-  document.addEventListener("click", (e) => {
-    if (wallpaperOrderDropdown && !wallpaperOrderDropdown.contains(e.target as Node)) {
-      wallpaperOrderMenu?.classList.add("hidden");
-      wallpaperOrderBtn?.setAttribute("aria-expanded", "false");
-    }
-    if (wallpaperIntervalDropdown && !wallpaperIntervalDropdown.contains(e.target as Node)) {
-      wallpaperIntervalMenu?.classList.add("hidden");
-      wallpaperIntervalBtn?.setAttribute("aria-expanded", "false");
-    }
-    if (historyRetentionDropdown && !historyRetentionDropdown.contains(e.target as Node)) {
-      historyRetentionMenu?.classList.add("hidden");
-      historyRetentionBtn?.setAttribute("aria-expanded", "false");
-    }
-    if (historyRangeDropdown && !historyRangeDropdown.contains(e.target as Node)) {
-      historyRangeMenu?.classList.add("hidden");
-      historyRangeBtn?.setAttribute("aria-expanded", "false");
-    }
-  });
-
   wallpaperTransparencyInput?.addEventListener("input", () => {
     const val = Math.max(0, Math.min(100, Number(wallpaperTransparencyInput.value) || 0));
     if (wallpaperTransparencyValueEl) {
@@ -1228,49 +1186,6 @@ export function createSettingsPage(
     }
     await ipc.updateAppConfig(config);
     onConfigUpdated(config);
-  });
-
-  historyRetentionBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const isHidden = historyRetentionMenu?.classList.contains("hidden");
-    historyRetentionMenu?.classList.toggle("hidden", !isHidden);
-    historyRetentionBtn.setAttribute("aria-expanded", String(isHidden));
-  });
-
-  historyRetentionMenu?.querySelectorAll(".history-retention-opt").forEach((optEl) => {
-    optEl.addEventListener("click", async () => {
-      const days = Number(optEl.getAttribute("data-days")) || 0;
-      historyRetentionMenu.classList.add("hidden");
-      historyRetentionBtn?.setAttribute("aria-expanded", "false");
-      if (!config.history_settings) {
-        config.history_settings = {
-          enabled: true,
-          retention_days: days,
-          max_entries: 10000,
-        };
-      } else {
-        config.history_settings.retention_days = days;
-      }
-      renderHistoryRetention(days);
-      await ipc.updateAppConfig(config);
-      onConfigUpdated(config);
-    });
-  });
-
-  historyRangeBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const isHidden = historyRangeMenu?.classList.contains("hidden");
-    historyRangeMenu?.classList.toggle("hidden", !isHidden);
-    historyRangeBtn.setAttribute("aria-expanded", String(isHidden));
-  });
-
-  historyRangeMenu?.querySelectorAll(".history-range-opt").forEach((optEl) => {
-    optEl.addEventListener("click", () => {
-      const range = (optEl.getAttribute("data-range") || "all") as HistoryTimeRange;
-      historyRangeMenu.classList.add("hidden");
-      historyRangeBtn?.setAttribute("aria-expanded", "false");
-      renderClearHistoryRange(range);
-    });
   });
 
   btnViewHistory?.addEventListener("click", () => {
@@ -1359,15 +1274,6 @@ export function createSettingsPage(
   const extLoadUnpackedBtn = container.querySelector("#btn-settings-load-unpacked") as HTMLButtonElement | null;
   const extStatusEl = container.querySelector("#settings-ext-status") as HTMLElement | null;
   const extListEl = container.querySelector("#settings-ext-list") as HTMLElement | null;
-
-  function escapeHtml(str: string): string {
-    return str
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;");
-  }
 
   function setExtStatus(msg: string, isError = false) {
     if (!extStatusEl) return;

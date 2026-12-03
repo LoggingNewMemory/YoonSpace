@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { ipc } from "../services/ipc";
+import { escapeHtml } from "../utils/html";
 import { initShieldUI, type ShieldController } from "./shield";
 import { initDownloadsUI, type DownloadController } from "./downloads";
 import {
@@ -32,7 +33,6 @@ export interface TitlebarElement extends HTMLElement {
 
 export function createTitlebar(
   onNavigate: (url: string) => void,
-  _onHomeClick?: () => void,
   onBack?: () => void,
   onForward?: () => void,
   onReload?: () => void,
@@ -471,7 +471,7 @@ export function createTitlebar(
     const visible = items.filter((ext) => ext.enabled && ext.pinned && (ext.has_popup || ext.has_options));
     extensionsTray.innerHTML = visible
       .map((ext) => {
-        const safeName = ext.name.replace(/"/g, "&quot;");
+        const safeName = escapeHtml(ext.name);
         const iconHtml = ext.icon_data_url
           ? `<img src="${ext.icon_data_url}" alt="${safeName}" class="w-4 h-4 rounded-sm object-contain pointer-events-none" />`
           : `<span class="material-symbols-outlined text-[18px] pointer-events-none">extension</span>`;

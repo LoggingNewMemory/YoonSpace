@@ -32,37 +32,21 @@ export interface WebBarController {
   setSingleMode: (title: string) => void;
   setSplitMode: (leftTitle: string, rightTitle: string, initialRatio?: number) => void;
   setSplitRatio: (ratio: number) => void;
-  getSplitRatio: () => number;
   setActiveSplitPane: (pane: "left" | "right") => void;
-  setTitle: (title: string) => void;
   setLeftTitle: (title: string) => void;
   setRightTitle: (title: string) => void;
   show: () => void;
   hide: () => void;
-  isVisible: () => boolean;
-  isSplit: () => boolean;
   setLeftOffset: (offset: number) => void;
-  setTopOffset: (offset: number) => void;
   setRightOffset: (offset: number) => void;
   startProgress: (pane?: "single" | "left" | "right") => void;
   setProgress: (progress: number, pane?: "single" | "left" | "right") => void;
   finishProgress: (pane?: "single" | "left" | "right") => void;
   resetProgress: (pane?: "single" | "left" | "right") => void;
   setZoomLevel: (zoom: number, pane?: "single" | "left" | "right") => void;
-  getZoomLevel: (pane?: "single" | "left" | "right") => number;
 }
 
-export function createWebBar(
-  callbacksOrOnMinimize: WebBarCallbacks | (() => void),
-  onCloseParam?: () => void
-): WebBarController {
-  const callbacks: WebBarCallbacks =
-    typeof callbacksOrOnMinimize === "function"
-      ? {
-          onMinimize: callbacksOrOnMinimize,
-          onClose: onCloseParam || (() => {}),
-        }
-      : callbacksOrOnMinimize;
+export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
 
   const container = document.createElement("div");
   container.id = "web-header-bar";
@@ -308,24 +292,17 @@ export function createWebBar(
   const rightTitleEl = container.querySelector("#web-bar-right-title") as HTMLElement;
 
   let currentMode: "single" | "split" = "single";
-  let currentSplitRatio = 0.5;
-
-  let singleZoom = 1.0;
-  let leftZoom = 1.0;
-  let rightZoom = 1.0;
 
   const singleZoomValEl = container.querySelector("#btn-web-zoom-val") as HTMLElement | null;
   const leftZoomValEl = container.querySelector("#btn-web-left-zoom-val") as HTMLElement | null;
   const rightZoomValEl = container.querySelector("#btn-web-right-zoom-val") as HTMLElement | null;
 
   const setSplitRatio = (ratio: number) => {
-    currentSplitRatio = Math.max(0.30, Math.min(0.70, ratio));
-    const percent = currentSplitRatio * 100;
+    const clamped = Math.max(0.30, Math.min(0.70, ratio));
+    const percent = clamped * 100;
     if (leftPaneEl) leftPaneEl.style.width = `${percent}%`;
     if (rightPaneEl) rightPaneEl.style.width = `${100 - percent}%`;
   };
-
-  const getSplitRatio = () => currentSplitRatio;
 
   // Event handlers
   container.querySelector("#btn-web-min")?.addEventListener("click", (e) => {
@@ -570,25 +547,28 @@ export function createWebBar(
     return singleProgress;
   };
 
+  const forEachProgress = (
+    pane: "single" | "left" | "right" | undefined,
+    fn: (ctrl: ProgressBarController) => void
+  ) => {
+    if (!pane) {
+      if (currentMode === "split") {
+        fn(leftProgress);
+        fn(rightProgress);
+      } else {
+        fn(singleProgress);
+      }
+    } else {
+      fn(getTargetProgress(pane));
+    }
+  };
+
   return {
     element: container,
     setSingleMode,
     setSplitMode,
     setSplitRatio,
-    getSplitRatio,
     setActiveSplitPane,
-    setTitle: (title: string) => {
-      if (currentMode === "split") {
-        if (title.includes("|")) {
-          const parts = title.split("|").map((p) => p.trim());
-          setSplitMode(parts[0], parts[1]);
-        } else {
-          setSingleMode(title);
-        }
-      } else {
-        setSingleMode(title);
-      }
-    },
     setLeftTitle: (title: string) => {
       if (leftTitleEl) {
         leftTitleEl.textContent = title || "Left Pane";
@@ -612,54 +592,16 @@ export function createWebBar(
       leftProgress.reset();
       rightProgress.reset();
     },
-    isVisible: () => !container.classList.contains("hidden"),
-    isSplit: () => currentMode === "split",
     setLeftOffset: (offset: number) => {
       container.style.left = `${offset}px`;
-    },
-    setTopOffset: (offset: number) => {
-      container.style.top = `${offset}px`;
     },
     setRightOffset: (offset: number) => {
       container.style.right = `${offset}px`;
     },
-    startProgress: (pane?: "single" | "left" | "right") => {
-      if (!pane) {
-        if (currentMode === "split") {
-          leftProgress.start();
-          rightProgress.start();
-        } else {
-          singleProgress.start();
-        }
-      } else {
-        getTargetProgress(pane).start();
-      }
-    },
-    setProgress: (progress: number, pane?: "single" | "left" | "right") => {
-      if (!pane) {
-        if (currentMode === "split") {
-          leftProgress.set(progress);
-          rightProgress.set(progress);
-        } else {
-          singleProgress.set(progress);
-        }
-      } else {
-        getTargetProgress(pane).set(progress);
-      }
-    },
-    finishProgress: (pane?: "single" | "left" | "right") => {
-      if (!pane) {
-        if (currentMode === "split") {
-          leftProgress.finish();
-          rightProgress.finish();
-        } else {
-          singleProgress.finish();
-        }
-      } else {
-        getTargetProgress(pane).finish();
-      }
-    },
-    resetProgress: (pane?: "single" | "left" | "right") => {
+    startProgress: (pane) => forEachProgress(pane, (p) => p.start()),
+    setProgress: (progress, pane) => forEachProgress(pane, (p) => p.set(progress)),
+    finishProgress: (pane) => forEachProgress(pane, (p) => p.finish()),
+    resetProgress: (pane) => {
       if (!pane) {
         singleProgress.reset();
         leftProgress.reset();
@@ -671,22 +613,14 @@ export function createWebBar(
     setZoomLevel: (zoom: number, pane?: "single" | "left" | "right") => {
       const pct = `${Math.round(zoom * 100)}%`;
       if (!pane || pane === "single") {
-        singleZoom = zoom;
         if (singleZoomValEl) singleZoomValEl.textContent = pct;
       }
       if (!pane || pane === "left") {
-        leftZoom = zoom;
         if (leftZoomValEl) leftZoomValEl.textContent = pct;
       }
       if (!pane || pane === "right") {
-        rightZoom = zoom;
         if (rightZoomValEl) rightZoomValEl.textContent = pct;
       }
-    },
-    getZoomLevel: (pane?: "single" | "left" | "right") => {
-      if (pane === "left") return leftZoom;
-      if (pane === "right") return rightZoom;
-      return singleZoom;
     },
   };
 }
