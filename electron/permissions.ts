@@ -21,10 +21,11 @@ import {
   type WebContents,
 } from "electron";
 import * as path from "path";
-import type {
-  SitePermissionDecision,
-  SitePermissionsMap,
-  SitePermissionType,
+import {
+  SITE_PERMISSION_LABELS,
+  type SitePermissionDecision,
+  type SitePermissionsMap,
+  type SitePermissionType,
 } from "../src/types";
 import { hideOmnibarPopup } from "./omnibarOverlay";
 import { OverlayView } from "./overlayView";
@@ -184,18 +185,6 @@ const PERMISSION_META: Record<SitePermissionType, PermissionMeta> = {
     iconSvg: `<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>`,
   },
 };
-
-const POPOVER_PERMISSION_ORDER: SitePermissionType[] = [
-  "notifications",
-  "camera",
-  "microphone",
-  "geolocation",
-  "clipboard",
-  "display_capture",
-  "midi",
-  "pointer_lock",
-  "speaker_selection",
-];
 
 // Non-sensitive standard web capabilities allowed without prompting
 const AUTO_ALLOWED_PERMISSIONS = new Set<string>([
@@ -957,22 +946,9 @@ function getSiteInfoOverlay(): OverlayView {
 
 function getPopoverPermissionKeys(origin: string): SitePermissionType[] {
   const perms = getSitePermissionsForOrigin(origin);
-  const configured = new Set(
-    (Object.keys(perms) as SitePermissionType[]).filter(
-      (k) => PERMISSION_META[k] && (perms[k] === "allow" || perms[k] === "block")
-    )
+  return (Object.keys(PERMISSION_META) as SitePermissionType[]).filter(
+    (k) => perms[k] === "allow" || perms[k] === "block"
   );
-  const keys: SitePermissionType[] = [];
-  for (const k of POPOVER_PERMISSION_ORDER) {
-    if (configured.has(k)) {
-      keys.push(k);
-      configured.delete(k);
-    }
-  }
-  for (const k of configured) {
-    keys.push(k);
-  }
-  return keys;
 }
 
 function computeSiteInfoBounds(
@@ -1003,7 +979,7 @@ function buildSiteInfoPayload(origin: string): { payload: string; count: number 
   }
   const items = siteInfoSessionKeys.map((key) => ({
     key,
-    label: PERMISSION_META[key].label,
+    label: SITE_PERMISSION_LABELS[key] || PERMISSION_META[key].label,
     iconSvg: PERMISSION_META[key].iconSvg,
     decision: perms[key] ?? "ask",
   }));
@@ -1215,13 +1191,6 @@ export function initPermissionHandlers(): void {
 
 export function getAllSitePermissions(): SitePermissionsMap {
   return loadSitePermissions();
-}
-
-export function getOriginSitePermissions(
-  origin: string
-): Partial<Record<SitePermissionType, "allow" | "block">> {
-  const normalized = normalizePermissionOrigin(origin) || origin;
-  return getSitePermissionsForOrigin(normalized);
 }
 
 export function updateSitePermission(

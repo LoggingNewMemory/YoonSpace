@@ -303,3 +303,29 @@ export type SitePermissionsMap = Record<
   string,
   Partial<Record<SitePermissionType, "allow" | "block">>
 >;
+
+export const SITE_PERMISSION_LABELS: Record<SitePermissionType, string> = {
+  notifications: "Notifications",
+  camera: "Camera",
+  microphone: "Microphone",
+  geolocation: "Location",
+  clipboard: "Clipboard",
+  display_capture: "Screen Share",
+  midi: "MIDI Devices",
+  pointer_lock: "Pointer Lock",
+  idle_detection: "Idle Detection",
+  local_fonts: "Local Fonts",
+  window_management: "Window Management",
+  sensors: "Motion Sensors",
+  speaker_selection: "Audio Output",
+  usb: "USB Devices",
+  hid: "HID Devices",
+  serial: "Serial Ports",
+  file_system: "File System",
+  local_network: "Local Network",
+  ar_vr: "VR / AR",
+  keyboard_lock: "Keyboard Lock",
+  payment_handler: "Payment Handlers",
+  persistent_storage: "Persistent Storage",
+  open_external: "External Apps",
+};

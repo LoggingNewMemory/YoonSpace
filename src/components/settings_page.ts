@@ -16,16 +16,17 @@
 
 import { ipc } from "../services/ipc";
 import { escapeHtml } from "../utils/html";
-import type {
-  AppConfig,
-  CacheClearScope,
-  CacheInfo,
-  HistoryTimeRange,
-  SitePermissionDecision,
-  SitePermissionsMap,
-  SitePermissionType,
-  StorageCategoryInfo,
-  WallpaperOrder,
+import {
+  SITE_PERMISSION_LABELS,
+  type AppConfig,
+  type CacheClearScope,
+  type CacheInfo,
+  type HistoryTimeRange,
+  type SitePermissionDecision,
+  type SitePermissionsMap,
+  type SitePermissionType,
+  type StorageCategoryInfo,
+  type WallpaperOrder,
 } from "../types";
 
 export interface SettingsPageController {
@@ -1532,32 +1533,6 @@ export function createSettingsPage(
   const sitePermissionsList = container.querySelector("#settings-site-permissions-list") as HTMLElement | null;
   const clearAllPermissionsBtn = container.querySelector("#btn-settings-clear-all-permissions") as HTMLButtonElement | null;
 
-  const PERMISSION_LABELS: Record<SitePermissionType, string> = {
-    notifications: "Notifications",
-    camera: "Camera",
-    microphone: "Microphone",
-    geolocation: "Location",
-    clipboard: "Clipboard",
-    display_capture: "Screen Share",
-    midi: "MIDI Devices",
-    pointer_lock: "Pointer Lock",
-    idle_detection: "Idle Detection",
-    local_fonts: "Local Fonts",
-    window_management: "Window Management",
-    sensors: "Motion Sensors",
-    speaker_selection: "Audio Output",
-    usb: "USB Devices",
-    hid: "HID Devices",
-    serial: "Serial Ports",
-    file_system: "File System",
-    local_network: "Local Network",
-    ar_vr: "VR / AR",
-    keyboard_lock: "Keyboard Lock",
-    payment_handler: "Payment Handlers",
-    persistent_storage: "Persistent Storage",
-    open_external: "External Apps",
-  };
-
   function renderSitePermissions(map: SitePermissionsMap) {
     if (!sitePermissionsList) return;
     const origins = Object.keys(map).filter((o) => Object.keys(map[o] || {}).length > 0).sort();
@@ -1578,7 +1553,7 @@ export function createSettingsPage(
         const entries = Object.entries(perms) as Array<[SitePermissionType, "allow" | "block"]>;
         const rowsHtml = entries
           .map(([permKey, decision]) => {
-            const label = PERMISSION_LABELS[permKey] || permKey;
+            const label = SITE_PERMISSION_LABELS[permKey] || permKey;
             const isAllow = decision === "allow";
             return `
               <div class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-lg bg-[#141418] border border-[#23232a]">

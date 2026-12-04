@@ -28,7 +28,6 @@ import type {
 import {
   closeSitePermissionsPopover,
   getAllSitePermissions,
-  getOriginSitePermissions,
   initPermissionHandlers,
   openSitePermissionsPopover,
   resetSitePermissions,
@@ -458,9 +457,6 @@ function registerIpcHandlers(): void {
 
   // Site Permissions
   handleCmd("get_site_permissions", () => getAllSitePermissions());
-  handleCmd("get_origin_permissions", ({ origin }) =>
-    getOriginSitePermissions(String(origin ?? ""))
-  );
   handleCmd("set_site_permission", ({ origin, permission, decision }) =>
     updateSitePermission(
       String(origin ?? ""),

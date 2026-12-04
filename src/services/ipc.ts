@@ -698,15 +698,6 @@ export const ipc = {
     return await invoke<SitePermissionsMap>("get_site_permissions");
   },
 
-  async getOriginPermissions(
-    origin: string
-  ): Promise<Partial<Record<SitePermissionType, "allow" | "block">>> {
-    return await invoke<Partial<Record<SitePermissionType, "allow" | "block">>>(
-      "get_origin_permissions",
-      { origin }
-    );
-  },
-
   async setSitePermission(
     origin: string,
     permission: SitePermissionType,
