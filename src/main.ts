@@ -1178,7 +1178,7 @@ async function init() {
   // 4. Main Canvas & Welcome Screen
   mainWrapper = document.createElement("div");
   mainWrapper.className =
-    "pl-16 min-h-screen pt-20 flex flex-col justify-start items-center bg-[#131313] overflow-y-auto transition-[padding] duration-200 ease-out";
+    "pl-16 flex-1 min-h-0 pt-20 flex flex-col justify-start items-center bg-[#131313] overflow-y-auto custom-scrollbar transition-[padding] duration-200 ease-out";
 
   // 3. Compact Dock (64px)
   dock = createDock(
