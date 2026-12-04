@@ -518,14 +518,8 @@ function createMainWindow(): void {
     hideOmnibarPopup();
     closeSitePermissionsPopover();
   });
-  win.on("blur", () => {
-    hideOmnibarPopup();
-    closeSitePermissionsPopover();
-  });
-  uiView.webContents.on("blur", () => {
-    hideOmnibarPopup();
-    closeSitePermissionsPopover();
-  });
+  win.on("blur", hideOmnibarPopup);
+  uiView.webContents.on("blur", hideOmnibarPopup);
   win.on("maximize", syncUiBounds);
   win.on("unmaximize", syncUiBounds);
   win.on("enter-full-screen", syncUiBounds);

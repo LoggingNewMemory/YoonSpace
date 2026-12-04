@@ -16,6 +16,7 @@
 
 import * as path from "path";
 import { OverlayView } from "./overlayView";
+import { closeSitePermissionsPopover } from "./permissions";
 
 export interface OmnibarPopupItem {
   id: string;
@@ -51,11 +52,10 @@ const POPUP_HTML = `<!doctype html>
     user-select: none;
   }
   .frame {
-    margin: 0 2px 6px;
+    margin: 0;
     border-radius: 12px;
-    background: rgba(27, 27, 31, 0.98);
-    border: 1px solid #35353c;
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+    background: #1b1b1f;
+    border: 1px solid #3a3a44;
     padding: 6px 0;
   }
   .row {
@@ -240,6 +240,8 @@ export function updateOmnibarPopup(payload: OmnibarPopupPayload): void {
     omnibarOverlay.hide();
     return;
   }
+
+  closeSitePermissionsPopover();
 
   const rowCount = Math.min(8, payload.items.length);
   const height = rowCount * 34 + 22;

@@ -26,6 +26,7 @@ import type {
   SitePermissionsMap,
   SitePermissionType,
 } from "../src/types";
+import { hideOmnibarPopup } from "./omnibarOverlay";
 import { OverlayView } from "./overlayView";
 import { emitToUI, getMainWindow, getUIView } from "./state";
 import {
@@ -34,7 +35,7 @@ import {
   loadSitePermissions,
   setSitePermission,
 } from "./storage";
-import { getCurrentWebviewBounds } from "./webviewManager";
+import { getActiveWebContents, getCurrentWebviewBounds } from "./webviewManager";
 
 interface PermissionMeta {
   key: SitePermissionType;
@@ -344,11 +345,10 @@ const PROMPT_HTML = `<!doctype html>
     user-select: none;
   }
   .card {
-    margin: 4px;
+    margin: 0;
     border-radius: 12px;
-    background: rgba(25, 25, 30, 0.98);
-    border: 1px solid #35353c;
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+    background: #1b1b1f;
+    border: 1px solid #3a3a44;
     padding: 14px 16px;
     display: flex;
     flex-direction: column;
@@ -563,7 +563,7 @@ function showNextPrompt(): void {
 
     const bounds = getCurrentWebviewBounds();
     const width = 340;
-    const height = 128 + items.length * 41;
+    const height = 144 + items.length * 42;
     const x = Math.max(12, Math.round((bounds.x || 0) + 14));
     const y = Math.max(44, Math.round((bounds.y || 92) + 10));
 
@@ -672,6 +672,7 @@ const SITE_INFO_HTML = `<!doctype html>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 100%;
+    height: 100%;
     background: transparent;
     color: #e5e2e1;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -679,11 +680,12 @@ const SITE_INFO_HTML = `<!doctype html>
     user-select: none;
   }
   .panel {
-    margin: 4px;
+    margin: 0;
+    width: 100%;
+    height: 100%;
     border-radius: 12px;
-    background: rgba(25, 25, 30, 0.98);
-    border: 1px solid #35353c;
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+    background: #1b1b1f;
+    border: 1px solid #3a3a44;
     padding: 12px 14px;
     display: flex;
     flex-direction: column;
@@ -735,6 +737,9 @@ const SITE_INFO_HTML = `<!doctype html>
     display: flex;
     flex-direction: column;
     gap: 6px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
   }
   .row {
     display: flex;
@@ -795,11 +800,48 @@ const SITE_INFO_HTML = `<!doctype html>
     background: rgba(239, 68, 68, 0.22);
     color: #fca5a5;
   }
+  .empty {
+    font-size: 12px;
+    color: #8e8a88;
+    padding: 6px 2px;
+  }
   .footer {
     padding-top: 6px;
     border-top: 1px solid #2b2b33;
     display: flex;
     justify-content: flex-end;
+  }
+  .footer.hidden {
+    display: none;
+  }
+  .reload-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: #23232a;
+    border: 1px solid #35353e;
+    font-size: 11px;
+    color: #d6d3d1;
+  }
+  .reload-bar.hidden {
+    display: none;
+  }
+  .reload-btn {
+    border: none;
+    background: #f85e2a;
+    color: #0b0d12;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .reload-btn:hover {
+    background: #ff7343;
   }
   .reset-btn {
     border: 1px solid #35353e;
@@ -822,11 +864,15 @@ const SITE_INFO_HTML = `<!doctype html>
     <div class="header">
       <div class="title-wrap">
         <div id="site-origin" class="origin"></div>
-        <div class="sub">Site Permissions (Default: Ask / Declined)</div>
+        <div class="sub">Site Permissions</div>
       </div>
       <button id="btn-close" class="close-btn" title="Close">&times;</button>
     </div>
     <div id="perm-list" class="list"></div>
+    <div id="reload-bar" class="reload-bar hidden">
+      <span>Reload page to apply changes</span>
+      <button id="btn-reload" class="reload-btn">Reload</button>
+    </div>
     <div class="footer">
       <button id="btn-reset" class="reset-btn">Reset to Default (Ask)</button>
     </div>
@@ -837,8 +883,23 @@ const SITE_INFO_HTML = `<!doctype html>
     currentOrigin = data.origin || "";
     document.getElementById("site-origin").textContent = data.displayOrigin || currentOrigin;
     const list = document.getElementById("perm-list");
+    const footer = document.querySelector(".footer");
+    const reloadBar = document.getElementById("reload-bar");
+    if (reloadBar) {
+      reloadBar.classList.toggle("hidden", !data.needsReload);
+    }
     list.innerHTML = "";
-    for (const item of (data.items || [])) {
+    const items = data.items || [];
+    if (items.length === 0) {
+      if (footer) footer.classList.add("hidden");
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "No permissions allowed or blocked for this site.";
+      list.appendChild(empty);
+      return;
+    }
+    if (footer) footer.classList.remove("hidden");
+    for (const item of items) {
       const row = document.createElement("div");
       row.className = "row";
 
@@ -870,12 +931,18 @@ const SITE_INFO_HTML = `<!doctype html>
   document.getElementById("btn-reset").addEventListener("click", () => {
     if (currentOrigin) window.permissionBridge?.resetSitePermissions(currentOrigin);
   });
+  document.getElementById("btn-reload").addEventListener("click", () => {
+    window.permissionBridge?.reloadActiveTab();
+  });
 </script>
 </body>
 </html>`;
 
 let siteInfoOverlay: OverlayView | null = null;
 let siteInfoOpenOrigin: string | null = null;
+let siteInfoOpenRect: { x: number; y: number; width: number } | undefined;
+let siteInfoNeedsReload = false;
+let siteInfoSessionKeys: SitePermissionType[] = [];
 
 function getSiteInfoOverlay(): OverlayView {
   if (!siteInfoOverlay) {
@@ -890,28 +957,65 @@ function getSiteInfoOverlay(): OverlayView {
 
 function getPopoverPermissionKeys(origin: string): SitePermissionType[] {
   const perms = getSitePermissionsForOrigin(origin);
-  const keys = [...POPOVER_PERMISSION_ORDER];
-  for (const k of Object.keys(perms) as SitePermissionType[]) {
-    if (PERMISSION_META[k] && !keys.includes(k)) {
+  const configured = new Set(
+    (Object.keys(perms) as SitePermissionType[]).filter(
+      (k) => PERMISSION_META[k] && (perms[k] === "allow" || perms[k] === "block")
+    )
+  );
+  const keys: SitePermissionType[] = [];
+  for (const k of POPOVER_PERMISSION_ORDER) {
+    if (configured.has(k)) {
       keys.push(k);
+      configured.delete(k);
     }
+  }
+  for (const k of configured) {
+    keys.push(k);
   }
   return keys;
 }
 
-function buildSiteInfoPayload(origin: string): string {
+function computeSiteInfoBounds(
+  itemCount: number,
+  needsReload: boolean,
+  rect?: { x: number; y: number; width: number }
+): { x: number; y: number; width: number; height: number } {
+  const win = getMainWindow();
+  const winBounds =
+    win && !win.isDestroyed() ? win.getContentBounds() : { width: 1280, height: 840 };
+  const width = 340;
+  const rawX = rect ? rect.x : 260;
+  const x = Math.max(12, Math.min(Math.round(rawX), Math.max(12, winBounds.width - width - 12)));
+  const y = rect ? Math.round(rect.y) : 44;
+  const reloadExtra = needsReload ? 46 : 0;
+  const targetHeight = (itemCount === 0 ? 104 : 132 + itemCount * 40) + reloadExtra;
+  const height = Math.min(targetHeight, Math.max(120, winBounds.height - y - 12));
+  return { x, y, width, height };
+}
+
+function buildSiteInfoPayload(origin: string): { payload: string; count: number } {
   const perms = getSitePermissionsForOrigin(origin);
-  const items = getPopoverPermissionKeys(origin).map((key) => ({
+  const currentKeys = getPopoverPermissionKeys(origin);
+  for (const k of currentKeys) {
+    if (!siteInfoSessionKeys.includes(k)) {
+      siteInfoSessionKeys.push(k);
+    }
+  }
+  const items = siteInfoSessionKeys.map((key) => ({
     key,
     label: PERMISSION_META[key].label,
     iconSvg: PERMISSION_META[key].iconSvg,
     decision: perms[key] ?? "ask",
   }));
-  return JSON.stringify({
-    origin,
-    displayOrigin: formatOriginDisplay(origin),
-    items,
-  });
+  return {
+    count: items.length,
+    payload: JSON.stringify({
+      origin,
+      displayOrigin: formatOriginDisplay(origin),
+      items,
+      needsReload: siteInfoNeedsReload,
+    }),
+  };
 }
 
 export function openSitePermissionsPopover(
@@ -927,18 +1031,15 @@ export function openSitePermissionsPopover(
   }
 
   siteInfoOpenOrigin = normalized;
-  const win = getMainWindow();
-  const winW = win && !win.isDestroyed() ? win.getContentBounds().width : 1280;
-  const keys = getPopoverPermissionKeys(normalized);
-  const width = 360;
-  const height = 104 + keys.length * 35;
-  const rawX = rect ? rect.x : 260;
-  const x = Math.max(12, Math.min(Math.round(rawX), Math.max(12, winW - width - 12)));
-  const y = rect ? Math.round(rect.y) : 44;
+  siteInfoOpenRect = rect;
+  siteInfoNeedsReload = false;
+  siteInfoSessionKeys = getPopoverPermissionKeys(normalized);
+  hideOmnibarPopup();
+  const { payload, count } = buildSiteInfoPayload(normalized);
+  const bounds = computeSiteInfoBounds(count, siteInfoNeedsReload, rect);
 
-  const payload = buildSiteInfoPayload(normalized);
   getSiteInfoOverlay().show(
-    { x, y, width, height },
+    bounds,
     `window.__setSiteInfoData && window.__setSiteInfoData(${payload});`
   );
   return true;
@@ -946,21 +1047,20 @@ export function openSitePermissionsPopover(
 
 export function closeSitePermissionsPopover(): void {
   siteInfoOpenOrigin = null;
+  siteInfoOpenRect = undefined;
+  siteInfoNeedsReload = false;
+  siteInfoSessionKeys = [];
   siteInfoOverlay?.hide();
 }
 
 function refreshOpenSiteInfoPopover(): void {
   if (!siteInfoOpenOrigin || !siteInfoOverlay) return;
-  const payload = buildSiteInfoPayload(siteInfoOpenOrigin);
-  // Re-send data via show/executeJavaScript without moving if already visible
-  const win = getMainWindow();
-  if (!win || win.isDestroyed()) return;
-  const overlayView = (siteInfoOverlay as unknown as { view?: Electron.WebContentsView }).view;
-  if (overlayView && !overlayView.webContents.isDestroyed()) {
-    void overlayView.webContents
-      .executeJavaScript(`window.__setSiteInfoData && window.__setSiteInfoData(${payload});`)
-      .catch(() => {});
-  }
+  const { payload, count } = buildSiteInfoPayload(siteInfoOpenOrigin);
+  const bounds = computeSiteInfoBounds(count, siteInfoNeedsReload, siteInfoOpenRect);
+  siteInfoOverlay.show(
+    bounds,
+    `window.__setSiteInfoData && window.__setSiteInfoData(${payload});`
+  );
 }
 
 function notifyPermissionsChanged(map: SitePermissionsMap): void {
@@ -988,7 +1088,9 @@ export function initPermissionHandlers(): void {
     if (mapped === "deny") return false;
 
     const origin =
+      normalizePermissionOrigin(details?.securityOrigin || "") ||
       normalizePermissionOrigin(requestingOrigin) ||
+      normalizePermissionOrigin(details?.requestingUrl || "") ||
       (webContents && !webContents.isDestroyed()
         ? normalizePermissionOrigin(webContents.getURL())
         : null);
@@ -1068,7 +1170,7 @@ export function initPermissionHandlers(): void {
     (
       _event,
       payload: {
-        type: "set" | "reset" | "close";
+        type: "set" | "reset" | "close" | "reload";
         origin?: string;
         permission?: SitePermissionType;
         decision?: SitePermissionDecision;
@@ -1079,7 +1181,16 @@ export function initPermissionHandlers(): void {
         closeSitePermissionsPopover();
         return;
       }
+      if (payload.type === "reload") {
+        closeSitePermissionsPopover();
+        const wc = getActiveWebContents();
+        if (wc && !wc.isDestroyed()) {
+          wc.reload();
+        }
+        return;
+      }
       if (payload.type === "reset" && payload.origin) {
+        siteInfoNeedsReload = true;
         const updated = clearSitePermissions(payload.origin);
         notifyPermissionsChanged(updated);
         return;
@@ -1090,6 +1201,7 @@ export function initPermissionHandlers(): void {
         payload.permission &&
         payload.decision
       ) {
+        siteInfoNeedsReload = true;
         const updated = setSitePermission(
           payload.origin,
           payload.permission,

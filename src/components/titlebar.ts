@@ -433,7 +433,8 @@ export function createTitlebar(
   siteInfoBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     if (!currentOrigin) return;
-    const rect = siteInfoBtn.getBoundingClientRect();
+    autocomplete.close();
+    const rect = (box || siteInfoBtn).getBoundingClientRect();
     void ipc.openSitePermissionsPopover(currentOrigin, {
       x: Math.round(rect.left),
       y: Math.round(rect.bottom + 6),
@@ -466,11 +467,13 @@ export function createTitlebar(
 
   // Auto-select text on focus so typing immediately replaces current query/URL
   input.addEventListener("focus", () => {
+    void ipc.closeSitePermissionsPopover().catch(() => {});
     input.select();
     updateClearButton();
   });
 
   input.addEventListener("input", () => {
+    void ipc.closeSitePermissionsPopover().catch(() => {});
     updateClearButton();
   });
 

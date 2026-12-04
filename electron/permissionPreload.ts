@@ -37,4 +37,7 @@ contextBridge.exposeInMainWorld("permissionBridge", {
   closeSiteInfo: () => {
     ipcRenderer.send("yoonspace:site-info-action", { type: "close" });
   },
+  reloadActiveTab: () => {
+    ipcRenderer.send("yoonspace:site-info-action", { type: "reload" });
+  },
 });
