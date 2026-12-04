@@ -15,7 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { MinimizedTab } from "../types";
-import { getCachedFaviconSync, getFaviconUrl, getFallbackIcon } from "../utils/favicon";
+import { getCachedFaviconSync, getFaviconUrl, getFallbackIcon, markFaviconFailed } from "../utils/favicon";
 import { escapeHtml } from "../utils/html";
 
 export interface DockController {
@@ -509,9 +509,61 @@ export function createDock(
   // Initial shell render
   updateShell();
 
+  // Record failed favicon loads so re-renders never re-request broken URLs and flicker
+  aside.addEventListener(
+    "error",
+    (e) => {
+      const target = e.target;
+      if (!(target instanceof HTMLImageElement) || !target.classList.contains("site-favicon-img")) {
+        return;
+      }
+      const box = target.closest<HTMLElement>(".site-icon-box");
+      const rawUrl = box?.getAttribute("data-favicon-url") || target.src;
+      markFaviconFailed(rawUrl);
+      target.style.display = "none";
+      const fallback = box?.querySelector<HTMLElement>(".site-fallback-icon");
+      if (fallback) fallback.style.display = "flex";
+    },
+    true
+  );
+
   const addTab = (tab: MinimizedTab) => {
     tabsMap.set(tab.id, tab);
-    renderTabs();
+    const tabsContainer = aside.querySelector("#dock-tabs-list");
+    if (!tabsContainer || tabsContainer.children.length !== tabsMap.size) {
+      renderTabs();
+      return;
+    }
+
+    const activeClasses = [
+      "bg-[#f85e2a]/15",
+      "border-2",
+      "border-[#f85e2a]",
+      "text-[#e5e2e1]",
+      "shadow-[0_0_12px_rgba(248,94,42,0.25)]",
+    ];
+    const inactiveClasses = [
+      "bg-[#1a1a1c]",
+      "border",
+      "border-[#2b2b2e]",
+      "text-[#e2bfb4]",
+      "hover:border-[#3d3d42]",
+      "hover:bg-[#202022]",
+    ];
+
+    tabsContainer.querySelectorAll<HTMLElement>(".dock-tab-wrapper").forEach((wrapper) => {
+      const tabId = wrapper.getAttribute("data-tab-id");
+      const pill = wrapper.querySelector<HTMLElement>(".dock-tab-pill");
+      if (!pill) return;
+      const isActive = tabId === currentActiveTabId;
+      if (isActive) {
+        pill.classList.remove(...inactiveClasses);
+        pill.classList.add(...activeClasses);
+      } else {
+        pill.classList.remove(...activeClasses);
+        pill.classList.add(...inactiveClasses);
+      }
+    });
   };
 
   const removeTab = (tabId: string) => {
@@ -522,7 +574,41 @@ export function createDock(
     if (currentActiveTabId === tabId) {
       currentActiveTabId = null;
     }
-    renderTabs();
+    const tabsContainer = aside.querySelector("#dock-tabs-list");
+    if (!tabsContainer || tabsContainer.children.length !== tabsMap.size) {
+      renderTabs();
+      return;
+    }
+
+    const activeClasses = [
+      "bg-[#f85e2a]/15",
+      "border-2",
+      "border-[#f85e2a]",
+      "text-[#e5e2e1]",
+      "shadow-[0_0_12px_rgba(248,94,42,0.25)]",
+    ];
+    const inactiveClasses = [
+      "bg-[#1a1a1c]",
+      "border",
+      "border-[#2b2b2e]",
+      "text-[#e2bfb4]",
+      "hover:border-[#3d3d42]",
+      "hover:bg-[#202022]",
+    ];
+
+    tabsContainer.querySelectorAll<HTMLElement>(".dock-tab-wrapper").forEach((wrapper) => {
+      const tabId = wrapper.getAttribute("data-tab-id");
+      const pill = wrapper.querySelector<HTMLElement>(".dock-tab-pill");
+      if (!pill) return;
+      const isActive = tabId === currentActiveTabId;
+      if (isActive) {
+        pill.classList.remove(...inactiveClasses);
+        pill.classList.add(...activeClasses);
+      } else {
+        pill.classList.remove(...activeClasses);
+        pill.classList.add(...inactiveClasses);
+      }
+    });
   };
 
   const updateTabTitle = (tabId: string, title: string, leftTitle?: string, rightTitle?: string) => {
@@ -599,7 +685,41 @@ export function createDock(
       }
     }
 
-    renderTabs();
+    const tabsContainer = aside.querySelector("#dock-tabs-list");
+    if (!tabsContainer || tabsContainer.children.length !== tabsMap.size) {
+      renderTabs();
+      return;
+    }
+
+    const activeClasses = [
+      "bg-[#f85e2a]/15",
+      "border-2",
+      "border-[#f85e2a]",
+      "text-[#e5e2e1]",
+      "shadow-[0_0_12px_rgba(248,94,42,0.25)]",
+    ];
+    const inactiveClasses = [
+      "bg-[#1a1a1c]",
+      "border",
+      "border-[#2b2b2e]",
+      "text-[#e2bfb4]",
+      "hover:border-[#3d3d42]",
+      "hover:bg-[#202022]",
+    ];
+
+    tabsContainer.querySelectorAll<HTMLElement>(".dock-tab-wrapper").forEach((wrapper) => {
+      const tabId = wrapper.getAttribute("data-tab-id");
+      const pill = wrapper.querySelector<HTMLElement>(".dock-tab-pill");
+      if (!pill) return;
+      const isActive = tabId === currentActiveTabId;
+      if (isActive) {
+        pill.classList.remove(...inactiveClasses);
+        pill.classList.add(...activeClasses);
+      } else {
+        pill.classList.remove(...activeClasses);
+        pill.classList.add(...inactiveClasses);
+      }
+    });
   };
 
   return {
