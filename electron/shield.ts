@@ -35,8 +35,16 @@ interface NativeCheckResult {
 
 interface NativeCosmeticResult {
   hideSelectors: string[];
+  forceHideSelectors: string[];
+  proceduralActions: string[];
+  exceptions: string[];
   injectedScript: string;
   generichide: boolean;
+}
+
+interface NativeHiddenClassIdResult {
+  hideSelectors: string[];
+  forceHideSelectors: string[];
 }
 
 interface NativeShieldAddon {
@@ -54,6 +62,11 @@ interface NativeShieldAddon {
     checkTrackers: boolean
   ): NativeCheckResult;
   getCosmeticResources(url: string): NativeCosmeticResult;
+  hiddenClassIdSelectors(
+    classes: string[],
+    ids: string[],
+    exceptions: string[]
+  ): NativeHiddenClassIdResult;
 }
 
 let nativeAddon: NativeShieldAddon | null = null;
@@ -206,6 +219,137 @@ function mapResourceType(electronType: string): string {
   }
 }
 
+const LIST_UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+interface FilterListSource {
+  fileName: string;
+  url: string;
+  bundledName?: string;
+}
+
+const MAIN_LIST_SOURCES: FilterListSource[] = [
+  { fileName: "easylist.txt", url: "https://easylist.to/easylist/easylist.txt" },
+  { fileName: "ublock-filters.txt", url: "https://ublockorigin.github.io/uAssets/filters/filters.txt" },
+  { fileName: "ublock-quick-fixes.txt", url: "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt" },
+  {
+    fileName: "coin-miners.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/coin-miners.txt",
+    bundledName: "coin-miners.txt",
+  },
+  {
+    fileName: "brave-unbreak.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-unbreak.txt",
+    bundledName: "brave-unbreak.txt",
+  },
+];
+
+const TRACKER_LIST_SOURCES: FilterListSource[] = [
+  {
+    fileName: "easyprivacy.txt",
+    url: "https://easylist.to/easylist/easyprivacy.txt",
+    bundledName: "easyprivacy.txt",
+  },
+];
+
+function resolveListPaths(
+  sources: FilterListSource[],
+  listsCacheDir: string,
+  fallbackBundled: string[]
+): string[] {
+  const cached = sources
+    .map((s) => path.join(listsCacheDir, s.fileName))
+    .filter((p) => fs.existsSync(p));
+  if (cached.length >= sources.length) {
+    return cached;
+  }
+  return fallbackBundled.filter((p) => fs.existsSync(p));
+}
+
+async function fetchTextWithTimeout(url: string, timeoutMs = 15000): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const text = await res.text();
+    return text.trim().length > 0 ? text : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function updateFilterListsInBackground(
+  addon: NativeShieldAddon,
+  shieldCacheDir: string,
+  listsCacheDir: string,
+  resourcesJsonPath: string
+): Promise<void> {
+  const stampFile = path.join(listsCacheDir, ".last_updated");
+  try {
+    if (fs.existsSync(stampFile)) {
+      const lastUpdated = Number(fs.readFileSync(stampFile, "utf8").trim()) || 0;
+      if (Date.now() - lastUpdated < LIST_UPDATE_INTERVAL_MS) {
+        return;
+      }
+    }
+  } catch {
+    // proceed with update
+  }
+
+  const allSources = [...MAIN_LIST_SOURCES, ...TRACKER_LIST_SOURCES];
+  let updatedAny = false;
+
+  await Promise.all(
+    allSources.map(async (src) => {
+      const content = await fetchTextWithTimeout(src.url);
+      if (!content) return;
+      const target = path.join(listsCacheDir, src.fileName);
+      const prev = fs.existsSync(target) ? fs.readFileSync(target, "utf8") : null;
+      if (prev !== content) {
+        fs.writeFileSync(target, content, "utf8");
+        updatedAny = true;
+      }
+    })
+  );
+
+  try {
+    fs.writeFileSync(stampFile, String(Date.now()), "utf8");
+  } catch {
+    // ignore
+  }
+
+  if (!updatedAny) return;
+
+  // Invalidate compiled .dat caches so adblock-rust rebuilds from the fresh lists
+  for (const dat of ["adblock_rust_main_v1.dat", "adblock_rust_tracker_v1.dat"]) {
+    const datPath = path.join(shieldCacheDir, dat);
+    if (fs.existsSync(datPath)) {
+      try {
+        fs.unlinkSync(datPath);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  const mainLists = resolveListPaths(MAIN_LIST_SOURCES, listsCacheDir, [
+    getResourcePath("shield", "brave-main-list.txt"),
+    getResourcePath("shield", "coin-miners.txt"),
+    getResourcePath("shield", "brave-unbreak.txt"),
+  ]);
+  const trackerLists = resolveListPaths(TRACKER_LIST_SOURCES, listsCacheDir, [
+    getResourcePath("shield", "easyprivacy.txt"),
+  ]);
+
+  try {
+    nativeReady = addon.initEngines(mainLists, trackerLists, resourcesJsonPath, shieldCacheDir);
+  } catch (err) {
+    console.warn("adblock-rust hot-reload failed:", err);
+  }
+}
+
 export async function initShieldEngine(): Promise<void> {
   const addon = loadNativeAddon();
   if (!addon) {
@@ -214,24 +358,27 @@ export async function initShieldEngine(): Promise<void> {
   }
 
   const shieldCacheDir = ensureDir(path.join(getCacheDir(), "shield"));
-  const mainLists = [
+  const listsCacheDir = ensureDir(path.join(shieldCacheDir, "lists"));
+  const mainLists = resolveListPaths(MAIN_LIST_SOURCES, listsCacheDir, [
     getResourcePath("shield", "brave-main-list.txt"),
     getResourcePath("shield", "coin-miners.txt"),
     getResourcePath("shield", "brave-unbreak.txt"),
-  ].filter((p) => fs.existsSync(p));
-  const trackerLists = [getResourcePath("shield", "easyprivacy.txt")].filter((p) =>
-    fs.existsSync(p)
-  );
+  ]);
+  const trackerLists = resolveListPaths(TRACKER_LIST_SOURCES, listsCacheDir, [
+    getResourcePath("shield", "easyprivacy.txt"),
+  ]);
   const resourcesJson = getResourcePath("shield", "brave-resources.json");
+  const resourcesPath = fs.existsSync(resourcesJson) ? resourcesJson : "";
 
   try {
     nativeReady = addon.initEngines(
       mainLists,
       trackerLists,
-      fs.existsSync(resourcesJson) ? resourcesJson : "",
+      resourcesPath,
       shieldCacheDir
     );
     attachWebRequestHook();
+    void updateFilterListsInBackground(addon, shieldCacheDir, listsCacheDir, resourcesPath);
   } catch (err) {
     console.warn("adblock-rust initEngines failed:", err);
   }
@@ -378,18 +525,44 @@ export function isAggressiveSandboxEnabled(): boolean {
   return getSettings().aggressive_sandbox;
 }
 
-export function getCosmeticResources(rawUrl?: string): {
-  hideSelectors: string[];
-  injectedScript: string;
-  generichide: boolean;
-} {
+export function getCosmeticResources(rawUrl?: string): NativeCosmeticResult {
   const s = getSettings();
   if (!s.enabled || !nativeReady || !nativeAddon || !rawUrl) {
-    return { hideSelectors: [], injectedScript: "", generichide: false };
+    return {
+      hideSelectors: [],
+      forceHideSelectors: [],
+      proceduralActions: [],
+      exceptions: [],
+      injectedScript: "",
+      generichide: false,
+    };
   }
   try {
     return nativeAddon.getCosmeticResources(rawUrl);
   } catch {
-    return { hideSelectors: [], injectedScript: "", generichide: false };
+    return {
+      hideSelectors: [],
+      forceHideSelectors: [],
+      proceduralActions: [],
+      exceptions: [],
+      injectedScript: "",
+      generichide: false,
+    };
+  }
+}
+
+export function getHiddenClassIdSelectors(
+  classes: string[],
+  ids: string[],
+  exceptions: string[]
+): NativeHiddenClassIdResult {
+  const s = getSettings();
+  if (!s.enabled || !nativeReady || !nativeAddon) {
+    return { hideSelectors: [], forceHideSelectors: [] };
+  }
+  try {
+    return nativeAddon.hiddenClassIdSelectors(classes, ids, exceptions);
+  } catch {
+    return { hideSelectors: [], forceHideSelectors: [] };
   }
 }

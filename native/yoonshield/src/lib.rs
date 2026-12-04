@@ -77,8 +77,17 @@ pub struct CheckUrlResult {
 #[napi(object)]
 pub struct CosmeticResult {
     pub hide_selectors: Vec<String>,
+    pub force_hide_selectors: Vec<String>,
+    pub procedural_actions: Vec<String>,
+    pub exceptions: Vec<String>,
     pub injected_script: String,
     pub generichide: bool,
+}
+
+#[napi(object)]
+pub struct HiddenClassIdResult {
+    pub hide_selectors: Vec<String>,
+    pub force_hide_selectors: Vec<String>,
 }
 
 #[napi]
@@ -161,8 +170,13 @@ pub fn check_url(
     }
 
     if check_trackers {
-        let trk_res = engines.tracker_engine.check_network_request(&req);
-        if trk_res.should_block() {
+        let trk_res = engines.tracker_engine.check_network_request_subset(
+            &req,
+            main_res.should_block(),
+            main_res.exception.is_some(),
+        );
+        // Respect main_engine @@ exception unless tracker_engine has an $important rule
+        if trk_res.should_block() && (main_res.exception.is_none() || trk_res.important) {
             return CheckUrlResult {
                 matched: true,
                 redirect: trk_res.redirect,
@@ -185,6 +199,9 @@ pub fn get_cosmetic_resources(url: String) -> CosmeticResult {
     let Ok(guard) = engines_lock().read() else {
         return CosmeticResult {
             hide_selectors: Vec::new(),
+            force_hide_selectors: Vec::new(),
+            procedural_actions: Vec::new(),
+            exceptions: Vec::new(),
             injected_script: String::new(),
             generichide: false,
         };
@@ -192,15 +209,75 @@ pub fn get_cosmetic_resources(url: String) -> CosmeticResult {
     let Some(ref engines) = *guard else {
         return CosmeticResult {
             hide_selectors: Vec::new(),
+            force_hide_selectors: Vec::new(),
+            procedural_actions: Vec::new(),
+            exceptions: Vec::new(),
             injected_script: String::new(),
             generichide: false,
         };
     };
 
-    let res = engines.main_engine.url_cosmetic_resources(&url);
+    let main_res = engines.main_engine.url_cosmetic_resources(&url);
+    let trk_res = engines.tracker_engine.url_cosmetic_resources(&url);
+
+    let mut procedural_actions: Vec<String> = main_res.procedural_actions.into_iter().collect();
+    procedural_actions.extend(trk_res.procedural_actions);
+
+    let mut exceptions: Vec<String> = main_res.exceptions.into_iter().collect();
+    exceptions.extend(trk_res.exceptions);
+
+    let injected_script = match (
+        main_res.injected_script.is_empty(),
+        trk_res.injected_script.is_empty(),
+    ) {
+        (true, true) => String::new(),
+        (false, true) => main_res.injected_script,
+        (true, false) => trk_res.injected_script,
+        (false, false) => format!(
+            "{{\n{}\n}}\n{{\n{}\n}}",
+            main_res.injected_script, trk_res.injected_script
+        ),
+    };
+
     CosmeticResult {
-        hide_selectors: res.hide_selectors.into_iter().collect(),
-        injected_script: res.injected_script,
-        generichide: res.generichide,
+        hide_selectors: main_res.hide_selectors.into_iter().collect(),
+        force_hide_selectors: trk_res.hide_selectors.into_iter().collect(),
+        procedural_actions,
+        exceptions,
+        injected_script,
+        generichide: main_res.generichide || trk_res.generichide,
+    }
+}
+
+#[napi]
+pub fn hidden_class_id_selectors(
+    classes: Vec<String>,
+    ids: Vec<String>,
+    exceptions: Vec<String>,
+) -> HiddenClassIdResult {
+    let Ok(guard) = engines_lock().read() else {
+        return HiddenClassIdResult {
+            hide_selectors: Vec::new(),
+            force_hide_selectors: Vec::new(),
+        };
+    };
+    let Some(ref engines) = *guard else {
+        return HiddenClassIdResult {
+            hide_selectors: Vec::new(),
+            force_hide_selectors: Vec::new(),
+        };
+    };
+
+    let exc_set: std::collections::HashSet<String> = exceptions.into_iter().collect();
+    let hide_selectors = engines
+        .main_engine
+        .hidden_class_id_selectors(&classes, &ids, &exc_set);
+    let force_hide_selectors = engines
+        .tracker_engine
+        .hidden_class_id_selectors(&classes, &ids, &exc_set);
+
+    HiddenClassIdResult {
+        hide_selectors,
+        force_hide_selectors,
     }
 }

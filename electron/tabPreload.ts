@@ -20,14 +20,27 @@ interface ShieldCosmeticsSync {
   enabled: boolean;
   aggressiveSandbox: boolean;
   hideSelectors: string[];
+  forceHideSelectors: string[];
+  proceduralActions: string[];
+  exceptions: string[];
   injectedScript: string;
+  generichide: boolean;
 }
 
 function getShieldCosmeticsSync(pageUrl: string): ShieldCosmeticsSync {
   try {
     return ipcRenderer.sendSync("yoonspace:shield:cosmetics", pageUrl) as ShieldCosmeticsSync;
   } catch {
-    return { enabled: true, aggressiveSandbox: false, hideSelectors: [], injectedScript: "" };
+    return {
+      enabled: true,
+      aggressiveSandbox: false,
+      hideSelectors: [],
+      forceHideSelectors: [],
+      proceduralActions: [],
+      exceptions: [],
+      injectedScript: "",
+      generichide: false,
+    };
   }
 }
 
@@ -56,9 +69,10 @@ window.addEventListener("message", (event) => {
 });
 
 const pageUrl = location.href;
-if (window === window.top && (pageUrl.startsWith("http://") || pageUrl.startsWith("https://"))) {
+if (pageUrl.startsWith("http://") || pageUrl.startsWith("https://")) {
   // Ensure navigator.userAgentData never leaks "Electron" or "yoonspace" to auth providers (e.g. Google Sign-In)
-  const uaCompatScript = `(() => {
+  if (window === window.top) {
+    const uaCompatScript = `(() => {
     if (window.__YOONSPACE_UA_COMPAT__) return;
     window.__YOONSPACE_UA_COMPAT__ = true;
     try {
@@ -99,33 +113,234 @@ if (window === window.top && (pageUrl.startsWith("http://") || pageUrl.startsWit
       }
     } catch (_) {}
   })();`;
-  void webFrame.executeJavaScript(uaCompatScript).catch(() => {});
+    void webFrame.executeJavaScript(uaCompatScript).catch(() => {});
+  }
 
   const shield = getShieldCosmeticsSync(pageUrl);
 
   if (shield.enabled) {
-    // 1. Inject Brave adblock-rust scriptlets (trusted-replace-xhr-response, rpfr, set-constant, etc.)
+    // 1. Inject Brave adblock-rust scriptlets with Brave's scriptletGlobals wrapper
     if (shield.injectedScript && shield.injectedScript.trim().length > 0) {
-      void webFrame.executeJavaScript(shield.injectedScript).catch(() => {});
+      const wrappedScriptlets = `(function() {
+        const scriptletGlobals = (() => {
+          const forwardedMapMethods = ["has", "get", "set"];
+          const handler = {
+            get(target, prop) {
+              if (forwardedMapMethods.includes(prop)) {
+                return Map.prototype[prop].bind(target);
+              }
+              return target.get(prop);
+            },
+            set(target, prop, value) {
+              if (!forwardedMapMethods.includes(prop)) {
+                target.set(prop, value);
+              }
+            }
+          };
+          return new Proxy(new Map(), handler);
+        })();
+        let deAmpEnabled = false;
+        ${shield.injectedScript}
+      })();`;
+      void webFrame.executeJavaScript(wrappedScriptlets).catch(() => {});
     }
 
-    // 2. Inject Brave adblock-rust cosmetic hiding CSS selectors
-    if (shield.hideSelectors && shield.hideSelectors.length > 0) {
-      const cssChunks: string[] = [];
-      for (let i = 0; i < shield.hideSelectors.length; i += 250) {
-        const batch = shield.hideSelectors.slice(i, i + 250);
-        cssChunks.push(`${batch.join(",")} { display: none !important; }`);
+    // 2. Inject Brave adblock-rust cosmetic hiding CSS + :style() actions (per-rule, matching Brave Shields)
+    const allHideSelectors = [...(shield.hideSelectors || []), ...(shield.forceHideSelectors || [])];
+    const validSelectors =
+      typeof CSS !== "undefined" && typeof CSS.supports === "function"
+        ? allHideSelectors.filter((sel) => {
+            try {
+              return CSS.supports(`selector(${sel})`);
+            } catch {
+              return false;
+            }
+          })
+        : allHideSelectors;
+
+    interface ProceduralFilter {
+      selector: Array<{ type: string; arg: string }>;
+      action?: { type: string; arg: string } | null;
+    }
+    const styleRules: string[] = validSelectors.map((sel) => `${sel} { display: none !important; }`);
+    const remainingProcedural: ProceduralFilter[] = [];
+
+    for (const raw of shield.proceduralActions || []) {
+      try {
+        const parsed = JSON.parse(raw) as ProceduralFilter;
+        if (
+          parsed.selector?.length === 1 &&
+          parsed.selector[0].type === "css-selector" &&
+          parsed.action?.type === "style"
+        ) {
+          styleRules.push(`${parsed.selector[0].arg} { ${parsed.action.arg} }`);
+        } else if (parsed.selector?.length > 0) {
+          remainingProcedural.push(parsed);
+        }
+      } catch {
+        // ignore malformed procedural action JSON
       }
-      const injectSelectorsCss = `(() => {
-        if (document.getElementById("yoonspace-adblock-cosmetics")) return;
-        const s = document.createElement("style");
-        s.id = "yoonspace-adblock-cosmetics";
-        s.textContent = ${JSON.stringify(cssChunks.join("\n"))};
-        const root = document.head || document.documentElement;
-        if (root) root.appendChild(s);
-        else document.addEventListener("DOMContentLoaded", () => (document.head || document.documentElement).appendChild(s), { once: true });
-      })();`;
-      void webFrame.executeJavaScript(injectSelectorsCss).catch(() => {});
+    }
+
+    if (styleRules.length > 0 || !shield.generichide) {
+      const injectCosmetics = `((initialCss) => {
+        if (!window.__YOONSPACE_COSMETIC_SHEET__) {
+          const s = document.createElement("style");
+          s.id = "yoonspace-adblock-cosmetics";
+          s.textContent = initialCss;
+          const attach = () => {
+            const root = document.head || document.documentElement;
+            if (root && !s.parentNode) root.appendChild(s);
+          };
+          attach();
+          if (!s.parentNode) document.addEventListener("DOMContentLoaded", attach, { once: true });
+          window.__YOONSPACE_COSMETIC_SHEET__ = s;
+        }
+      })(${JSON.stringify(styleRules.join("\n"))});`;
+      void webFrame.executeJavaScript(injectCosmetics).catch(() => {});
+    }
+
+    // 2b. Evaluate procedural cosmetic filters (e.g. :has-text, :upward, :remove, :remove-attr)
+    if (remainingProcedural.length > 0) {
+      const runProcedural = `((filters) => {
+        if (window.__YOONSPACE_PROCEDURAL_INIT__) return;
+        window.__YOONSPACE_PROCEDURAL_INIT__ = true;
+        const evalFilter = (f) => {
+          let nodes = [document];
+          for (const op of f.selector) {
+            const next = [];
+            for (const root of nodes) {
+              try {
+                if (op.type === "css-selector") {
+                  if (root === document) next.push(...document.querySelectorAll(op.arg));
+                  else if (root instanceof Element && root.matches(op.arg)) next.push(root);
+                  else if (root instanceof Element) next.push(...root.querySelectorAll(op.arg));
+                } else if (op.type === "contains" || op.type === "has-text") {
+                  if (root instanceof Element && (root.textContent || "").includes(op.arg)) next.push(root);
+                } else if (op.type === "upward") {
+                  if (root instanceof Element) {
+                    const n = Number(op.arg);
+                    if (Number.isInteger(n) && n > 0) {
+                      let cur = root;
+                      for (let i = 0; i < n && cur; i++) cur = cur.parentElement;
+                      if (cur) next.push(cur);
+                    } else {
+                      const anc = root.closest(op.arg);
+                      if (anc) next.push(anc);
+                    }
+                  }
+                } else if (op.type === "min-text-length") {
+                  if (root instanceof Element && (root.textContent || "").length >= Number(op.arg)) next.push(root);
+                }
+              } catch (_) {}
+            }
+            nodes = next;
+            if (nodes.length === 0) break;
+          }
+          for (const el of nodes) {
+            if (!(el instanceof HTMLElement)) continue;
+            if (!f.action) {
+              el.style.setProperty("display", "none", "important");
+            } else if (f.action.type === "remove") {
+              el.remove();
+            } else if (f.action.type === "remove-attr") {
+              el.removeAttribute(f.action.arg);
+            } else if (f.action.type === "remove-class") {
+              el.classList.remove(f.action.arg);
+            } else if (f.action.type === "style") {
+              el.style.cssText += ";" + f.action.arg;
+            }
+          }
+        };
+        const runAll = () => filters.forEach(evalFilter);
+        let timer = null;
+        const schedule = () => {
+          if (timer) return;
+          timer = setTimeout(() => { timer = null; runAll(); }, 150);
+        };
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", () => {
+            runAll();
+            new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+          }, { once: true });
+        } else {
+          runAll();
+          new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+        }
+      })(${JSON.stringify(remainingProcedural)});`;
+      void webFrame.executeJavaScript(runProcedural).catch(() => {});
+    }
+
+    // 2c. Generic class/id selector hiding (when !generichide, matching Brave's hidden_class_id_selectors)
+    if (!shield.generichide) {
+      const seenClasses = new Set<string>();
+      const seenIds = new Set<string>();
+      const appliedGeneric = new Set<string>();
+      let queryTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const scanAndApplyGeneric = () => {
+        const newClasses: string[] = [];
+        const newIds: string[] = [];
+        const els = document.querySelectorAll("[class],[id]");
+        for (let i = 0; i < els.length; i++) {
+          const el = els[i];
+          if (el.id && !seenIds.has(el.id)) {
+            seenIds.add(el.id);
+            newIds.push(el.id);
+          }
+          if (el.classList && el.classList.length > 0) {
+            for (let j = 0; j < el.classList.length; j++) {
+              const cls = el.classList[j];
+              if (cls && !seenClasses.has(cls)) {
+                seenClasses.add(cls);
+                newClasses.push(cls);
+              }
+            }
+          }
+        }
+        if (newClasses.length === 0 && newIds.length === 0) return;
+
+        void ipcRenderer
+          .invoke("yoonspace:shield:hidden-class-id-selectors", newClasses, newIds, shield.exceptions || [])
+          .then((res: { hideSelectors?: string[]; forceHideSelectors?: string[] }) => {
+            const combined = [...(res?.hideSelectors || []), ...(res?.forceHideSelectors || [])];
+            const toAdd = combined.filter((sel) => {
+              if (appliedGeneric.has(sel)) return false;
+              appliedGeneric.add(sel);
+              return true;
+            });
+            if (toAdd.length === 0) return;
+            const cssAppend = toAdd.map((sel) => `${sel} { display: none !important; }`).join("\n");
+            void webFrame
+              .executeJavaScript(
+                `if (window.__YOONSPACE_COSMETIC_SHEET__) window.__YOONSPACE_COSMETIC_SHEET__.textContent += ${JSON.stringify("\n" + cssAppend)};`
+              )
+              .catch(() => {});
+          })
+          .catch(() => {});
+      };
+
+      const scheduleGenericScan = () => {
+        if (queryTimer) return;
+        queryTimer = setTimeout(() => {
+          queryTimer = null;
+          scanAndApplyGeneric();
+        }, 250);
+      };
+
+      window.addEventListener(
+        "DOMContentLoaded",
+        () => {
+          scanAndApplyGeneric();
+          if (document.documentElement) {
+            new MutationObserver(scheduleGenericScan).observe(document.documentElement, {
+              childList: true,
+              subtree: true,
+            });
+          }
+        },
+        { once: true }
+      );
     }
 
     // 3. Brave-style Fingerprinting Protection when Aggressive Sandbox is enabled
@@ -154,65 +369,6 @@ if (window === window.top && (pageUrl.startsWith("http://") || pageUrl.startsWit
         } catch (_) {}
       })();`;
       void webFrame.executeJavaScript(fpScript).catch(() => {});
-    }
-
-    // 4. YouTube feed/banner ad hiding CSS + fallback ad-skipper
-    const host = location.hostname.toLowerCase();
-    if (host === "youtube.com" || host.endsWith(".youtube.com")) {
-      const ytCss = [
-        "ytd-rich-item-renderer:has(ytd-ad-slot-renderer)",
-        "ytd-rich-item-renderer:has(ytd-in-feed-ad-layout-renderer)",
-        "ytd-rich-item-renderer:has(ad-badge-view-model)",
-        "ytd-rich-item-renderer:has(feed-ad-metadata-view-model)",
-        "ytd-rich-section-renderer:has(ytd-statement-banner-renderer)",
-        "ytd-rich-section-renderer:has(ytd-ad-slot-renderer)",
-        "ytd-ad-slot-renderer",
-        "ytd-in-feed-ad-layout-renderer",
-        "ytd-banner-promo-renderer",
-        "ytd-statement-banner-renderer",
-        "ytd-primetime-promo-renderer",
-        "ytd-masthead-ad-v3-renderer",
-        "ytd-player-legacy-desktop-watch-ads-renderer",
-        "ytd-promoted-sparkles-web-renderer",
-        "ytd-display-ad-renderer",
-        "ytd-promoted-video-renderer",
-        "ytd-compact-promoted-video-renderer",
-        "yt-mealbar-promo-renderer",
-        "#masthead-ad",
-        "#player-ads",
-        ".ytp-ad-module",
-        ".ytp-ad-overlay-container",
-        ".ytp-ad-message-container",
-        "tp-yt-paper-dialog:has(ytd-enforcement-message-view-model)"
-      ].join(", ") + " { display: none !important; }";
-
-      const ytFallback = `(function() {
-        if (window.__YOONSPACE_YT_FALLBACK__) return;
-        window.__YOONSPACE_YT_FALLBACK__ = true;
-        function injectYtCss() {
-          if (document.getElementById("yoonspace-yt-cosmetic-css")) return;
-          const s = document.createElement("style");
-          s.id = "yoonspace-yt-cosmetic-css";
-          s.textContent = ${JSON.stringify(ytCss)};
-          const root = document.head || document.documentElement;
-          if (root) root.appendChild(s);
-          else document.addEventListener("DOMContentLoaded", () => (document.head || document.documentElement).appendChild(s), { once: true });
-        }
-        injectYtCss();
-        setInterval(() => {
-          const player = document.getElementById("movie_player");
-          if (player && (player.classList.contains("ad-showing") || player.classList.contains("ad-interrupting"))) {
-            const video = player.querySelector("video");
-            if (video && Number.isFinite(video.duration) && video.duration > 0) {
-              video.muted = true;
-              video.currentTime = video.duration;
-            }
-            const skipBtn = document.querySelector(".ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern");
-            if (skipBtn && typeof skipBtn.click === "function") skipBtn.click();
-          }
-        }, 350);
-      })();`;
-      void webFrame.executeJavaScript(ytFallback).catch(() => {});
     }
   }
 }

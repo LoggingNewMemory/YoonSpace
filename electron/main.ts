@@ -59,6 +59,7 @@ import {
 } from "./omnibarOverlay";
 import {
   getCosmeticResources,
+  getHiddenClassIdSelectors,
   getShieldStats,
   getTabIdForWebContents,
   getTabShieldBreakdown,
@@ -208,14 +209,35 @@ function registerIpcHandlers(): void {
     const aggressiveSandbox = isAggressiveSandboxEnabled();
     const cosmetics = enabled
       ? getCosmeticResources(pageUrl)
-      : { hideSelectors: [], injectedScript: "", generichide: false };
+      : {
+          hideSelectors: [],
+          forceHideSelectors: [],
+          proceduralActions: [],
+          exceptions: [],
+          injectedScript: "",
+          generichide: false,
+        };
     event.returnValue = {
       enabled,
       aggressiveSandbox,
       hideSelectors: cosmetics.hideSelectors,
+      forceHideSelectors: cosmetics.forceHideSelectors,
+      proceduralActions: cosmetics.proceduralActions,
+      exceptions: cosmetics.exceptions,
       injectedScript: cosmetics.injectedScript,
+      generichide: cosmetics.generichide,
     };
   });
+  ipcMain.handle(
+    "yoonspace:shield:hidden-class-id-selectors",
+    (_event, classes: string[], ids: string[], exceptions: string[]) => {
+      return getHiddenClassIdSelectors(
+        Array.isArray(classes) ? classes : [],
+        Array.isArray(ids) ? ids : [],
+        Array.isArray(exceptions) ? exceptions : []
+      );
+    }
+  );
   ipcMain.on("yoonspace:shield:report-block", (event, data: { url?: string; category?: string }) => {
     const tabId = getTabIdForWebContents(event.sender.id) || "active";
     if (data?.url) {
