@@ -27,6 +27,9 @@ import type {
   HistoryItem,
   HistoryQueryResult,
   ResolvedSiteLogo,
+  SitePermissionDecision,
+  SitePermissionsMap,
+  SitePermissionType,
 } from "../src/types";
 import {
   formatBytes,
@@ -660,4 +663,78 @@ export async function clearBrowserCache(scope: CacheClearScope = "all"): Promise
     clearFaviconCache();
   }
   return getCacheInfo();
+}
+
+// ---------- Site Permissions ----------
+let sitePermissionsCache: SitePermissionsMap | null = null;
+
+function getSitePermissionsPath(): string {
+  return path.join(getConfigDir(), "permissions.json");
+}
+
+function saveSitePermissions(map: SitePermissionsMap): void {
+  sitePermissionsCache = map;
+  try {
+    fs.writeFileSync(getSitePermissionsPath(), JSON.stringify(map, null, 2), "utf-8");
+  } catch (err) {
+    console.error("Failed to save site permissions:", err);
+  }
+}
+
+export function loadSitePermissions(): SitePermissionsMap {
+  if (sitePermissionsCache) return sitePermissionsCache;
+  const p = getSitePermissionsPath();
+  if (fs.existsSync(p)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(p, "utf-8")) as SitePermissionsMap;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        sitePermissionsCache = parsed;
+        return sitePermissionsCache;
+      }
+    } catch {
+      // fall through
+    }
+  }
+  sitePermissionsCache = {};
+  return sitePermissionsCache;
+}
+
+export function getSitePermissionsForOrigin(
+  origin: string
+): Partial<Record<SitePermissionType, "allow" | "block">> {
+  const map = loadSitePermissions();
+  return { ...(map[origin] || {}) };
+}
+
+export function setSitePermission(
+  origin: string,
+  permission: SitePermissionType,
+  decision: SitePermissionDecision
+): SitePermissionsMap {
+  const map = { ...loadSitePermissions() };
+  const current = { ...(map[origin] || {}) };
+  if (decision === "ask") {
+    delete current[permission];
+    if (Object.keys(current).length === 0) {
+      delete map[origin];
+    } else {
+      map[origin] = current;
+    }
+  } else {
+    current[permission] = decision;
+    map[origin] = current;
+  }
+  saveSitePermissions(map);
+  return map;
+}
+
+export function clearSitePermissions(origin?: string): SitePermissionsMap {
+  if (origin) {
+    const map = { ...loadSitePermissions() };
+    delete map[origin];
+    saveSitePermissions(map);
+    return map;
+  }
+  saveSitePermissions({});
+  return {};
 }

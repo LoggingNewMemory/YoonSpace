@@ -21,8 +21,19 @@ import type {
   AppConfig,
   CacheClearScope,
   PerformancePreset,
+  SitePermissionDecision,
+  SitePermissionType,
   SplitBounds,
 } from "../src/types";
+import {
+  closeSitePermissionsPopover,
+  getAllSitePermissions,
+  getOriginSitePermissions,
+  initPermissionHandlers,
+  openSitePermissionsPopover,
+  resetSitePermissions,
+  updateSitePermission,
+} from "./permissions";
 import {
   cancelDownload,
   clearDownloads,
@@ -444,6 +455,32 @@ function registerIpcHandlers(): void {
   // Default Browser
   handleCmd("is_default_browser", () => isDefaultBrowser());
   handleCmd("set_default_browser", () => setAsDefaultBrowser());
+
+  // Site Permissions
+  handleCmd("get_site_permissions", () => getAllSitePermissions());
+  handleCmd("get_origin_permissions", ({ origin }) =>
+    getOriginSitePermissions(String(origin ?? ""))
+  );
+  handleCmd("set_site_permission", ({ origin, permission, decision }) =>
+    updateSitePermission(
+      String(origin ?? ""),
+      permission as SitePermissionType,
+      decision as SitePermissionDecision
+    )
+  );
+  handleCmd("clear_site_permissions", ({ origin }) =>
+    resetSitePermissions(origin ? String(origin) : undefined)
+  );
+  handleCmd("open_site_permissions_popover", ({ origin, rect }) =>
+    openSitePermissionsPopover(
+      String(origin ?? ""),
+      rect as { x: number; y: number; width: number } | undefined
+    )
+  );
+  handleCmd("close_site_permissions_popover", () => {
+    closeSitePermissionsPopover();
+    return true;
+  });
 }
 
 function createMainWindow(): void {
@@ -479,9 +516,16 @@ function createMainWindow(): void {
   win.on("resize", () => {
     syncUiBounds();
     hideOmnibarPopup();
+    closeSitePermissionsPopover();
   });
-  win.on("blur", hideOmnibarPopup);
-  uiView.webContents.on("blur", hideOmnibarPopup);
+  win.on("blur", () => {
+    hideOmnibarPopup();
+    closeSitePermissionsPopover();
+  });
+  uiView.webContents.on("blur", () => {
+    hideOmnibarPopup();
+    closeSitePermissionsPopover();
+  });
   win.on("maximize", syncUiBounds);
   win.on("unmaximize", syncUiBounds);
   win.on("enter-full-screen", syncUiBounds);
@@ -537,6 +581,7 @@ function createMainWindow(): void {
 
 app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
+  initPermissionHandlers();
   // Strip Electron/yoonspace tokens so sites like WhatsApp Web & Google Sign-In recognize Chromium as standard Chrome
   const rawUa = session.defaultSession.getUserAgent();
   const chromeMatch = rawUa.match(/Chrome\/(\d+)\.[\d.]+/);

@@ -54,6 +54,9 @@ import type {
   ResolvedSiteLogo,
   ShieldBlockEvent,
   ShieldStats,
+  SitePermissionDecision,
+  SitePermissionsMap,
+  SitePermissionType,
   SplitBounds,
   TabBreakdown,
   VaultStats,
@@ -688,5 +691,48 @@ export const ipc = {
     rect?: { x: number; y: number; width: number };
   }): Promise<void> {
     await invoke("update_omnibar_popup", { payload });
+  },
+
+  // Site Permissions
+  async getSitePermissions(): Promise<SitePermissionsMap> {
+    return await invoke<SitePermissionsMap>("get_site_permissions");
+  },
+
+  async getOriginPermissions(
+    origin: string
+  ): Promise<Partial<Record<SitePermissionType, "allow" | "block">>> {
+    return await invoke<Partial<Record<SitePermissionType, "allow" | "block">>>(
+      "get_origin_permissions",
+      { origin }
+    );
+  },
+
+  async setSitePermission(
+    origin: string,
+    permission: SitePermissionType,
+    decision: SitePermissionDecision
+  ): Promise<SitePermissionsMap> {
+    return await invoke<SitePermissionsMap>("set_site_permission", {
+      origin,
+      permission,
+      decision,
+    });
+  },
+
+  async clearSitePermissions(origin?: string): Promise<SitePermissionsMap> {
+    return await invoke<SitePermissionsMap>("clear_site_permissions", {
+      origin: origin ?? null,
+    });
+  },
+
+  async openSitePermissionsPopover(
+    origin: string,
+    rect?: { x: number; y: number; width: number }
+  ): Promise<boolean> {
+    return await invoke<boolean>("open_site_permissions_popover", { origin, rect });
+  },
+
+  async closeSitePermissionsPopover(): Promise<void> {
+    await invoke("close_site_permissions_popover");
   },
 };

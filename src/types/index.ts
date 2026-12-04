@@ -271,3 +271,35 @@ export interface ExtensionItem {
   icon_data_url?: string;
   source: "webstore" | "unpacked";
 }
+
+export type SitePermissionType =
+  | "notifications"
+  | "camera"
+  | "microphone"
+  | "geolocation"
+  | "clipboard"
+  | "display_capture"
+  | "midi"
+  | "pointer_lock"
+  | "idle_detection"
+  | "local_fonts"
+  | "window_management"
+  | "sensors"
+  | "speaker_selection"
+  | "usb"
+  | "hid"
+  | "serial"
+  | "file_system"
+  | "local_network"
+  | "ar_vr"
+  | "keyboard_lock"
+  | "payment_handler"
+  | "persistent_storage"
+  | "open_external";
+
+export type SitePermissionDecision = "allow" | "block" | "ask";
+
+export type SitePermissionsMap = Record<
+  string,
+  Partial<Record<SitePermissionType, "allow" | "block">>
+>;

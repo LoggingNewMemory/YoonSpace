@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { ipc } from "../services/ipc";
+import type { SitePermissionsMap } from "../types";
 import { escapeHtml } from "../utils/html";
 import { initShieldUI, type ShieldController } from "./shield";
 import { initDownloadsUI, type DownloadController } from "./downloads";
@@ -142,6 +143,16 @@ export function createTitlebar(
       <!-- Centered Address / Omnibar Form -->
       <form id="global-omnibar-form" class="w-full max-w-2xl mx-auto flex items-center">
         <div id="global-omnibar-box" class="w-full h-8 px-3 bg-[#202020] rounded-lg flex items-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.6)] border border-transparent focus-within:border-[#f85e2a] focus-within:ring-1 focus-within:ring-[#f85e2a] transition-all cursor-text group">
+          <button
+            id="omnibar-site-info-btn"
+            type="button"
+            title="Site permissions"
+            aria-label="Site permissions"
+            class="relative w-6 h-6 -ml-1.5 mr-1.5 rounded-md flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#2c2c32] transition-colors cursor-pointer shrink-0 hidden"
+          >
+            <span class="material-symbols-outlined text-[15px] pointer-events-none">tune</span>
+            <span id="omnibar-site-info-dot" class="hidden absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#f85e2a]"></span>
+          </button>
           <input
             id="global-omnibar-input"
             class="w-full bg-transparent border-0 outline-none text-xs text-[#e5e2e1] placeholder-[#ADABAA] focus:ring-0 selection:bg-[#f85e2a] selection:text-white"
@@ -369,6 +380,66 @@ export function createTitlebar(
   const input = container.querySelector("#global-omnibar-input") as HTMLInputElement;
   const box = container.querySelector("#global-omnibar-box") as HTMLElement | null;
   const clearBtn = container.querySelector("#global-omnibar-clear") as HTMLButtonElement | null;
+  const siteInfoBtn = container.querySelector("#omnibar-site-info-btn") as HTMLButtonElement | null;
+  const siteInfoDot = container.querySelector("#omnibar-site-info-dot") as HTMLElement | null;
+
+  let currentOrigin: string | null = null;
+  let sitePermissionsMap: SitePermissionsMap = {};
+
+  const parseOriginFromUrl = (rawUrl: string): string | null => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return null;
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol === "http:" || u.protocol === "https:") return u.origin;
+      if (u.protocol === "file:") return "file://";
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const updateSiteInfoButton = () => {
+    if (!siteInfoBtn) return;
+    if (!currentOrigin) {
+      siteInfoBtn.classList.add("hidden");
+      siteInfoDot?.classList.add("hidden");
+      return;
+    }
+    siteInfoBtn.classList.remove("hidden");
+    const perms = sitePermissionsMap[currentOrigin];
+    const hasCustom = Boolean(perms && Object.keys(perms).length > 0);
+    if (siteInfoDot) {
+      siteInfoDot.classList.toggle("hidden", !hasCustom);
+    }
+    siteInfoBtn.title = hasCustom
+      ? `Site permissions (${currentOrigin}) - Custom rules active`
+      : `Site permissions (${currentOrigin}) - Default: Ask`;
+  };
+
+  void ipc
+    .getSitePermissions()
+    .then((map) => {
+      sitePermissionsMap = map || {};
+      updateSiteInfoButton();
+    })
+    .catch(() => {});
+
+  void ipc.listen<SitePermissionsMap>("site-permissions-changed", (ev) => {
+    sitePermissionsMap = ev.payload || {};
+    updateSiteInfoButton();
+  });
+
+  siteInfoBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!currentOrigin) return;
+    const rect = siteInfoBtn.getBoundingClientRect();
+    void ipc.openSitePermissionsPopover(currentOrigin, {
+      x: Math.round(rect.left),
+      y: Math.round(rect.bottom + 6),
+      width: Math.round(rect.width),
+    });
+  });
 
   const updateClearButton = () => {
     if (clearBtn) {
@@ -382,7 +453,13 @@ export function createTitlebar(
 
   // Clicking anywhere on the full search bar container focuses and selects the input
   box?.addEventListener("click", (e) => {
-    if (e.target !== clearBtn && !clearBtn?.contains(e.target as Node)) {
+    const target = e.target as Node;
+    if (
+      target !== clearBtn &&
+      !clearBtn?.contains(target) &&
+      target !== siteInfoBtn &&
+      !siteInfoBtn?.contains(target)
+    ) {
       input.focus();
     }
   });
@@ -411,6 +488,12 @@ export function createTitlebar(
 
   (container as TitlebarElement).setOmnibarValue = (val: string) => {
     input.value = val;
+    const nextOrigin = parseOriginFromUrl(val);
+    if (nextOrigin !== currentOrigin) {
+      currentOrigin = nextOrigin;
+      void ipc.closeSitePermissionsPopover().catch(() => {});
+    }
+    updateSiteInfoButton();
     updateClearButton();
   };
 

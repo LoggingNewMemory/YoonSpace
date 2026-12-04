@@ -1145,3 +1145,7 @@ export function getActiveWebContents(): WebContents | null {
   if (!activeTabId || webviewsHidden) return null;
   return getPrimaryWebContents(activeTabId);
 }
+
+export function getCurrentWebviewBounds(): SplitBounds {
+  return { ...currentBounds };
+}
