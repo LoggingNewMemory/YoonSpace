@@ -520,11 +520,6 @@ function createMainWindow(): void {
   win.on("unmaximize", syncUiBounds);
   win.on("enter-full-screen", syncUiBounds);
   win.on("leave-full-screen", syncUiBounds);
-  win.on("focus", () => {
-    if (!getActiveWebContents()) {
-      uiView.webContents.focus();
-    }
-  });
 
   setMainWindow(win, uiView);
 
@@ -555,7 +550,9 @@ function createMainWindow(): void {
   uiView.webContents.once("did-finish-load", () => {
     applyUiScale(loadConfig().ui_scale);
     win.show();
-    uiView.webContents.focus();
+    if (win.isFocused()) {
+      uiView.webContents.focus();
+    }
     setImmediate(() => {
       void initShieldEngine().then(() => {
         if (pendingStartupUrl) {

@@ -582,7 +582,9 @@ export function openExtensionPopup(id: string, mode: "popup" | "options" = "popu
       positionPopup(lastPreferredW, lastPreferredH);
       extPopupOpenedAt = Date.now();
       extPopupView.setVisible(true);
-      extPopupView.webContents.focus();
+      if (win?.isFocused()) {
+        extPopupView.webContents.focus();
+      }
     }, 60);
   });
 

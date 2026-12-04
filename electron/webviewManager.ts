@@ -900,7 +900,9 @@ export function hideWebviews(): void {
   closeExtensionPopup();
   webviewsHidden = true;
   detachAllViews();
-  getUIView()?.webContents.focus();
+  if (getMainWindow()?.isFocused()) {
+    getUIView()?.webContents.focus();
+  }
 }
 
 export function setDragMode(active: boolean): void {
@@ -1023,7 +1025,9 @@ export function closeTab(tabId: string): void {
   tabs.delete(tabId);
   if (activeTabId === tabId) {
     activeTabId = null;
-    getUIView()?.webContents.focus();
+    if (getMainWindow()?.isFocused()) {
+      getUIView()?.webContents.focus();
+    }
   }
   if (hadMedia) {
     if (lastMediaTabId === tabId) lastMediaTabId = null;

@@ -17,14 +17,10 @@
 import { ipc } from "../services/ipc";
 import { escapeHtml } from "../utils/html";
 import {
-  SITE_PERMISSION_LABELS,
   type AppConfig,
   type CacheClearScope,
   type CacheInfo,
   type HistoryTimeRange,
-  type SitePermissionDecision,
-  type SitePermissionsMap,
-  type SitePermissionType,
   type StorageCategoryInfo,
   type WallpaperOrder,
 } from "../types";
@@ -42,7 +38,8 @@ export function createSettingsPage(
   config: AppConfig,
   onConfigUpdated: (newConfig: AppConfig) => void,
   onBack: () => void,
-  onOpenHistory?: () => void
+  onOpenHistory?: () => void,
+  onOpenSitePermissions?: () => void
 ): SettingsPageController {
   const container = document.createElement("div");
   container.id = "settings-page";
@@ -702,29 +699,22 @@ export function createSettingsPage(
           <span>Site Permissions</span>
         </div>
 
-        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="max-w-xl">
-              <div class="text-sm font-semibold text-[#e5e2e1]">Default Policy: Ask Before Allowing</div>
-              <p class="text-xs text-[#a09e9d] mt-1">
-                Websites are declined by default for notifications, camera, microphone, location, clipboard, and screen sharing. Sites you allow or block appear below.
-              </p>
-            </div>
-            <button
-              type="button"
-              id="btn-settings-clear-all-permissions"
-              class="px-3 py-1.5 rounded-xl bg-[#25252b] hover:bg-[#32323a] text-[#e2bfb4] hover:text-[#e5e2e1] border border-[#34343e] text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0"
-            >
-              <span class="material-symbols-outlined text-base">restart_alt</span>
-              <span>Reset All</span>
-            </button>
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+          <div class="max-w-xl">
+            <div class="text-sm font-semibold text-[#e5e2e1]">Default Policy: Ask Before Allowing</div>
+            <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+              Websites are declined by default for notifications, camera, microphone, location, clipboard, and screen sharing. View or manage saved site rules.
+            </p>
           </div>
-
-          <div class="w-full h-px bg-[#232328]"></div>
-
-          <div id="settings-site-permissions-list" class="flex flex-col gap-2.5">
-            <div class="text-xs text-[#78655e] py-2">No custom site permissions saved yet.</div>
-          </div>
+          <button
+            type="button"
+            id="btn-settings-view-permissions"
+            title="View Site Permissions"
+            class="px-3.5 py-2 rounded-xl bg-[#202025] hover:bg-[#2c2c34] text-[#e5e2e1] border border-[#32323c] hover:border-[#484856] text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm shrink-0"
+          >
+            <span class="material-symbols-outlined text-sm text-[#f85e2a]">admin_panel_settings</span>
+            <span>View Permissions</span>
+          </button>
         </div>
       </section>
     </div>
@@ -1530,126 +1520,9 @@ export function createSettingsPage(
   });
 
   // ---------- Site Permissions ----------
-  const sitePermissionsList = container.querySelector("#settings-site-permissions-list") as HTMLElement | null;
-  const clearAllPermissionsBtn = container.querySelector("#btn-settings-clear-all-permissions") as HTMLButtonElement | null;
-
-  function renderSitePermissions(map: SitePermissionsMap) {
-    if (!sitePermissionsList) return;
-    const origins = Object.keys(map).filter((o) => Object.keys(map[o] || {}).length > 0).sort();
-    if (clearAllPermissionsBtn) {
-      clearAllPermissionsBtn.disabled = origins.length === 0;
-      clearAllPermissionsBtn.classList.toggle("opacity-40", origins.length === 0);
-      clearAllPermissionsBtn.classList.toggle("pointer-events-none", origins.length === 0);
-    }
-
-    if (origins.length === 0) {
-      sitePermissionsList.innerHTML = `<div class="text-xs text-[#78655e] py-2">No custom site permissions saved yet.</div>`;
-      return;
-    }
-
-    sitePermissionsList.innerHTML = origins
-      .map((origin) => {
-        const perms = map[origin] || {};
-        const entries = Object.entries(perms) as Array<[SitePermissionType, "allow" | "block"]>;
-        const rowsHtml = entries
-          .map(([permKey, decision]) => {
-            const label = SITE_PERMISSION_LABELS[permKey] || permKey;
-            const isAllow = decision === "allow";
-            return `
-              <div class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-lg bg-[#141418] border border-[#23232a]">
-                <span class="text-xs text-[#d6d3d1]">${escapeHtml(label)}</span>
-                <div class="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    data-perm-origin="${escapeHtml(origin)}"
-                    data-perm-key="${escapeHtml(permKey)}"
-                    data-perm-decision="allow"
-                    class="px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer transition-colors ${
-                      isAllow
-                        ? "bg-[#f85e2a]/20 text-[#ff9a76] border border-[#f85e2a]/40"
-                        : "bg-[#202026] text-[#9c9a98] hover:text-white border border-transparent"
-                    }"
-                  >Allow</button>
-                  <button
-                    type="button"
-                    data-perm-origin="${escapeHtml(origin)}"
-                    data-perm-key="${escapeHtml(permKey)}"
-                    data-perm-decision="block"
-                    class="px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer transition-colors ${
-                      !isAllow
-                        ? "bg-red-500/20 text-red-300 border border-red-500/40"
-                        : "bg-[#202026] text-[#9c9a98] hover:text-white border border-transparent"
-                    }"
-                  >Block</button>
-                  <button
-                    type="button"
-                    data-perm-origin="${escapeHtml(origin)}"
-                    data-perm-key="${escapeHtml(permKey)}"
-                    data-perm-decision="ask"
-                    title="Reset to Ask (Default)"
-                    class="px-1.5 py-0.5 rounded text-[11px] text-[#78757a] hover:text-[#e5e2e1] hover:bg-[#27272e] cursor-pointer transition-colors"
-                  >Ask</button>
-                </div>
-              </div>
-            `;
-          })
-          .join("");
-
-        return `
-          <div class="p-3.5 rounded-xl bg-[#1f1f24] border border-[#2b2b33] flex flex-col gap-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-mono font-semibold text-[#e5e2e1] truncate">${escapeHtml(origin)}</span>
-              <button
-                type="button"
-                data-perm-reset-origin="${escapeHtml(origin)}"
-                class="text-[11px] text-[#9c9a98] hover:text-[#e5e2e1] px-2 py-0.5 rounded-md hover:bg-[#2a2a32] cursor-pointer transition-colors shrink-0"
-              >Reset Site</button>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              ${rowsHtml}
-            </div>
-          </div>
-        `;
-      })
-      .join("");
-
-    sitePermissionsList.querySelectorAll("[data-perm-origin]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const origin = btn.getAttribute("data-perm-origin");
-        const permKey = btn.getAttribute("data-perm-key") as SitePermissionType | null;
-        const decision = btn.getAttribute("data-perm-decision") as SitePermissionDecision | null;
-        if (!origin || !permKey || !decision) return;
-        const updated = await ipc.setSitePermission(origin, permKey, decision);
-        renderSitePermissions(updated);
-      });
-    });
-
-    sitePermissionsList.querySelectorAll("[data-perm-reset-origin]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const origin = btn.getAttribute("data-perm-reset-origin");
-        if (!origin) return;
-        const updated = await ipc.clearSitePermissions(origin);
-        renderSitePermissions(updated);
-      });
-    });
-  }
-
-  async function refreshSitePermissions() {
-    try {
-      const map = await ipc.getSitePermissions();
-      renderSitePermissions(map || {});
-    } catch {}
-  }
-
-  clearAllPermissionsBtn?.addEventListener("click", async () => {
-    const updated = await ipc.clearSitePermissions();
-    renderSitePermissions(updated);
-  });
-
-  void ipc.listen<SitePermissionsMap>("site-permissions-changed", (ev) => {
-    if (isVisibleState) {
-      renderSitePermissions(ev.payload || {});
-    }
+  const btnViewPermissions = container.querySelector("#btn-settings-view-permissions") as HTMLButtonElement | null;
+  btnViewPermissions?.addEventListener("click", () => {
+    onOpenSitePermissions?.();
   });
 
   function cancelTimers() {
@@ -1697,7 +1570,6 @@ export function createSettingsPage(
       void refreshVault();
       void refreshExtensions();
       void refreshDefaultBrowser();
-      void refreshSitePermissions();
       ipc
         .getAppConfig()
         .then((fresh) => {

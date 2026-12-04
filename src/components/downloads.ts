@@ -85,11 +85,7 @@ export function initDownloadsUI(
           <span class="material-symbols-outlined text-[18px]">download</span>
         </div>
         <div>
-          <div class="flex items-center gap-2">
-            <h2 class="text-sm font-semibold text-white tracking-tight">Downloads</h2>
-            <span id="downloads-header-count" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#f85e2a]/20 text-[#f85e2a] border border-[#f85e2a]/30">0</span>
-          </div>
-          <p id="downloads-header-subtitle" class="text-[11px] text-neutral-400 font-mono mt-0.5">Files and images</p>
+          <h2 class="text-sm font-semibold text-white tracking-tight">Downloads</h2>
         </div>
       </div>
 
@@ -153,8 +149,6 @@ export function initDownloadsUI(
   }
 
   const listContainer = sidebar.querySelector("#downloads-sidebar-list") as HTMLElement;
-  const countBadge = sidebar.querySelector("#downloads-header-count") as HTMLElement;
-  const subtitleEl = sidebar.querySelector("#downloads-header-subtitle") as HTMLElement;
   const footerDirEl = sidebar.querySelector("#downloads-footer-dir") as HTMLElement;
   const btnOpenFolder = sidebar.querySelector("#btn-downloads-open-folder") as HTMLButtonElement;
   const btnClear = sidebar.querySelector("#btn-downloads-clear") as HTMLButtonElement;
@@ -189,18 +183,6 @@ export function initDownloadsUI(
     badge.classList.add("hidden");
     badge.classList.remove("animate-pulse");
     icon.classList.toggle("text-[#f85e2a]", activeDownloads.length > 0);
-    if (subtitleEl) {
-      if (activeDownloads.length > 0) {
-        subtitleEl.textContent = `${activeDownloads.length} active download${activeDownloads.length > 1 ? "s" : ""}`;
-      } else {
-        subtitleEl.textContent = cachedDownloads.length > 0
-          ? `${cachedDownloads.length} total item${cachedDownloads.length > 1 ? "s" : ""}`
-          : "Files and images";
-      }
-    }
-    if (countBadge) {
-      countBadge.textContent = cachedDownloads.length.toString();
-    }
   }
 
   function renderList() {

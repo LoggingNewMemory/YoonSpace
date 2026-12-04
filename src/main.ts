@@ -65,6 +65,10 @@ import {
   createHistoryPage,
   type HistoryPageController,
 } from "./components/history";
+import {
+  createSitePermissionsPage,
+  type SitePermissionsPageController,
+} from "./components/site_permissions";
 import { createHomepageWallpaper } from "./components/wallpaper";
 import type { HistoryItem } from "./types";
 
@@ -80,10 +84,12 @@ let isDownloadOpen = false;
 let isMediaOpen = false;
 let isBookmarkOpen = false;
 let isHistoryOpen = false;
+let isSitePermissionsOpen = false;
 let isPerformanceOpen = false;
 let mediaController: MediaController;
 let bookmarksController: BookmarksController;
 let historyPage: HistoryPageController;
+let sitePermissionsPage: SitePermissionsPageController;
 let cachedRecentHistory: HistoryItem[] = [];
 let performanceController: PerformanceController;
 let isSpawning = false;
@@ -92,6 +98,7 @@ let settingsPage: SettingsPageController;
 let isSettingsOpen = false;
 let previousViewBeforeSettings: "tab" | "welcome" = "welcome";
 let previousViewBeforeHistory: "settings" | "tab" | "welcome" = "settings";
+let previousViewBeforePermissions: "settings" | "tab" | "welcome" = "settings";
 let isDropHandled = false;
 let mainWrapper: HTMLElement;
 let updateLayoutOffset: () => void = () => {};
@@ -301,6 +308,10 @@ function closeOverlayPages() {
   if (isHistoryOpen) {
     historyPage?.hide(undefined, true);
     isHistoryOpen = false;
+  }
+  if (isSitePermissionsOpen) {
+    sitePermissionsPage?.hide(undefined, true);
+    isSitePermissionsOpen = false;
   }
 }
 
@@ -727,6 +738,10 @@ async function handleHomeClick() {
   if (isHistoryOpen) {
     isHistoryOpen = false;
   }
+  const wasPermissionsOpen = isSitePermissionsOpen;
+  if (isSitePermissionsOpen) {
+    isSitePermissionsOpen = false;
+  }
   const wasViewOpen = isViewOpen;
   isViewOpen = false;
   activeTab = null;
@@ -747,6 +762,8 @@ async function handleHomeClick() {
     settingsPage?.hide(showMainCanvas);
   } else if (wasHistoryOpen) {
     historyPage?.hide(showMainCanvas);
+  } else if (wasPermissionsOpen) {
+    sitePermissionsPage?.hide(showMainCanvas);
   } else {
     showMainCanvas();
   }
@@ -881,6 +898,67 @@ async function handleBackFromHistory() {
     webBar.hide();
     dock.setActiveTabId(null);
     historyPage?.hide(showMainCanvas);
+  }
+}
+
+async function handleOpenSitePermissions(fromSettings = true) {
+  if (isSitePermissionsOpen) return;
+
+  isSitePermissionsOpen = true;
+
+  if (fromSettings || isSettingsOpen) {
+    previousViewBeforePermissions = "settings";
+    isSettingsOpen = false;
+    settingsPage?.hide(() => {
+      sitePermissionsPage?.show();
+    }, true);
+  } else {
+    if (isViewOpen) {
+      previousViewBeforePermissions = "tab";
+      try {
+        await ipc.hideWebviews();
+        scheduleTelemetryRefresh();
+      } catch (e) {
+        console.error("Failed to hide webviews before opening site permissions:", e);
+      }
+    } else {
+      previousViewBeforePermissions = "welcome";
+    }
+
+    isViewOpen = false;
+    webBar.hide();
+    hideMainCanvas();
+    dock.setActiveTabId("settings");
+    sitePermissionsPage?.show();
+  }
+}
+
+async function handleBackFromSitePermissions() {
+  if (!isSitePermissionsOpen) return;
+
+  isSitePermissionsOpen = false;
+
+  if (previousViewBeforePermissions === "settings") {
+    sitePermissionsPage?.hide(() => {
+      isSettingsOpen = true;
+      settingsPage?.show();
+    }, true);
+  } else if (previousViewBeforePermissions === "tab" && activeTab) {
+    sitePermissionsPage?.hide(undefined, true);
+    isViewOpen = true;
+    webBar.show();
+    dock.setActiveTabId(activeTab.id);
+    try {
+      await ipc.showTabView(activeTab.id, getSplitBounds());
+      scheduleTelemetryRefresh();
+    } catch (e) {
+      console.error("Failed to restore active tab from site permissions:", e);
+    }
+  } else {
+    isViewOpen = false;
+    webBar.hide();
+    dock.setActiveTabId(null);
+    sitePermissionsPage?.hide(showMainCanvas);
   }
 }
 
@@ -1114,6 +1192,10 @@ async function init() {
           historyPage?.hide(undefined, true);
           isHistoryOpen = false;
         }
+        if (isSitePermissionsOpen) {
+          sitePermissionsPage?.hide(undefined, true);
+          isSitePermissionsOpen = false;
+        }
         handleHomeClick();
       } else if (tabId === "bookmarks") {
         handleBookmarkToggle();
@@ -1218,6 +1300,9 @@ async function init() {
   );
   mainWrapper.appendChild(historyPage.element);
 
+  sitePermissionsPage = createSitePermissionsPage(handleBackFromSitePermissions);
+  mainWrapper.appendChild(sitePermissionsPage.element);
+
   // Prime cached recent history for instant address bar completions
   void ipc.listHistory(undefined, 100, 0).then((res) => {
     cachedRecentHistory = res.items || [];
@@ -1265,7 +1350,8 @@ async function init() {
       updateLayoutOffset();
     },
     handleBackFromSettings,
-    () => void handleOpenHistory(true)
+    () => void handleOpenHistory(true),
+    () => void handleOpenSitePermissions(true)
   );
   mainWrapper.appendChild(settingsPage.element);
 
@@ -1286,6 +1372,7 @@ async function init() {
       }
     } else if (key === ",") {
       if (isHistoryOpen) void handleBackFromHistory();
+      else if (isSitePermissionsOpen) void handleBackFromSitePermissions();
       else if (isSettingsOpen) handleBackFromSettings();
       else handleOpenSettings();
     } else if (key === "d") {
@@ -1312,6 +1399,9 @@ async function init() {
       } else if (isHistoryOpen) {
         e.preventDefault();
         void handleBackFromHistory();
+      } else if (isSitePermissionsOpen) {
+        e.preventDefault();
+        void handleBackFromSitePermissions();
       } else if (isMediaOpen) {
         e.preventDefault();
         handleMediaToggle(false);
