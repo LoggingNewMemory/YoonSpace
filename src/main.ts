@@ -235,7 +235,6 @@ async function handleSpawnPreset(preset: SplitPreset) {
   try {
     webBar.startProgress("left");
     webBar.startProgress("right");
-    titlebar?.setLoading?.(true);
 
     await ipc.spawnSplit(
       preset.left_url,
@@ -282,7 +281,6 @@ async function openNewSingleTab(targetUrl: string, displayTitle: string, omnibar
 
   try {
     webBar.startProgress("single");
-    titlebar?.setLoading?.(true);
 
     await ipc.spawnSingleView(targetUrl, getSplitBounds(), activeTab.id, initialZoom);
     isViewOpen = true;
@@ -340,7 +338,6 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     dock.updateTabUrl(activeTab.id, targetUrl);
     webBar.setSingleMode(displayTitle);
     webBar.startProgress("single");
-    titlebar?.setLoading?.(true);
     setOmnibarText(query);
 
     try {
@@ -367,7 +364,6 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     activeTab.title = combined;
     dock.updateTabTitle(activeTab.id, combined, activeTab.leftTitle, activeTab.rightTitle);
     webBar.startProgress(pane);
-    titlebar?.setLoading?.(true);
     setOmnibarText(targetUrl);
 
     try {
@@ -518,7 +514,6 @@ async function handleRestoreTab(tab: MinimizedTab) {
     }
 
     webBar.resetProgress();
-    titlebar?.setLoading?.(false);
 
     const tabZoom = tab.zoomLevel ?? currentConfig.default_zoom ?? 1.0;
     if (tab.isSplit && tab.leftUrl && tab.rightUrl) {
@@ -979,7 +974,6 @@ async function init() {
       } else {
         webBar.startProgress("single");
       }
-      titlebar?.setLoading?.(true);
       ipc.goBack(activeTab.id);
     }
   };
@@ -991,7 +985,6 @@ async function init() {
       } else {
         webBar.startProgress("single");
       }
-      titlebar?.setLoading?.(true);
       ipc.goForward(activeTab.id);
     }
   };
@@ -1012,7 +1005,6 @@ async function init() {
       } else {
         webBar.startProgress("single");
       }
-      titlebar?.setLoading?.(true);
       ipc.reload(activeTab.id);
     }
   };
@@ -1712,13 +1704,10 @@ async function init() {
 
       if (status === "started") {
         webBar.startProgress(targetPane);
-        titlebar.setLoading?.(true);
       } else if (status === "finished" || status === "failed") {
         webBar.finishProgress(targetPane);
-        titlebar.setLoading?.(false);
       } else {
         webBar.setProgress(progress, targetPane);
-        if (progress >= 1.0) titlebar.setLoading?.(false);
       }
     }
   );

@@ -350,11 +350,6 @@ function createBrowserView(
           : entry?.zoomSingle;
     wc.setZoomFactor(targetZoom ?? initialZoom);
     void wc.executeJavaScript(getMediaObserverScript(fullId)).catch(() => {});
-    emitToUI("webview-load-progress", {
-      tab_id: fullId,
-      progress: 1.0,
-      status: "finished",
-    });
   });
 
   wc.on("did-stop-loading", () => {

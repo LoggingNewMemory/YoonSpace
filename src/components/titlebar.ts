@@ -27,7 +27,6 @@ import {
 export interface TitlebarElement extends HTMLElement {
   shieldController?: ShieldController;
   downloadController?: DownloadController;
-  setLoading?: (loading: boolean) => void;
   focusOmnibar?: () => void;
   setOmnibarValue?: (val: string) => void;
 }
@@ -361,15 +360,6 @@ export function createTitlebar(
     onForward?.();
   });
   const reloadBtn = container.querySelector("#nav-btn-reload") as HTMLButtonElement | null;
-
-  (container as TitlebarElement).setLoading = (loading: boolean) => {
-    if (reloadBtn) {
-      reloadBtn.setAttribute(
-        "title",
-        loading ? "Loading... (Reload: Ctrl+R / F5)" : "Reload (Ctrl+R / F5)"
-      );
-    }
-  };
 
   reloadBtn?.addEventListener("click", () => {
     onReload?.();
