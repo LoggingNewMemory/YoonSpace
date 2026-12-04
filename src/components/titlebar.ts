@@ -151,7 +151,6 @@ export function createTitlebar(
             class="relative w-6 h-6 -ml-1.5 mr-1.5 rounded-md flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#2c2c32] transition-colors cursor-pointer shrink-0 hidden"
           >
             <span class="material-symbols-outlined text-[15px] pointer-events-none">tune</span>
-            <span id="omnibar-site-info-dot" class="hidden absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#f85e2a]"></span>
           </button>
           <input
             id="global-omnibar-input"
@@ -381,7 +380,6 @@ export function createTitlebar(
   const box = container.querySelector("#global-omnibar-box") as HTMLElement | null;
   const clearBtn = container.querySelector("#global-omnibar-clear") as HTMLButtonElement | null;
   const siteInfoBtn = container.querySelector("#omnibar-site-info-btn") as HTMLButtonElement | null;
-  const siteInfoDot = container.querySelector("#omnibar-site-info-dot") as HTMLElement | null;
 
   let currentOrigin: string | null = null;
   let sitePermissionsMap: SitePermissionsMap = {};
@@ -403,15 +401,11 @@ export function createTitlebar(
     if (!siteInfoBtn) return;
     if (!currentOrigin) {
       siteInfoBtn.classList.add("hidden");
-      siteInfoDot?.classList.add("hidden");
       return;
     }
     siteInfoBtn.classList.remove("hidden");
     const perms = sitePermissionsMap[currentOrigin];
     const hasCustom = Boolean(perms && Object.keys(perms).length > 0);
-    if (siteInfoDot) {
-      siteInfoDot.classList.toggle("hidden", !hasCustom);
-    }
     siteInfoBtn.title = hasCustom
       ? `Site permissions (${currentOrigin}) - Custom rules active`
       : `Site permissions (${currentOrigin}) - Default: Ask`;
