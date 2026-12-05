@@ -119,6 +119,7 @@ import {
 import {
   closeTab,
   getActiveWebContents,
+  handleMediaState,
   handleSplitDragScreenX,
   handleWebviewWheelZoom,
   hideWebviews,
@@ -257,6 +258,9 @@ function registerIpcHandlers(): void {
     if (typeof deltaY === "number" && Number.isFinite(deltaY) && deltaY !== 0) {
       handleWebviewWheelZoom(event.sender.id, deltaY);
     }
+  });
+  ipcMain.on("yoonspace:media:state", (event, state: unknown) => {
+    handleMediaState(event.sender.id, state);
   });
   ipcMain.on("yoonspace:omnibar-action", (_event, payload) => {
     emitToUI("omnibar-popup-action", payload);

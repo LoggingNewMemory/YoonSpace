@@ -67,9 +67,23 @@ interface ViewMeta {
   pane: "single" | "left" | "right";
 }
 
+interface MediaState {
+  hasMedia: boolean;
+  isPlaying: boolean;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  muted: boolean;
+  title: string;
+  artist: string;
+  artwork?: string;
+}
+
 const tabs = new Map<string, TabEntry>();
 const splitRatios = new Map<string, number>();
 const viewMeta = new Map<number, ViewMeta>();
+const mediaStateByView = new Map<string, { rootTabId: string; state: MediaState }>();
+let lastEmittedMediaTabId: string | null = null;
 let activeTabId: string | null = null;
 let lastMediaTabId: string | null = null;
 let splitDividerView: WebContentsView | null = null;
@@ -79,6 +93,10 @@ let dragMode = false;
 
 function getFullId(meta: ViewMeta): string {
   return meta.pane === "single" ? meta.tabId : `${meta.tabId}_${meta.pane}`;
+}
+
+function isLiveView(v?: WebContentsView | null): v is WebContentsView {
+  return Boolean(v && v.webContents && !v.webContents.isDestroyed());
 }
 
 function setViewMeta(v: WebContentsView, tabId: string, pane: "single" | "left" | "right"): void {
@@ -111,21 +129,14 @@ function getDefaultZoom(): number {
   return Math.max(0.25, Math.min(3.0, z));
 }
 
-function getMediaObserverScript(tabId: string): string {
+function getMediaObserverScript(): string {
   const targetVol = (getSavedMediaVolume() / 100).toFixed(4);
   return `(function() {
     if (window.__YOONSPACE_MEDIA_OBSERVER__) return;
     window.__YOONSPACE_MEDIA_OBSERVER__ = true;
-    const TAB_ID = ${JSON.stringify(tabId)};
     window.__YOONSPACE_TARGET_VOLUME__ = ${targetVol};
-    window.__YOONSPACE_SET_VOLUME__ = function(vol) {
-      const clamped = Math.max(0, Math.min(1, Number.isFinite(vol) ? vol : 1));
-      window.__YOONSPACE_TARGET_VOLUME__ = clamped;
-      document.querySelectorAll("video, audio").forEach((m) => {
-        try { m.volume = clamped; m.muted = (clamped === 0); } catch (_) {}
-      });
-    };
-    window.__YOONSPACE_GET_MEDIA_STATE__ = function() {
+
+    function getMediaState() {
       const list = Array.from(document.querySelectorAll("video, audio"));
       if (list.length === 0) return null;
       const m = list.find((el) => !el.paused) || list[0];
@@ -136,7 +147,6 @@ function getMediaObserverScript(tabId: string): string {
       const ogMeta = document.querySelector('meta[property="og:image"], meta[name="twitter:image"]');
       const artwork = bestArt || m.poster || (ogMeta ? ogMeta.getAttribute("content") || "" : "");
       return {
-        tabId: TAB_ID,
         hasMedia: true,
         isPlaying: !m.paused && !m.ended,
         currentTime: Number.isFinite(m.currentTime) ? m.currentTime : 0,
@@ -147,15 +157,101 @@ function getMediaObserverScript(tabId: string): string {
         artist: (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.artist) || location.hostname || "",
         artwork
       };
-    };
-    setInterval(() => {
+    }
+
+    window.__YOONSPACE_SET_VOLUME__ = function(vol) {
+      const clamped = Math.max(0, Math.min(1, Number.isFinite(vol) ? vol : 1));
+      window.__YOONSPACE_TARGET_VOLUME__ = clamped;
       document.querySelectorAll("video, audio").forEach((m) => {
-        if (!m.dataset.__yoonVolInit) {
-          m.dataset.__yoonVolInit = "1";
-          try { m.volume = window.__YOONSPACE_TARGET_VOLUME__; } catch (_) {}
-        }
+        try { m.volume = clamped; m.muted = (clamped === 0); } catch (_) {}
       });
-    }, 1000);
+    };
+
+    function initMediaVolume(m) {
+      if (!m || m.dataset.__yoonVolInit) return;
+      m.dataset.__yoonVolInit = "1";
+      try { m.volume = window.__YOONSPACE_TARGET_VOLUME__; } catch (_) {}
+    }
+
+    function initNewMedia() {
+      document.querySelectorAll("video, audio").forEach(initMediaVolume);
+    }
+
+    let reportTimer = 0;
+    let scanTimer = 0;
+    let lastReportAt = 0;
+    let hadMedia = false;
+
+    function postState(force) {
+      const state = getMediaState();
+      if (!state) {
+        if (hadMedia) {
+          hadMedia = false;
+          window.postMessage({ __yoonspaceMediaState: true, state: { hasMedia: false } }, "*");
+        }
+        return;
+      }
+      hadMedia = true;
+      const now = Date.now();
+      if (!force && now - lastReportAt < 400) return;
+      lastReportAt = now;
+      window.postMessage({ __yoonspaceMediaState: true, state }, "*");
+    }
+
+    function scheduleReport() {
+      if (reportTimer) return;
+      reportTimer = setTimeout(() => {
+        reportTimer = 0;
+        postState(false);
+      }, 400);
+    }
+
+    function scheduleMediaScan() {
+      if (scanTimer) return;
+      scanTimer = setTimeout(() => {
+        scanTimer = 0;
+        initNewMedia();
+        postState(false);
+      }, 250);
+    }
+
+    function onMediaEvent(event) {
+      const target = event.target;
+      if (!(target instanceof HTMLMediaElement)) return;
+      if (event.type === "play" || event.type === "loadedmetadata") {
+        initMediaVolume(target);
+      }
+      if (event.type === "timeupdate") {
+        scheduleReport();
+      } else {
+        postState(true);
+      }
+    }
+
+    const mediaEvents = [
+      "play", "playing", "pause", "ended", "timeupdate", "durationchange",
+      "volumechange", "loadedmetadata", "seeked", "ratechange", "emptied", "waiting"
+    ];
+    for (const name of mediaEvents) {
+      document.addEventListener(name, onMediaEvent, true);
+    }
+
+    const start = () => {
+      initNewMedia();
+      postState(true);
+      if (document.documentElement) {
+        new MutationObserver(scheduleMediaScan).observe(document.documentElement, {
+          childList: true,
+          subtree: true,
+        });
+      }
+    };
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", start, { once: true });
+    } else {
+      start();
+    }
   })();`;
 }
 
@@ -340,7 +436,6 @@ function createBrowserView(
 
   wc.on("did-finish-load", () => {
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
-    const fullId = getFullId(meta);
     const entry = tabs.get(meta.tabId);
     const targetZoom =
       meta.pane === "left"
@@ -349,7 +444,7 @@ function createBrowserView(
           ? entry?.zoomRight
           : entry?.zoomSingle;
     wc.setZoomFactor(targetZoom ?? initialZoom);
-    void wc.executeJavaScript(getMediaObserverScript(fullId)).catch(() => {});
+    void wc.executeJavaScript(getMediaObserverScript()).catch(() => {});
   });
 
   wc.on("did-stop-loading", () => {
@@ -391,8 +486,14 @@ function createBrowserView(
     }
   };
 
-  wc.on("did-start-navigation", (_ev, navUrl, _isInPlace, isMainFrame) => {
+  wc.on("did-start-navigation", (_ev, navUrl, isInPlace, isMainFrame) => {
     if (!isMainFrame || !navUrl) return;
+    if (!isInPlace) {
+      const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+      if (mediaStateByView.delete(getFullId(meta))) {
+        emitChosenMediaState();
+      }
+    }
     try {
       wc.setUserAgent(isGoogleAuthUrl(navUrl) ? FIREFOX_AUTH_UA : getCleanChromeUa());
     } catch {}
@@ -463,7 +564,10 @@ function createBrowserView(
   });
 
   wc.on("destroyed", () => {
-    activeTabMediaIds.delete(wc.id);
+    const meta = viewMeta.get(wc.id);
+    if (meta && mediaStateByView.delete(getFullId(meta))) {
+      emitChosenMediaState();
+    }
     untrackExtensionTab(wc);
     viewMeta.delete(wc.id);
     unregisterShieldWebContents(wc.id);
@@ -472,77 +576,93 @@ function createBrowserView(
   return view;
 }
 
-const activeTabMediaIds = new Set<number>();
-
-// Event-driven media tracking: avoid polling executeJavaScript on tabs with no media
+// Chromium signals when any media in the tab starts playing, including media
+// inside iframes. Playback position and metadata are pushed from the page
+// observer instead of polling executeJavaScript on a timer.
 function setupMediaEvents(wc: WebContents, rootTabId: string): void {
   wc.on("media-started-playing", () => {
-    activeTabMediaIds.add(wc.id);
     lastMediaTabId = rootTabId;
-  });
-  wc.on("media-paused", () => {
-    void wc
-      .executeJavaScript("window.__YOONSPACE_GET_MEDIA_STATE__ && window.__YOONSPACE_GET_MEDIA_STATE__()")
-      .then((state) => {
-        if (state && (state as { hasMedia?: boolean }).hasMedia) {
-          emitToUI("webview-media-state", { ...(state as object), tabId: rootTabId });
-        }
-      })
-      .catch(() => {});
   });
 }
 
-// Poll media state ONLY for tabs that have active/audible media
-setInterval(() => {
-  if (tabs.size === 0 || activeTabMediaIds.size === 0) return;
+function pickMediaEntry(): { rootTabId: string; state: MediaState } | null {
+  const entries = Array.from(mediaStateByView.values());
+  if (entries.length === 0) return null;
 
-  const jobs: Array<Promise<{ rootTabId: string; isActive: boolean; state: { hasMedia?: boolean; isPlaying?: boolean } | null }>> = [];
+  const inActiveTab = activeTabId
+    ? entries.filter((entry) => entry.rootTabId === activeTabId)
+    : [];
+  const inLastTab = lastMediaTabId
+    ? entries.filter((entry) => entry.rootTabId === lastMediaTabId)
+    : [];
 
-  for (const [rootTabId, entry] of tabs.entries()) {
-    const wcs = [entry.single, entry.left, entry.right]
-      .filter((v): v is WebContentsView => Boolean(v && !v.webContents.isDestroyed()))
-      .map((v) => v.webContents)
-      .filter((wc) => activeTabMediaIds.has(wc.id) || wc.isCurrentlyAudible());
+  return (
+    inActiveTab.find((entry) => entry.state.isPlaying) ||
+    entries.find((entry) => entry.state.isPlaying) ||
+    inLastTab[0] ||
+    inActiveTab[0] ||
+    entries[0]
+  );
+}
 
-    for (const wc of wcs) {
-      jobs.push(
-        wc
-          .executeJavaScript("window.__YOONSPACE_GET_MEDIA_STATE__ && window.__YOONSPACE_GET_MEDIA_STATE__()")
-          .then((state) => ({
-            rootTabId,
-            isActive: rootTabId === activeTabId,
-            state: (state as { hasMedia?: boolean; isPlaying?: boolean } | null) ?? null,
-          }))
-          .catch(() => ({ rootTabId, isActive: rootTabId === activeTabId, state: null }))
-      );
+function emitChosenMediaState(): void {
+  const chosen = pickMediaEntry();
+  if (!chosen) {
+    if (lastEmittedMediaTabId) {
+      emitToUI("webview-media-state", {
+        tabId: lastEmittedMediaTabId,
+        hasMedia: false,
+        isPlaying: false,
+        currentTime: 0,
+        duration: 0,
+        volume: 1,
+        muted: false,
+        title: "",
+        artist: "",
+      });
+      lastEmittedMediaTabId = null;
     }
+    return;
   }
 
-  if (jobs.length === 0) return;
+  lastEmittedMediaTabId = chosen.rootTabId;
+  emitToUI("webview-media-state", { ...chosen.state, tabId: chosen.rootTabId });
+}
 
-  void Promise.all(jobs).then((results) => {
-    const withMedia = results.filter((r) => r.state && r.state.hasMedia);
-    if (withMedia.length === 0) return;
+export function handleMediaState(wcId: number, rawState: unknown): void {
+  const meta = viewMeta.get(wcId);
+  if (!meta || !rawState || typeof rawState !== "object") return;
 
-    const chosen =
-      withMedia.find((r) => r.state?.isPlaying && r.isActive) ||
-      withMedia.find((r) => r.state?.isPlaying) ||
-      withMedia.find((r) => r.rootTabId === lastMediaTabId) ||
-      withMedia.find((r) => r.isActive) ||
-      withMedia[0];
+  const raw = rawState as Partial<MediaState>;
+  const key = getFullId(meta);
 
-    if (chosen && chosen.state) {
-      lastMediaTabId = chosen.rootTabId;
-      emitToUI("webview-media-state", {
-        ...chosen.state,
-        tabId: chosen.rootTabId,
-      });
-    }
-  });
-}, 1000);
+  if (!raw.hasMedia) {
+    if (mediaStateByView.delete(key)) emitChosenMediaState();
+    return;
+  }
+
+  const finite = (value: unknown, fallback: number): number =>
+    typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : fallback;
+
+  const state: MediaState = {
+    hasMedia: true,
+    isPlaying: Boolean(raw.isPlaying),
+    currentTime: finite(raw.currentTime, 0),
+    duration: finite(raw.duration, 0),
+    volume: Math.min(1, finite(raw.volume, 1)),
+    muted: Boolean(raw.muted),
+    title: typeof raw.title === "string" ? raw.title : "",
+    artist: typeof raw.artist === "string" ? raw.artist : "",
+    artwork: typeof raw.artwork === "string" ? raw.artwork : "",
+  };
+
+  mediaStateByView.set(key, { rootTabId: meta.tabId, state });
+  if (state.isPlaying) lastMediaTabId = meta.tabId;
+  emitChosenMediaState();
+}
 
 function ensureSplitDividerView(): WebContentsView {
-  if (splitDividerView && !splitDividerView.webContents.isDestroyed()) {
+  if (isLiveView(splitDividerView)) {
     return splitDividerView;
   }
   const divView = new WebContentsView({
@@ -690,7 +810,7 @@ function destroyView(v?: WebContentsView): void {
     } catch {}
   }
   try {
-    if (!v.webContents.isDestroyed()) {
+    if (isLiveView(v)) {
       (v.webContents as unknown as { close?: () => void }).close?.();
     }
   } catch {}
@@ -835,7 +955,7 @@ export function setActiveSplitPane(tabId: string, pane: "left" | "right"): void 
   if (!entry || !entry.isSplit) return;
   entry.activePane = pane;
   const target = pane === "right" ? entry.right : entry.left;
-  if (target && !target.webContents.isDestroyed()) {
+  if (isLiveView(target)) {
     selectExtensionTab(target.webContents);
   }
 }
@@ -1006,13 +1126,9 @@ export function closeTab(tabId: string): void {
   }
   const hadMedia =
     lastMediaTabId === tabId ||
-    [entry.single, entry.left, entry.right].some(
-      (v) => v && !v.webContents.isDestroyed() && activeTabMediaIds.has(v.webContents.id)
-    );
-  for (const v of [entry.single, entry.left, entry.right]) {
-    if (v && !v.webContents.isDestroyed()) {
-      activeTabMediaIds.delete(v.webContents.id);
-    }
+    Array.from(mediaStateByView.values()).some((media) => media.rootTabId === tabId);
+  for (const [key, media] of mediaStateByView) {
+    if (media.rootTabId === tabId) mediaStateByView.delete(key);
   }
   destroyView(entry.single);
   destroyView(entry.left);
@@ -1026,17 +1142,7 @@ export function closeTab(tabId: string): void {
   }
   if (hadMedia) {
     if (lastMediaTabId === tabId) lastMediaTabId = null;
-    emitToUI("webview-media-state", {
-      tabId,
-      hasMedia: false,
-      isPlaying: false,
-      currentTime: 0,
-      duration: 0,
-      volume: 1,
-      muted: false,
-      title: "",
-      artist: "",
-    });
+    emitChosenMediaState();
   }
 }
 
@@ -1096,7 +1202,7 @@ export function webviewMediaCommand(
   const entry = tabs.get(id);
   if (!entry) return;
   const targets = [entry.single, entry.left, entry.right]
-    .filter((v): v is WebContentsView => Boolean(v && !v.webContents.isDestroyed()))
+    .filter(isLiveView)
     .map((v) => v.webContents);
 
   const script = `(function() {

@@ -58,7 +58,15 @@ window.addEventListener(
 );
 
 window.addEventListener("message", (event) => {
-  if (event.source !== window || !event.data || !event.data.__yoonspaceShieldBlock) return;
+  if (event.source !== window || !event.data) return;
+
+  // Event-driven media state from the page observer (playback, progress, metadata).
+  if (event.data.__yoonspaceMediaState) {
+    ipcRenderer.send("yoonspace:media:state", event.data.state);
+    return;
+  }
+
+  if (!event.data.__yoonspaceShieldBlock) return;
   const { url, category } = event.data.__yoonspaceShieldBlock as {
     url?: string;
     category?: string;
