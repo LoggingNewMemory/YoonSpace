@@ -1526,24 +1526,49 @@ async function init() {
   }, 100);
 
   // 5. Real-time document title updates from WebKit
-  ipc.listen<string>("webview-title-changed", (event) => {
-    if (event.payload && isViewOpen && activeTab && !activeTab.isSplit) {
-      activeTab.title = event.payload;
-      webBar.setSingleMode(event.payload);
-      dock.updateTabTitle(activeTab.id, event.payload);
-      mediaController?.updateActiveTab(activeTab);
-      bookmarksController?.updateActiveSite(activeTab, isViewOpen);
-      if (activeTab.url) {
-        void ipc.updateHistoryTitle(activeTab.url, event.payload);
-        if (isHistoryOpen) {
-          void historyPage?.refresh();
-        }
+  type TitleChangedPayload = { tab_id?: string; title?: string };
+
+  ipc.listen<TitleChangedPayload>("webview-title-changed", (event) => {
+    const { tab_id, title } = event.payload || {};
+    if (!title) return;
+
+    // Keep the source tab's dock entry current even when it is in the
+    // background (YouTube, for example, keeps changing its title).
+    const sourceTab = tab_id ? dock.getTab(tab_id) : undefined;
+    if (tab_id && sourceTab && !sourceTab.isSplit) {
+      dock.updateTabTitle(tab_id, title);
+    }
+
+    // Only the active single tab may update the header bar and history.
+    if (!isViewOpen || !activeTab || activeTab.isSplit) return;
+    if (tab_id && tab_id !== activeTab.id) return;
+
+    activeTab.title = title;
+    webBar.setSingleMode(title);
+    mediaController?.updateActiveTab(activeTab);
+    bookmarksController?.updateActiveSite(activeTab, isViewOpen);
+    if (activeTab.url) {
+      void ipc.updateHistoryTitle(activeTab.url, title);
+      if (isHistoryOpen) {
+        void historyPage?.refresh();
       }
     }
   });
 
-  const handleSplitTitleChanged = (pane: "left" | "right", title?: string) => {
-    if (!title || !isViewOpen || !activeTab || !activeTab.isSplit) return;
+  const handleSplitTitleChanged = (pane: "left" | "right", payload?: TitleChangedPayload) => {
+    const { tab_id, title } = payload || {};
+    if (!title || !tab_id) return;
+
+    const sourceTab = dock.getTab(tab_id);
+    if (!sourceTab || !sourceTab.isSplit) return;
+
+    const leftTitle = pane === "left" ? title : sourceTab.leftTitle || "Left";
+    const rightTitle = pane === "right" ? title : sourceTab.rightTitle || "Right";
+    const combined = `${leftTitle} | ${rightTitle}`;
+    dock.updateTabTitle(tab_id, combined, leftTitle, rightTitle);
+
+    // Only the active split tab may update the header bar and history.
+    if (!isViewOpen || !activeTab || !activeTab.isSplit || tab_id !== activeTab.id) return;
     if (pane === "left") {
       activeTab.leftTitle = title;
       webBar.setLeftTitle(title);
@@ -1551,9 +1576,7 @@ async function init() {
       activeTab.rightTitle = title;
       webBar.setRightTitle(title);
     }
-    const combined = `${activeTab.leftTitle || "Left"} | ${activeTab.rightTitle || "Right"}`;
     activeTab.title = combined;
-    dock.updateTabTitle(activeTab.id, combined, activeTab.leftTitle, activeTab.rightTitle);
     mediaController?.updateActiveTab(activeTab);
     bookmarksController?.updateActiveSite(activeTab, isViewOpen);
     const paneUrl = pane === "left" ? activeTab.leftUrl : activeTab.rightUrl;
@@ -1562,11 +1585,11 @@ async function init() {
     }
   };
 
-  ipc.listen<string>("webview-split-left-title-changed", (event) => {
+  ipc.listen<TitleChangedPayload>("webview-split-left-title-changed", (event) => {
     handleSplitTitleChanged("left", event.payload);
   });
 
-  ipc.listen<string>("webview-split-right-title-changed", (event) => {
+  ipc.listen<TitleChangedPayload>("webview-split-right-title-changed", (event) => {
     handleSplitTitleChanged("right", event.payload);
   });
 

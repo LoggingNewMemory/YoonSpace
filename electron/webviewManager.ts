@@ -467,12 +467,16 @@ function createBrowserView(
 
   wc.on("page-title-updated", (_ev, title) => {
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    // Always include the source tab id. Background tabs keep updating their
+    // document title (e.g. YouTube), and without this the UI would apply that
+    // title to whichever tab happens to be active.
+    const payload = { tab_id: meta.tabId, title };
     if (meta.pane === "single") {
-      emitToUI("webview-title-changed", title);
+      emitToUI("webview-title-changed", payload);
     } else if (meta.pane === "left") {
-      emitToUI("webview-split-left-title-changed", title);
+      emitToUI("webview-split-left-title-changed", payload);
     } else {
-      emitToUI("webview-split-right-title-changed", title);
+      emitToUI("webview-split-right-title-changed", payload);
     }
   });
 
