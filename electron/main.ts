@@ -123,7 +123,6 @@ import {
   getVaultStats,
 } from "./vault";
 import {
-  closeAllTabs,
   closeTab,
   FORBIDDEN_PARTITION,
   getActiveWebContents,
@@ -131,6 +130,7 @@ import {
   handleSplitDragScreenX,
   handleWebviewWheelZoom,
   hideWebviews,
+  killAllTabs,
   mergeTabsToSplit,
   minimizeSplitPane,
   navigateSplit,
@@ -446,13 +446,13 @@ function registerIpcHandlers(): void {
   handleCmd("set_forbidden_mode", async ({ enabled }) => {
     const next = Boolean(enabled);
     forbiddenModeActive = next;
+    killAllTabs();
     if (next) {
       if (loadConfig().empty_domain ?? true) {
         getForbiddenSession();
         await wipeForbiddenSession();
       }
     } else {
-      closeAllTabs();
       clearEphemeralDownloads();
       clearEphemeralPermissions();
       await wipeForbiddenSession();

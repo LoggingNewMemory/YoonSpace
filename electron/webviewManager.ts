@@ -822,7 +822,7 @@ function layoutActiveViews(): void {
   }
 }
 
-function destroyView(v?: WebContentsView): void {
+function destroyView(v?: WebContentsView, force = false): void {
   if (!v) return;
   const win = getMainWindow();
   if (win) {
@@ -832,7 +832,14 @@ function destroyView(v?: WebContentsView): void {
   }
   try {
     if (isLiveView(v)) {
-      (v.webContents as unknown as { close?: () => void }).close?.();
+      if (force) {
+        try {
+          v.webContents.stop();
+        } catch {}
+        v.webContents.close({ waitForBeforeUnload: false });
+      } else {
+        (v.webContents as unknown as { close?: () => void }).close?.();
+      }
     }
   } catch {}
 }
@@ -1187,6 +1194,29 @@ export function closeAllTabs(): void {
   const allIds = Array.from(tabs.keys());
   for (const id of allIds) {
     closeTab(id);
+  }
+}
+
+export function killAllTabs(): void {
+  hideSplitDivider();
+  const hadMedia = lastMediaTabId !== null || mediaStateByView.size > 0;
+  for (const entry of tabs.values()) {
+    if (entry.single && isLiveView(entry.single)) viewMeta.delete(entry.single.webContents.id);
+    if (entry.left && isLiveView(entry.left)) viewMeta.delete(entry.left.webContents.id);
+    if (entry.right && isLiveView(entry.right)) viewMeta.delete(entry.right.webContents.id);
+    destroyView(entry.single, true);
+    destroyView(entry.left, true);
+    destroyView(entry.right, true);
+  }
+  tabs.clear();
+  mediaStateByView.clear();
+  lastMediaTabId = null;
+  activeTabId = null;
+  if (getMainWindow()?.isFocused()) {
+    getUIView()?.webContents.focus();
+  }
+  if (hadMedia) {
+    emitChosenMediaState();
   }
 }
 
