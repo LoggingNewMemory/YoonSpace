@@ -388,6 +388,21 @@ export const ipc = {
     }
   },
 
+  async popoutTab(req: {
+    tabId: string;
+    url: string;
+    title?: string;
+    isForbidden?: boolean;
+    screenX: number;
+    screenY: number;
+  }): Promise<void> {
+    try {
+      await invoke("popout_tab", { req });
+    } catch (e) {
+      console.warn("popout_tab failed:", e);
+    }
+  },
+
   // YoonSpace Shields (Powered by Brave adblock-rust)
   async getShieldStats(): Promise<ShieldStats> {
     return invoke<ShieldStats>("get_shield_stats");

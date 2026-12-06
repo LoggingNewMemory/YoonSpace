@@ -276,6 +276,7 @@ function createBrowserView(
   });
 
   const wc = view.webContents;
+  const wcId = wc.id;
   wc.setMaxListeners(30);
   setViewMeta(view, initialTabId, initialPane);
   setupMediaEvents(wc, initialTabId);
@@ -544,7 +545,7 @@ function createBrowserView(
     if (input.key === "F11") {
       event.preventDefault();
       const win = getMainWindow();
-      if (win) win.setFullScreen(!win.isFullScreen());
+      if (win && !win.isDestroyed()) win.setFullScreen(!win.isFullScreen());
     } else if (input.key === "F12" || (mod && input.shift && key === "i")) {
       event.preventDefault();
       if (wc.isDevToolsOpened()) wc.closeDevTools();
@@ -578,22 +579,22 @@ function createBrowserView(
   });
 
   wc.on("enter-html-full-screen", () => {
-    htmlFullscreenView = view;
     const win = getMainWindow();
-    if (win) {
-      if (!win.isFullScreen()) {
-        win.setFullScreen(true);
-      }
-      layoutActiveViews();
+    if (!win || win.isDestroyed() || !win.contentView.children.includes(view)) return;
+    htmlFullscreenView = view;
+    if (!win.isFullScreen()) {
+      win.setFullScreen(true);
     }
+    layoutActiveViews();
   });
 
   wc.on("leave-html-full-screen", () => {
+    const win = getMainWindow();
+    if (!win || win.isDestroyed() || !win.contentView.children.includes(view)) return;
     if (htmlFullscreenView === view) {
       htmlFullscreenView = null;
     }
-    const win = getMainWindow();
-    if (win && win.isFullScreen()) {
+    if (win.isFullScreen()) {
       win.setFullScreen(false);
     }
     layoutActiveViews();
@@ -612,13 +613,15 @@ function createBrowserView(
   });
 
   wc.on("destroyed", () => {
-    const meta = viewMeta.get(wc.id);
+    const meta = viewMeta.get(wcId);
     if (meta && mediaStateByView.delete(getFullId(meta))) {
       emitChosenMediaState();
     }
-    untrackExtensionTab(wc);
-    viewMeta.delete(wc.id);
-    unregisterShieldWebContents(wc.id);
+    try {
+      untrackExtensionTab(wc);
+    } catch {}
+    viewMeta.delete(wcId);
+    unregisterShieldWebContents(wcId);
   });
 
   return view;
@@ -1190,6 +1193,64 @@ export function minimizeSplitPane(
   detachAllViews();
   layoutActiveViews();
   return true;
+}
+
+export function extractViewForPopout(
+  tabId: string
+): { view: WebContentsView; url: string; title: string; isForbidden: boolean } | null {
+  const entry = tabs.get(tabId);
+  if (!entry) return null;
+
+  const target = entry.single || entry.left;
+  if (!target || !isLiveView(target)) {
+    return null;
+  }
+
+  const win = getMainWindow();
+  if (win) {
+    try {
+      win.contentView.removeChildView(target);
+    } catch {}
+  }
+
+  if (target === htmlFullscreenView) {
+    htmlFullscreenView = null;
+  }
+  viewMeta.delete(target.webContents.id);
+  for (const [key, media] of mediaStateByView) {
+    if (media.rootTabId === tabId) mediaStateByView.delete(key);
+  }
+  if (lastMediaTabId === tabId) {
+    lastMediaTabId = null;
+    emitChosenMediaState();
+  }
+
+  // If it was a split tab, destroy the secondary right pane cleanly
+  if (entry.isSplit && entry.right) {
+    destroyView(entry.right, true);
+  }
+  if (entry.isSplit || activeTabId === tabId) {
+    hideSplitDivider();
+  }
+  tabs.delete(tabId);
+  if (activeTabId === tabId) {
+    activeTabId = null;
+  }
+
+  return {
+    view: target,
+    url: target.webContents.getURL(),
+    title: target.webContents.getTitle(),
+    isForbidden: Boolean(entry.isForbidden),
+  };
+}
+
+export function createPopoutWebView(url: string, isForbidden: boolean): WebContentsView {
+  const z = getDefaultZoom();
+  const view = createBrowserView(`popout-${Date.now()}`, "single", z, isForbidden);
+  viewMeta.delete(view.webContents.id);
+  void view.webContents.loadURL(normalizeUrl(url));
+  return view;
 }
 
 export function mergeTabsToSplit(

@@ -107,7 +107,14 @@ export function createDock(
   onCloseTab?: (tabId: string) => void,
   onNewTab?: () => void,
   onTabDragStart?: (tab: MinimizedTab) => void,
-  onTabDragEnd?: (tab: MinimizedTab, x: number, y: number, targetTabId?: string) => void,
+  onTabDragEnd?: (
+    tab: MinimizedTab,
+    x: number,
+    y: number,
+    targetTabId?: string,
+    screenX?: number,
+    screenY?: number
+  ) => void,
   onTabDragMove?: (tab: MinimizedTab, x: number, y: number) => void,
   onTabDragCancel?: () => void,
   onToggleMedia?: () => void,
@@ -398,7 +405,7 @@ export function createDock(
             targetTabId = targetWrapper.getAttribute("data-tab-id") || undefined;
           }
 
-          onTabDragEnd?.(tab, e.clientX, e.clientY, targetTabId);
+          onTabDragEnd?.(tab, e.clientX, e.clientY, targetTabId, e.screenX, e.screenY);
         }
       };
 

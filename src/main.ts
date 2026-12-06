@@ -660,11 +660,54 @@ async function handleTabDragStart(tab: MinimizedTab) {
 }
 
 function handleTabDragMove(_tab: MinimizedTab, x: number, y: number) {
+  const isOutside = x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight;
+  if (isOutside) {
+    dragOverlay.hide();
+    return;
+  }
+  if (isViewOpen && activeTab && activeTab.id !== _tab.id) {
+    dragOverlay.show(_tab.title, getSplitBounds());
+  }
   dragOverlay.updateDragPosition(x, y, getSplitBounds());
 }
 
-async function handleTabDragEnd(tab: MinimizedTab, x: number, y: number, targetTabId?: string) {
+async function handleTabDragEnd(
+  tab: MinimizedTab,
+  x: number,
+  y: number,
+  targetTabId?: string,
+  screenX?: number,
+  screenY?: number
+) {
   dragOverlay.hide();
+
+  const isOutsideWindow = x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight;
+  if (isOutsideWindow) {
+    isDropHandled = true;
+    const wasActive = activeTab?.id === tab.id;
+    dock.removeTab(tab.id);
+    if (wasActive) {
+      activeTab = null;
+      isViewOpen = false;
+      webBar.hide();
+      updateShieldForTab(null);
+      dock.setActiveTabId(null);
+      showMainCanvas();
+    }
+    await ipc.setDragMode(false);
+    if (!wasActive && isViewOpen && activeTab) {
+      await ipc.showTabView(activeTab.id, getSplitBounds());
+    }
+    await ipc.popoutTab({
+      tabId: tab.id,
+      url: getTabEffectiveUrl(tab),
+      title: getTabEffectiveTitle(tab),
+      isForbidden: isForbiddenMode,
+      screenX: screenX ?? window.screenX + x,
+      screenY: screenY ?? window.screenY + y,
+    });
+    return;
+  }
 
   // 1. Dropped directly onto another dock tab
   if (targetTabId && targetTabId !== tab.id) {

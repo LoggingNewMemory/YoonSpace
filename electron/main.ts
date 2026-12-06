@@ -123,6 +123,11 @@ import {
   getVaultStats,
 } from "./vault";
 import {
+  closeForbiddenPopoutWindows,
+  openPopoutWindow,
+  type PopoutTabOptions,
+} from "./popoutWindow";
+import {
   clearHtmlFullscreen,
   closeTab,
   FORBIDDEN_PARTITION,
@@ -449,6 +454,7 @@ function registerIpcHandlers(): void {
     const next = Boolean(enabled);
     forbiddenModeActive = next;
     killAllTabs();
+    closeForbiddenPopoutWindows();
     if (next) {
       if (loadConfig().empty_domain ?? true) {
         getForbiddenSession();
@@ -497,6 +503,9 @@ function registerIpcHandlers(): void {
     )
   );
   handleCmd("close_tab", ({ tabId }) => closeTab(String(tabId)));
+  handleCmd("popout_tab", ({ req }) => {
+    openPopoutWindow(req as PopoutTabOptions);
+  });
   handleCmd("get_cache_info", () => getCacheInfo());
   handleCmd("clear_browser_cache", ({ scope }) =>
     clearBrowserCache((scope as CacheClearScope) || "all")
@@ -713,7 +722,7 @@ function createMainWindow(): void {
     if (input.type !== "keyDown") return;
     if (input.key === "F11") {
       ev.preventDefault();
-      win.setFullScreen(!win.isFullScreen());
+      if (!win.isDestroyed()) win.setFullScreen(!win.isFullScreen());
     } else if (input.key === "F12") {
       const target = getActiveWebContents() || uiView.webContents;
       if (target.isDevToolsOpened()) target.closeDevTools();
