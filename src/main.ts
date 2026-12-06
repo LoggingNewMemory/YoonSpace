@@ -76,6 +76,10 @@ import {
   createExtensionsPage,
   type ExtensionsPageController,
 } from "./components/extensions_page";
+import {
+  createForbiddenAnimationsPage,
+  type ForbiddenAnimationsPageController,
+} from "./components/forbidden_animations_page";
 import { createHomepageWallpaper, type HomepageWallpaperController } from "./components/wallpaper";
 import type { HistoryItem } from "./types";
 
@@ -93,12 +97,14 @@ let isBookmarkOpen = false;
 let isHistoryOpen = false;
 let isSitePermissionsOpen = false;
 let isExtensionsOpen = false;
+let isForbiddenAnimationsOpen = false;
 let isPerformanceOpen = false;
 let mediaController: MediaController;
 let bookmarksController: BookmarksController;
 let historyPage: HistoryPageController;
 let sitePermissionsPage: SitePermissionsPageController;
 let extensionsPage: ExtensionsPageController;
+let forbiddenAnimationsPage: ForbiddenAnimationsPageController;
 let cachedRecentHistory: HistoryItem[] = [];
 let performanceController: PerformanceController;
 let isSpawning = false;
@@ -331,6 +337,10 @@ function closeOverlayPages() {
     extensionsPage?.hide(undefined, true);
     isExtensionsOpen = false;
   }
+  if (isForbiddenAnimationsOpen) {
+    forbiddenAnimationsPage?.hide(undefined, true);
+    isForbiddenAnimationsOpen = false;
+  }
 }
 
 function resetWelcomeInput() {
@@ -367,7 +377,10 @@ async function setForbiddenMode(enabled: boolean) {
   const backendSync = ipc.setForbiddenMode(enabled);
 
   try {
-    const runTransition = currentConfig.nekopara_forbidden_animation
+    const useNekopara =
+      currentConfig.forbidden_animation === "nekopara" ||
+      Boolean(currentConfig.nekopara_forbidden_animation);
+    const runTransition = useNekopara
       ? playNekoparaTransition
       : playForbiddenTransition;
     await runTransition(
@@ -857,6 +870,9 @@ async function handleHomeClick() {
   } else if (isExtensionsOpen) {
     isExtensionsOpen = false;
     extensionsPage?.hide(showMainCanvas);
+  } else if (isForbiddenAnimationsOpen) {
+    isForbiddenAnimationsOpen = false;
+    forbiddenAnimationsPage?.hide(showMainCanvas);
   } else {
     showMainCanvas();
   }
@@ -1469,6 +1485,14 @@ async function init() {
       settingsPage?.hide(() => {
         extensionsPage?.show();
       }, true);
+    },
+    () => {
+      if (isForbiddenAnimationsOpen) return;
+      isForbiddenAnimationsOpen = true;
+      isSettingsOpen = false;
+      settingsPage?.hide(() => {
+        forbiddenAnimationsPage?.show();
+      }, true);
     }
   );
   mainWrapper.appendChild(settingsPage.element);
@@ -1482,6 +1506,22 @@ async function init() {
     }, true);
   });
   app.appendChild(extensionsPage.element);
+
+  forbiddenAnimationsPage = createForbiddenAnimationsPage(
+    currentConfig,
+    (updatedConfig) => {
+      currentConfig = updatedConfig;
+    },
+    () => {
+      if (!isForbiddenAnimationsOpen) return;
+      isForbiddenAnimationsOpen = false;
+      forbiddenAnimationsPage?.hide(() => {
+        isSettingsOpen = true;
+        settingsPage?.show();
+      }, true);
+    }
+  );
+  app.appendChild(forbiddenAnimationsPage.element);
 
   const triggerShortcut = (rawKey: string) => {
     const key = rawKey.toLowerCase();

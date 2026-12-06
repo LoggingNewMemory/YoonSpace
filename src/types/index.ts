@@ -86,6 +86,8 @@ export interface DownloadItem {
   error?: string;
 }
 
+export type ForbiddenAnimationStyle = "default" | "nekopara";
+
 export interface AppConfig {
   active_search_engine: string;
   search_engines: SearchEngine[];
@@ -98,6 +100,7 @@ export interface AppConfig {
   default_zoom?: number;
   ui_scale?: number;
   disable_forbidden_animation?: boolean;
+  forbidden_animation?: ForbiddenAnimationStyle;
   nekopara_forbidden_animation?: boolean;
   empty_domain?: boolean;
 }
