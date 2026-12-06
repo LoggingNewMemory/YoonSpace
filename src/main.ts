@@ -21,6 +21,7 @@ import { createDock, type DockController } from "./components/dock";
 import { createWebBar, type WebBarController } from "./components/web_bar";
 import { createWelcomeScreen, type WelcomeScreenElement } from "./components/welcome";
 import { createForbiddenHome, type ForbiddenHomeElement } from "./components/forbidden_home";
+import { playForbiddenTransition } from "./components/forbidden_transition";
 import { createSplitPresetsSection } from "./components/split_presets";
 import type {
   AppConfig,
@@ -110,6 +111,9 @@ let isDropHandled = false;
 let mainWrapper: HTMLElement;
 let updateLayoutOffset: () => void = () => {};
 let isForbiddenMode = false;
+let isForbiddenTransitioning = false;
+let wallpaperLayerWasHidden = true;
+let wallpaperControlsWereHidden = true;
 let forbiddenHomeEl: ForbiddenHomeElement | null = null;
 let welcomeScreenEl: WelcomeScreenElement | null = null;
 let wallpaperController: HomepageWallpaperController | null = null;
@@ -338,68 +342,67 @@ function resetWelcomeInput() {
   forbiddenHomeEl?.clearInput();
 }
 
+function showMainCanvasInstant() {
+  const mainCanvas = document.getElementById("main-canvas");
+  if (!mainCanvas) return;
+  mainCanvas.classList.remove("hidden", "opacity-0");
+  mainCanvas.classList.add("opacity-100");
+}
+
 async function setForbiddenMode(enabled: boolean) {
-  if (enabled === isForbiddenMode) return;
+  if (enabled === isForbiddenMode || isForbiddenTransitioning) return;
+  isForbiddenTransitioning = true;
   isForbiddenMode = enabled;
   closeOverlayPages();
 
+  // Native webviews render above the UI layer, so get them out of the way first.
   try {
-    await ipc.setForbiddenMode(enabled);
+    await ipc.hideWebviews();
   } catch (e) {
-    console.warn("Failed to toggle Forbidden Mode in backend:", e);
+    console.warn("Failed to hide webviews for Forbidden Mode transition:", e);
   }
 
-  titlebar?.setForbiddenMode?.(enabled);
+  // Backend session swap / tab teardown runs while the animation plays.
+  const backendSync = ipc.setForbiddenMode(enabled);
 
-  if (enabled) {
-    dock.replaceTabs([], null);
-    activeTab = null;
-    isViewOpen = false;
+  try {
+    await playForbiddenTransition(enabled, () => {
+      // Midpoint: screen is fully covered, swap everything underneath.
+      dock.replaceTabs([], null);
+      activeTab = null;
+      isViewOpen = false;
+      webBar.hide();
+      updateShieldForTab(null);
+      titlebar?.setForbiddenMode?.(enabled);
 
-    try {
-      await ipc.hideWebviews();
-      scheduleTelemetryRefresh();
-    } catch (e) {
-      console.warn("Failed to hide webviews entering Forbidden Mode:", e);
-    }
+      const wpLayer = wallpaperController?.layerElement;
+      const wpControls = wallpaperController?.controlsElement;
 
-    webBar.hide();
-    updateShieldForTab(null);
-
-    welcomeScreenEl?.classList.add("hidden");
-    wallpaperController?.layerElement.classList.add("hidden");
-    wallpaperController?.controlsElement.classList.add("hidden");
-
-    showMainCanvas();
-    forbiddenHomeEl?.animateIn();
-    setOmnibarText("");
-    forbiddenHomeEl?.clearInput();
-    forbiddenHomeEl?.focusInput();
-  } else {
-    dock.replaceTabs([], null);
-    activeTab = null;
-    isViewOpen = false;
-    webBar.hide();
-    updateShieldForTab(null);
-
-    const revealNormalHome = () => {
-      const mainCanvas = document.getElementById("main-canvas");
-      if (mainCanvas) {
-        mainCanvas.classList.remove("transition-opacity", "duration-200", "ease-out", "opacity-100");
-        mainCanvas.classList.add("opacity-0");
+      if (enabled) {
+        wallpaperLayerWasHidden = wpLayer?.classList.contains("hidden") ?? true;
+        wallpaperControlsWereHidden = wpControls?.classList.contains("hidden") ?? true;
+        welcomeScreenEl?.classList.add("hidden");
+        wpLayer?.classList.add("hidden");
+        wpControls?.classList.add("hidden");
+        forbiddenHomeEl?.setVisibleInstant(true);
+        showMainCanvasInstant();
+        setOmnibarText("");
+        forbiddenHomeEl?.clearInput();
+      } else {
+        forbiddenHomeEl?.setVisibleInstant(false);
+        welcomeScreenEl?.classList.remove("hidden");
+        if (!wallpaperLayerWasHidden) wpLayer?.classList.remove("hidden");
+        if (!wallpaperControlsWereHidden) wpControls?.classList.remove("hidden");
+        showMainCanvasInstant();
+        resetWelcomeInput();
       }
-      welcomeScreenEl?.classList.remove("hidden");
-      wallpaperController?.layerElement.classList.remove("hidden");
-      wallpaperController?.controlsElement.classList.remove("hidden");
-      showMainCanvas();
-      resetWelcomeInput();
-    };
-
-    if (forbiddenHomeEl && !forbiddenHomeEl.classList.contains("hidden")) {
-      forbiddenHomeEl.animateOut(revealNormalHome);
-    } else {
-      forbiddenHomeEl?.classList.add("hidden");
-      revealNormalHome();
+    });
+    await backendSync;
+  } finally {
+    isForbiddenTransitioning = false;
+    scheduleTelemetryRefresh();
+    if (enabled) {
+      forbiddenHomeEl?.focusInput();
     }
   }
 }

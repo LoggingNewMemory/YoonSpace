@@ -27,6 +27,7 @@ export interface ForbiddenHomeElement extends HTMLDivElement {
   clearInput: () => void;
   animateIn: () => void;
   animateOut: (onDone?: () => void) => void;
+  setVisibleInstant: (visible: boolean) => void;
 }
 
 export function createForbiddenHome(
@@ -270,6 +271,24 @@ export function createForbiddenHome(
       container.classList.add("hidden");
       onDone?.();
     }, 260);
+  };
+
+  // Show/hide without the fade (used while the anime transition covers the screen)
+  container.setVisibleInstant = (visible: boolean) => {
+    if (outTimer !== null) {
+      window.clearTimeout(outTimer);
+      outTimer = null;
+    }
+    container.classList.remove("transition-opacity");
+    if (visible) {
+      container.classList.remove("hidden", "opacity-0");
+      container.classList.add("opacity-100");
+    } else {
+      container.classList.remove("opacity-100");
+      container.classList.add("opacity-0", "hidden");
+    }
+    void container.offsetWidth;
+    container.classList.add("transition-opacity");
   };
 
   return container;
