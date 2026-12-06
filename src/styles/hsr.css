@@ -1,0 +1,501 @@
+/* YoonSpace — Honkai: Star Rail (Astral Express Warp) Forbidden Mode Transition */
+/* Always use composite `transform:` so LightningCSS preserves every axis. */
+
+.hsr-root {
+  --hsr-gold: #f3d082;
+  --hsr-gold-deep: #c99b42;
+  --hsr-cyan: #38bdf8;
+  --hsr-prism: rgba(243, 208, 130, 0.45);
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+.hsr-exit {
+  --hsr-gold: #e2e8f0;
+  --hsr-gold-deep: #d4b46c;
+  --hsr-prism: rgba(125, 211, 252, 0.4);
+}
+
+/* Art-deco Astral Express train bulkhead doors */
+.hsr-doors {
+  position: absolute;
+  inset: 0;
+}
+
+.hsr-door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(50% + 2px);
+  background: linear-gradient(180deg, #060916 0%, #0e1530 50%, #050712 100%);
+  overflow: hidden;
+  will-change: transform;
+}
+
+.hsr-exit .hsr-door {
+  background: linear-gradient(180deg, #091326 0%, #15284f 50%, #0a152b 100%);
+}
+
+.hsr-door-left {
+  left: 0;
+}
+
+.hsr-door-right {
+  right: 0;
+}
+
+.hsr-door-trim {
+  position: absolute;
+  top: 22px;
+  bottom: 22px;
+  left: 22px;
+  right: 22px;
+  border: 2px solid rgba(243, 208, 130, 0.34);
+}
+
+.hsr-door-left .hsr-door-trim {
+  right: 16px;
+  border-right-width: 1px;
+}
+
+.hsr-door-right .hsr-door-trim {
+  left: 16px;
+  border-left-width: 1px;
+}
+
+.hsr-door-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background: linear-gradient(180deg, var(--hsr-gold-deep), #ffffff, var(--hsr-cyan), var(--hsr-gold-deep));
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.65);
+}
+
+.hsr-door-left .hsr-door-seam {
+  right: 0;
+}
+
+.hsr-door-right .hsr-door-seam {
+  left: 0;
+}
+
+.hsr-enter .hsr-door-left {
+  animation: hsr-door-l 1500ms cubic-bezier(0.72, 0, 0.18, 1) forwards;
+}
+
+.hsr-enter .hsr-door-right {
+  animation: hsr-door-r 1500ms cubic-bezier(0.72, 0, 0.18, 1) forwards;
+}
+
+.hsr-exit .hsr-door-left {
+  animation: hsr-door-l 1340ms cubic-bezier(0.72, 0, 0.18, 1) forwards;
+}
+
+.hsr-exit .hsr-door-right {
+  animation: hsr-door-r 1340ms cubic-bezier(0.72, 0, 0.18, 1) forwards;
+}
+
+/* Deep cosmos warp stage */
+.hsr-stage {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 50% 50%, #10193c 0%, #070b1d 55%, #040610 100%);
+}
+
+.hsr-exit .hsr-stage {
+  background:
+    radial-gradient(circle at 50% 50%, #193161 0%, #0d1a38 56%, #070e1f 100%);
+}
+
+.hsr-enter .hsr-stage {
+  animation: hsr-stage-vis 1500ms linear forwards;
+}
+
+.hsr-exit .hsr-stage {
+  animation: hsr-stage-vis 1340ms linear forwards;
+}
+
+/* Holographic 5★ nebula wash appearing after jump flash */
+.hsr-nebula {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 38% 42%, rgba(56, 189, 248, 0.24) 0%, transparent 50%),
+    radial-gradient(circle at 64% 58%, rgba(232, 121, 249, 0.24) 0%, transparent 52%),
+    radial-gradient(circle at 50% 50%, rgba(243, 208, 130, 0.22) 0%, transparent 45%);
+}
+
+.hsr-enter .hsr-nebula {
+  animation: hsr-nebula-in 1500ms ease-out forwards;
+}
+
+.hsr-exit .hsr-nebula {
+  opacity: 0.55;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(125, 211, 252, 0.18) 0%, transparent 58%);
+}
+
+.hsr-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Dual slanted planetary orbit rings */
+.hsr-orbit-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(86vw, 760px);
+  transform: translate(-50%, -50%) scale(0.75);
+  color: var(--hsr-gold);
+  opacity: 0;
+}
+
+.hsr-enter .hsr-orbit-wrap {
+  animation: hsr-orbit-in 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.hsr-exit .hsr-orbit-wrap {
+  animation: hsr-orbit-in 1340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.hsr-orbit-svg {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 0 18px var(--hsr-prism));
+}
+
+.hsr-ring-spin {
+  transform-origin: 320px 210px;
+  animation: hsr-rot-cw 16s linear infinite;
+}
+
+/* 5★ iridescent warp flash */
+.hsr-warp-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 50%,
+    #ffffff 0%,
+    #fef08a 22%,
+    rgba(232, 121, 249, 0.52) 48%,
+    rgba(56, 189, 248, 0.3) 68%,
+    transparent 88%
+  );
+}
+
+.hsr-enter .hsr-warp-flash {
+  animation: hsr-flash 420ms ease-out 445ms both;
+}
+
+.hsr-exit .hsr-warp-flash {
+  background: radial-gradient(circle at 50% 50%, #ffffff 0%, rgba(186, 230, 253, 0.6) 44%, transparent 82%);
+  animation: hsr-flash 360ms ease-out 285ms both;
+}
+
+/* Corner Express HUD */
+.hsr-hud {
+  position: absolute;
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: rgba(243, 208, 130, 0.72);
+}
+
+.hsr-exit .hsr-hud {
+  color: rgba(226, 232, 240, 0.68);
+}
+
+.hsr-hud-tl { top: 26px; left: 34px; }
+.hsr-hud-tr { top: 26px; right: 34px; }
+.hsr-hud-bl { bottom: 26px; left: 34px; }
+.hsr-hud-br { bottom: 26px; right: 34px; }
+
+/* Iconic Astral Express Star Rail Pass Ticket */
+.hsr-ticket-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  filter: drop-shadow(0 26px 56px rgba(0, 0, 0, 0.78))
+    drop-shadow(0 0 28px var(--hsr-prism));
+}
+
+.hsr-enter .hsr-ticket-wrap {
+  animation: hsr-ticket-enter 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.hsr-exit .hsr-ticket-wrap {
+  animation: hsr-ticket-exit 1340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.hsr-ticket {
+  display: flex;
+  align-items: stretch;
+  min-width: min(88vw, 620px);
+  border: 2px solid #f3d082;
+  background: rgba(9, 13, 30, 0.94);
+  clip-path: polygon(
+    18px 0,
+    calc(100% - 18px) 0,
+    100% 18px,
+    100% calc(100% - 18px),
+    calc(100% - 18px) 100%,
+    18px 100%,
+    0 calc(100% - 18px),
+    0 18px
+  );
+}
+
+.hsr-exit .hsr-ticket {
+  border-color: #dbeafe;
+  background: rgba(11, 22, 46, 0.94);
+}
+
+.hsr-ticket-stub {
+  width: 132px;
+  flex-shrink: 0;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(155deg, #fce39d 0%, #e4b855 48%, #f8e4a8 78%, #d49e38 100%);
+  color: #14100a;
+}
+
+.hsr-exit .hsr-ticket-stub {
+  background: linear-gradient(155deg, #f8fafc 0%, #cbd5e1 48%, #f3e2b3 100%);
+  color: #0b162e;
+}
+
+.hsr-stub-kicker {
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+.hsr-stub-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.hsr-stub-code {
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  padding: 2px 7px;
+  background: rgba(10, 12, 22, 0.88);
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.hsr-exit .hsr-stub-code {
+  color: #e0f2fe;
+}
+
+.hsr-ticket-perf {
+  width: 0;
+  border-left: 2px dashed rgba(243, 208, 130, 0.6);
+}
+
+.hsr-ticket-body {
+  position: relative;
+  flex: 1;
+  padding: 22px 34px 20px 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.hsr-ticket-foil {
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: -45%;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(254, 240, 138, 0.22) 38%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(232, 121, 249, 0.25) 64%,
+    transparent 100%
+  );
+  transform: translateX(-100%) skewX(-20deg);
+  opacity: 0;
+}
+
+.hsr-enter .hsr-ticket-foil {
+  animation: hsr-foil-sweep 660ms cubic-bezier(0.22, 1, 0.36, 1) 460ms both;
+}
+
+.hsr-exit .hsr-ticket-foil {
+  animation: hsr-foil-sweep 620ms cubic-bezier(0.22, 1, 0.36, 1) 310ms both;
+}
+
+.hsr-route {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #f3d082;
+  white-space: nowrap;
+}
+
+.hsr-exit .hsr-route {
+  color: #7dd3fc;
+}
+
+.hsr-route-star {
+  color: #38bdf8;
+}
+
+.hsr-title {
+  font-size: clamp(24px, 3.6vw, 42px);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1.04;
+  color: #ffffff;
+  text-shadow: 0 0 24px rgba(243, 208, 130, 0.38);
+  white-space: nowrap;
+}
+
+.hsr-exit .hsr-title {
+  font-size: clamp(20px, 3vw, 34px);
+}
+
+.hsr-ticket-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(243, 208, 130, 0.28);
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.62);
+  white-space: nowrap;
+}
+
+.hsr-pips {
+  color: #fde047;
+  letter-spacing: 0.16em;
+  text-shadow: 0 0 10px rgba(250, 204, 21, 0.7);
+}
+
+.hsr-exit .hsr-pips {
+  color: #bae6fd;
+  text-shadow: none;
+}
+
+@keyframes hsr-door-l {
+  0% { transform: translateX(-102%); }
+  16%, 72% { transform: translateX(0%); }
+  98%, 100% { transform: translateX(-102%); }
+}
+
+@keyframes hsr-door-r {
+  0% { transform: translateX(102%); }
+  16%, 72% { transform: translateX(0%); }
+  98%, 100% { transform: translateX(102%); }
+}
+
+@keyframes hsr-stage-vis {
+  0%, 14% { opacity: 0; }
+  18%, 68% { opacity: 1; }
+  74%, 100% { opacity: 0; }
+}
+
+@keyframes hsr-nebula-in {
+  0%, 28% { opacity: 0; }
+  36%, 68% { opacity: 1; }
+  75%, 100% { opacity: 0; }
+}
+
+@keyframes hsr-orbit-in {
+  0%, 16% { opacity: 0; transform: translate(-50%, -50%) scale(0.66); }
+  32%, 67% { opacity: 0.86; transform: translate(-50%, -50%) scale(1); }
+  75%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.24); }
+}
+
+@keyframes hsr-flash {
+  0% { opacity: 0; }
+  18% { opacity: 0.86; }
+  100% { opacity: 0; }
+}
+
+@keyframes hsr-ticket-enter {
+  0%, 22% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.72) rotate(-2.5deg);
+  }
+  33% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.04) rotate(0.4deg);
+  }
+  41%, 67% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+  75%, 100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.16);
+  }
+}
+
+@keyframes hsr-ticket-exit {
+  0%, 19% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.86) translateY(16px);
+  }
+  31%, 67% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) translateY(0px);
+  }
+  75%, 100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.95) translateY(-14px);
+  }
+}
+
+@keyframes hsr-foil-sweep {
+  0% { transform: translateX(-120%) skewX(-20deg); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateX(460%) skewX(-20deg); opacity: 0; }
+}
+
+@keyframes hsr-rot-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hsr-root { display: none !important; }
+}

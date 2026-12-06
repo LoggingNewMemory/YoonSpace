@@ -87,12 +87,16 @@ export interface DownloadItem {
 }
 
 export type ForbiddenAnimationStyle =
+  | "random"
   | "default"
   | "nekopara"
   | "blue_archive"
   | "arknights"
   | "arknights_endfield"
-  | "zzz";
+  | "zzz"
+  | "genshin_impact"
+  | "honkai_star_rail"
+  | "umamusume";
 
 export interface AppConfig {
   active_search_engine: string;

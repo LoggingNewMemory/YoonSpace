@@ -1,0 +1,399 @@
+/* YoonSpace — Genshin Impact (Celestia Gate & 5★ Wish) Forbidden Mode Transition */
+/* Always use composite `transform:` so LightningCSS preserves every axis. */
+
+.gi-root {
+  --gi-gold: #f5d380;
+  --gi-gold-bright: #fde68a;
+  --gi-gold-glow: rgba(251, 191, 36, 0.55);
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-family: "Georgia", "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
+}
+
+.gi-exit {
+  --gi-gold: #b89242;
+  --gi-gold-bright: #d4af5f;
+  --gi-gold-glow: rgba(196, 163, 90, 0.35);
+}
+
+/* Twin ornate Celestia temple gates */
+.gi-gates {
+  position: absolute;
+  inset: 0;
+}
+
+.gi-gate {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(50% + 2px);
+  overflow: hidden;
+  will-change: transform;
+  background:
+    radial-gradient(circle at 100% 50%, rgba(251, 191, 36, 0.14) 0%, transparent 58%),
+    linear-gradient(180deg, #070b1a 0%, #111834 50%, #090c1e 100%);
+}
+
+.gi-gate-right {
+  right: 0;
+  background:
+    radial-gradient(circle at 0% 50%, rgba(251, 191, 36, 0.14) 0%, transparent 58%),
+    linear-gradient(180deg, #070b1a 0%, #111834 50%, #090c1e 100%);
+}
+
+.gi-gate-left {
+  left: 0;
+}
+
+.gi-exit .gi-gate-left {
+  background:
+    radial-gradient(circle at 100% 50%, #ffffff 0%, #f7f3e8 55%, #eae2ce 100%);
+}
+
+.gi-exit .gi-gate-right {
+  background:
+    radial-gradient(circle at 0% 50%, #ffffff 0%, #f7f3e8 55%, #eae2ce 100%);
+}
+
+.gi-gate-frame {
+  position: absolute;
+  top: 26px;
+  bottom: 26px;
+  left: 26px;
+  right: 26px;
+  border: 1px solid rgba(245, 211, 128, 0.3);
+}
+
+.gi-gate-left .gi-gate-frame {
+  right: 12px;
+  border-right: none;
+}
+
+.gi-gate-right .gi-gate-frame {
+  left: 12px;
+  border-left: none;
+}
+
+.gi-exit .gi-gate-frame {
+  border-color: rgba(184, 146, 66, 0.38);
+}
+
+.gi-gate-pillar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background: linear-gradient(
+    180deg,
+    rgba(245, 211, 128, 0.25) 0%,
+    var(--gi-gold-bright) 50%,
+    rgba(245, 211, 128, 0.25) 100%
+  );
+  box-shadow: 0 0 18px var(--gi-gold-glow);
+}
+
+.gi-gate-left .gi-gate-pillar {
+  right: 0;
+}
+
+.gi-gate-right .gi-gate-pillar {
+  left: 0;
+}
+
+.gi-enter .gi-gate-left {
+  animation: gi-gate-l 1500ms cubic-bezier(0.7, 0, 0.2, 1) forwards;
+}
+
+.gi-enter .gi-gate-right {
+  animation: gi-gate-r 1500ms cubic-bezier(0.7, 0, 0.2, 1) forwards;
+}
+
+.gi-exit .gi-gate-left {
+  animation: gi-gate-l 1340ms cubic-bezier(0.7, 0, 0.2, 1) forwards;
+}
+
+.gi-exit .gi-gate-right {
+  animation: gi-gate-r 1340ms cubic-bezier(0.7, 0, 0.2, 1) forwards;
+}
+
+/* Inner Teyvat celestial stage */
+.gi-stage {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, #151e42 0%, #090e24 58%, #060916 100%);
+}
+
+.gi-exit .gi-stage {
+  background: radial-gradient(circle at 50% 50%, #ffffff 0%, #f7f3e8 56%, #ebe3cf 100%);
+}
+
+.gi-enter .gi-stage {
+  animation: gi-stage-vis 1500ms linear forwards;
+}
+
+.gi-exit .gi-stage {
+  animation: gi-stage-vis 1340ms linear forwards;
+}
+
+/* Radiant 5★ golden-violet wish aura shifting in on burst */
+.gi-aura {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(254, 240, 138, 0.36) 0%, rgba(245, 158, 11, 0.22) 28%, rgba(124, 58, 237, 0.18) 54%, transparent 78%);
+}
+
+.gi-enter .gi-aura {
+  animation: gi-aura-enter 1500ms ease-out forwards;
+}
+
+.gi-exit .gi-aura {
+  opacity: 0.7;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.92) 0%, rgba(212, 175, 95, 0.16) 46%, transparent 76%);
+}
+
+.gi-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Rotating celestial astrolabe */
+.gi-astro-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(68vh, 510px);
+  height: min(68vh, 510px);
+  transform: translate(-50%, -50%) scale(0.76);
+  color: var(--gi-gold);
+  opacity: 0;
+}
+
+.gi-enter .gi-astro-wrap {
+  animation: gi-astro-in 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.gi-exit .gi-astro-wrap {
+  animation: gi-astro-in 1340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.gi-astro-svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 18px var(--gi-gold-glow));
+}
+
+.gi-spin-cw {
+  transform-origin: 220px 220px;
+  animation: gi-rot-cw 20s linear infinite;
+}
+
+.gi-spin-ccw {
+  transform-origin: 220px 220px;
+  animation: gi-rot-ccw 28s linear infinite;
+}
+
+/* 5★ wish detonation optical flash */
+.gi-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, #ffffff 0%, #fef08a 26%, rgba(245, 158, 11, 0.72) 52%, transparent 82%);
+}
+
+.gi-enter .gi-flash {
+  animation: gi-flash-pop 460ms ease-out 455ms both;
+}
+
+.gi-exit .gi-flash {
+  background: radial-gradient(circle at 50% 50%, #ffffff 0%, rgba(254, 243, 199, 0.85) 48%, transparent 82%);
+  animation: gi-flash-pop 380ms ease-out 285ms both;
+}
+
+/* Center serif crest & 7-element filigree bar */
+.gi-crest-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  opacity: 0;
+}
+
+.gi-enter .gi-crest-wrap {
+  animation: gi-crest-enter 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.gi-exit .gi-crest-wrap {
+  animation: gi-crest-exit 1340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.gi-primo-svg {
+  width: 46px;
+  height: 46px;
+  color: var(--gi-gold-bright);
+  filter: drop-shadow(0 0 16px var(--gi-gold-glow));
+  margin-bottom: 10px;
+}
+
+.gi-kicker {
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.38em;
+  color: var(--gi-gold);
+  margin-bottom: 8px;
+  white-space: nowrap;
+}
+
+.gi-title {
+  font-size: clamp(28px, 4.4vw, 52px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1.08;
+  color: #fffdf5;
+  text-shadow:
+    0 2px 24px rgba(251, 191, 36, 0.55),
+    0 0 42px rgba(254, 240, 138, 0.28);
+  white-space: nowrap;
+}
+
+.gi-exit .gi-title {
+  color: #352d1f;
+  font-size: clamp(24px, 3.8vw, 44px);
+  text-shadow: 0 2px 18px rgba(212, 175, 95, 0.3);
+}
+
+.gi-elements {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0 10px;
+}
+
+.gi-rule {
+  width: clamp(60px, 10vw, 128px);
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--gi-gold-bright));
+}
+
+.gi-rule-r {
+  background: linear-gradient(90deg, var(--gi-gold-bright), transparent);
+}
+
+.gi-gem {
+  width: 8px;
+  height: 8px;
+  background: var(--gi-gem);
+  transform: rotate(45deg);
+  box-shadow: 0 0 10px var(--gi-gem);
+  opacity: 0.92;
+}
+
+.gi-exit .gi-gem {
+  box-shadow: 0 0 6px rgba(184, 146, 66, 0.35);
+  border: 1px solid rgba(53, 45, 31, 0.2);
+}
+
+.gi-stars {
+  font-size: 16px;
+  letter-spacing: 0.24em;
+  color: #fde047;
+  text-shadow: 0 0 14px rgba(250, 204, 21, 0.85);
+  margin-bottom: 8px;
+}
+
+.gi-exit .gi-stars {
+  color: #b89242;
+  text-shadow: none;
+  font-size: 13px;
+}
+
+.gi-sub {
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  color: rgba(254, 249, 231, 0.72);
+  white-space: nowrap;
+}
+
+.gi-exit .gi-sub {
+  color: rgba(53, 45, 31, 0.62);
+}
+
+@keyframes gi-gate-l {
+  0% { transform: translateX(-102%); }
+  17%, 72% { transform: translateX(0%); }
+  98%, 100% { transform: translateX(-102%); }
+}
+
+@keyframes gi-gate-r {
+  0% { transform: translateX(102%); }
+  17%, 72% { transform: translateX(0%); }
+  98%, 100% { transform: translateX(102%); }
+}
+
+@keyframes gi-stage-vis {
+  0%, 14% { opacity: 0; }
+  18%, 68% { opacity: 1; }
+  74%, 100% { opacity: 0; }
+}
+
+@keyframes gi-aura-enter {
+  0%, 29% { opacity: 0; }
+  36% { opacity: 1; }
+  68% { opacity: 0.85; }
+  76%, 100% { opacity: 0; }
+}
+
+@keyframes gi-astro-in {
+  0%, 16% { opacity: 0; transform: translate(-50%, -50%) scale(0.68); }
+  32%, 67% { opacity: 0.72; transform: translate(-50%, -50%) scale(1); }
+  76%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.18); }
+}
+
+@keyframes gi-flash-pop {
+  0% { opacity: 0; }
+  18% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+@keyframes gi-crest-enter {
+  0%, 29% { opacity: 0; transform: translate(-50%, -50%) scale(0.84); }
+  38%, 67% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  75%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.06); }
+}
+
+@keyframes gi-crest-exit {
+  0%, 20% { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+  32%, 67% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  75%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.05); }
+}
+
+@keyframes gi-rot-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes gi-rot-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gi-root { display: none !important; }
+}

@@ -1,0 +1,472 @@
+/* YoonSpace — Umamusume: Pretty Derby (Tracen Turf) Forbidden Mode Transition */
+/* Always use composite `transform:` so LightningCSS preserves every axis. */
+
+.uma-root {
+  --uma-green: #22c55e;
+  --uma-pink: #ec4899;
+  --uma-gold: #facc15;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/* Twin starting-gate doors with checkered finish-line seam */
+.uma-gates {
+  position: absolute;
+  inset: 0;
+}
+
+.uma-gate {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(50% + 2px);
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  background: linear-gradient(160deg, #0d261a 0%, #113525 55%, #191830 100%);
+  will-change: transform;
+}
+
+.uma-exit .uma-gate {
+  background: linear-gradient(160deg, #f0fdf4 0%, #dcfce7 55%, #bbf7d0 100%);
+}
+
+.uma-gate-left {
+  left: 0;
+  justify-content: flex-end;
+}
+
+.uma-gate-right {
+  right: 0;
+  justify-content: flex-start;
+}
+
+.uma-gate-stripes {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -24deg,
+    rgba(255, 255, 255, 0.04) 0 36px,
+    transparent 36px 72px
+  );
+}
+
+.uma-exit .uma-gate-stripes {
+  background: repeating-linear-gradient(
+    -24deg,
+    rgba(22, 163, 74, 0.09) 0 36px,
+    transparent 36px 72px
+  );
+}
+
+.uma-gate-num {
+  position: absolute;
+  top: 50%;
+  font-size: clamp(96px, 16vw, 220px);
+  font-weight: 900;
+  font-style: italic;
+  color: rgba(255, 255, 255, 0.08);
+  transform: translateY(-50%);
+}
+
+.uma-exit .uma-gate-num {
+  color: rgba(22, 163, 74, 0.14);
+}
+
+.uma-gate-left .uma-gate-num { right: 56px; }
+.uma-gate-right .uma-gate-num { left: 56px; }
+
+.uma-check-v {
+  position: relative;
+  z-index: 2;
+  width: 20px;
+  flex-shrink: 0;
+  background-color: #ffffff;
+  background-image: conic-gradient(
+    #111827 90deg,
+    #ffffff 90deg 180deg,
+    #111827 180deg 270deg,
+    #ffffff 270deg
+  );
+  background-size: 20px 20px;
+  border-left: 3px solid var(--uma-green);
+  border-right: 3px solid var(--uma-pink);
+}
+
+.uma-enter .uma-gate-left {
+  animation: uma-gate-l 1500ms cubic-bezier(0.72, 0, 0.18, 1) forwards;
+}
+
+.uma-enter .uma-gate-right {
+  animation: uma-gate-r 1500ms cubic-bezier(0.72, 0, 0.18, 1) forwards;
+}
+
+.uma-exit .uma-gate-left {
+  animation: uma-gate-l 1340ms cubic-bezier(0.72, 0, 0.18, 1) forwards;
+}
+
+.uma-exit .uma-gate-right {
+  animation: uma-gate-r 1340ms cubic-bezier(0.72, 0, 0.18, 1) forwards;
+}
+
+/* Inner Tracen turf & rainbow sunburst stage */
+.uma-stage {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(236, 72, 153, 0.28) 0%, transparent 56%),
+    radial-gradient(circle at 50% 48%, #15402d 0%, #0e2a1e 56%, #0b1617 100%);
+}
+
+.uma-exit .uma-stage {
+  background:
+    radial-gradient(circle at 50% 46%, #ffffff 0%, #dcfce7 46%, #86efac 100%);
+}
+
+.uma-enter .uma-stage {
+  animation: uma-stage-vis 1500ms linear forwards;
+}
+
+.uma-exit .uma-stage {
+  animation: uma-stage-vis 1340ms linear forwards;
+}
+
+.uma-turf-stripes {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -18deg,
+    rgba(74, 222, 128, 0.08) 0 46px,
+    transparent 46px 92px
+  );
+}
+
+.uma-exit .uma-turf-stripes {
+  background: repeating-linear-gradient(
+    -18deg,
+    rgba(22, 163, 74, 0.11) 0 46px,
+    transparent 46px 92px
+  );
+}
+
+/* Spinning 3★ SSR rainbow prism sunburst rays */
+.uma-sunburst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 170vmax;
+  height: 170vmax;
+  transform: translate(-50%, -50%) rotate(0deg);
+  opacity: 0.26;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(244, 63, 94, 0.55) 0deg 10deg,
+    transparent 10deg 20deg,
+    rgba(250, 204, 21, 0.55) 20deg 30deg,
+    transparent 30deg 40deg,
+    rgba(74, 222, 128, 0.55) 40deg 50deg,
+    transparent 50deg 60deg,
+    rgba(56, 189, 248, 0.55) 60deg 70deg,
+    transparent 70deg 80deg,
+    rgba(192, 132, 252, 0.55) 80deg 90deg,
+    transparent 90deg 100deg
+  );
+  animation: uma-burst-spin 14s linear infinite;
+}
+
+.uma-exit .uma-sunburst {
+  opacity: 0.42;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.85) 0deg 12deg,
+    transparent 12deg 24deg,
+    rgba(250, 204, 21, 0.35) 24deg 36deg,
+    transparent 36deg 48deg
+  );
+}
+
+/* Decorative checkered finish-line top/bottom borders */
+.uma-check-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 14px;
+  background-color: #ffffff;
+  background-image: conic-gradient(
+    #111827 90deg,
+    #ffffff 90deg 180deg,
+    #111827 180deg 270deg,
+    #ffffff 270deg
+  );
+  background-size: 14px 14px;
+  opacity: 0.9;
+}
+
+.uma-check-top {
+  top: 0;
+  border-bottom: 3px solid var(--uma-green);
+}
+
+.uma-check-bottom {
+  bottom: 0;
+  border-top: 3px solid var(--uma-pink);
+}
+
+.uma-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.uma-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 50%,
+    #ffffff 0%,
+    rgba(254, 240, 138, 0.8) 28%,
+    rgba(74, 222, 128, 0.35) 54%,
+    transparent 82%
+  );
+}
+
+.uma-enter .uma-flash {
+  animation: uma-flash-pop 380ms ease-out 315ms both;
+}
+
+.uma-exit .uma-flash {
+  animation: uma-flash-pop 340ms ease-out 255ms both;
+}
+
+/* Centered stack: winged horseshoe crest + G1 skewed broadcast card */
+.uma-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.uma-crest-wrap {
+  margin-bottom: -14px;
+  position: relative;
+  z-index: 2;
+  opacity: 0;
+  transform: scale(0.55) translateY(20px);
+}
+
+.uma-enter .uma-crest-wrap {
+  animation: uma-crest-pop 1500ms cubic-bezier(0.2, 1.3, 0.35, 1) forwards;
+}
+
+.uma-exit .uma-crest-wrap {
+  animation: uma-crest-pop 1340ms cubic-bezier(0.2, 1.3, 0.35, 1) forwards;
+}
+
+.uma-crest-svg {
+  width: clamp(200px, 28vw, 275px);
+  height: auto;
+  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.48))
+    drop-shadow(0 0 18px rgba(250, 204, 21, 0.55));
+}
+
+.uma-exit .uma-crest-svg {
+  filter: drop-shadow(0 8px 18px rgba(22, 101, 52, 0.25));
+}
+
+.uma-banner-wrap {
+  position: relative;
+  z-index: 3;
+  opacity: 0;
+  transform: translateX(-90px) scale(0.92);
+}
+
+.uma-enter .uma-banner-wrap {
+  animation: uma-banner-in 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.uma-exit .uma-banner-wrap {
+  animation: uma-banner-in 1340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Rainbow 3★ SSR border frame */
+.uma-banner-rim {
+  padding: 5px;
+  border-radius: 16px;
+  background: linear-gradient(
+    90deg,
+    #f43f5e 0%,
+    #facc15 24%,
+    #4ade80 50%,
+    #38bdf8 74%,
+    #c084fc 100%
+  );
+  transform: skewX(-11deg);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.58),
+    0 0 38px rgba(74, 222, 128, 0.35);
+}
+
+.uma-exit .uma-banner-rim {
+  background: linear-gradient(90deg, #16a34a 0%, #facc15 50%, #ec4899 100%);
+  box-shadow:
+    0 18px 46px rgba(22, 101, 52, 0.25),
+    0 0 28px rgba(250, 204, 21, 0.3);
+}
+
+.uma-banner {
+  min-width: min(86vw, 570px);
+  padding: 20px 44px 20px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.97);
+  color: #13222b;
+  text-align: center;
+}
+
+.uma-banner-top,
+.uma-title,
+.uma-sub-pill {
+  transform: skewX(11deg);
+}
+
+.uma-banner-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.uma-grade {
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #2563eb 0%, #38bdf8 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.4);
+}
+
+.uma-exit .uma-grade {
+  background: linear-gradient(135deg, #f59e0b 0%, #facc15 100%);
+  color: #1c1917;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.4);
+}
+
+.uma-badge-text {
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #15803d;
+  white-space: nowrap;
+}
+
+.uma-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  font-size: clamp(26px, 4.3vw, 48px);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.03em;
+  line-height: 1.02;
+  white-space: nowrap;
+}
+
+.uma-exit .uma-title {
+  font-size: clamp(22px, 3.6vw, 40px);
+}
+
+.uma-title-main {
+  color: #13222b;
+}
+
+.uma-title-accent {
+  background: linear-gradient(90deg, #ec4899 0%, #f43f5e 48%, #f59e0b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.uma-exit .uma-title-accent {
+  background: linear-gradient(90deg, #16a34a 0%, #0ea5e9 58%, #ec4899 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.uma-sub-pill {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 4px 16px;
+  border-radius: 9999px;
+  background: #16a34a;
+  color: #ffffff;
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+.uma-exit .uma-sub-pill {
+  background: #ec4899;
+}
+
+@keyframes uma-gate-l {
+  0% { transform: translateX(-102%); }
+  16%, 72% { transform: translateX(0%); }
+  98%, 100% { transform: translateX(-102%); }
+}
+
+@keyframes uma-gate-r {
+  0% { transform: translateX(102%); }
+  16%, 72% { transform: translateX(0%); }
+  98%, 100% { transform: translateX(102%); }
+}
+
+@keyframes uma-stage-vis {
+  0%, 14% { opacity: 0; }
+  18%, 68% { opacity: 1; }
+  74%, 100% { opacity: 0; }
+}
+
+@keyframes uma-burst-spin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes uma-flash-pop {
+  0% { opacity: 0; }
+  20% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+@keyframes uma-crest-pop {
+  0%, 18% { opacity: 0; transform: scale(0.5) translateY(28px); }
+  29%, 67% { opacity: 1; transform: scale(1) translateY(0px); }
+  75%, 100% { opacity: 0; transform: scale(1.14) translateY(-18px); }
+}
+
+@keyframes uma-banner-in {
+  0%, 20% { opacity: 0; transform: translateX(-100px) scale(0.92); }
+  30%, 67% { opacity: 1; transform: translateX(0px) scale(1); }
+  75%, 100% { opacity: 0; transform: translateX(110px) scale(0.94); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uma-root { display: none !important; }
+}
