@@ -46,17 +46,29 @@ export function createForbiddenHome(
   let activeEngine = config.active_search_engine;
 
   container.innerHTML = `
-    <!-- Purple-ish Ambient Backdrop -->
+    <!-- Purple-ish Ambient Backdrop (Living Domain) -->
     <div
-      class="pointer-events-none fixed inset-0 z-0"
-      style="background: radial-gradient(ellipse 70% 55% at 50% 35%, rgba(168, 85, 247, 0.20) 0%, rgba(126, 34, 206, 0.10) 45%, rgba(15, 7, 25, 0.96) 100%);"
+      class="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      style="background: radial-gradient(ellipse 70% 55% at 50% 35%, rgba(168, 85, 247, 0.22) 0%, rgba(126, 34, 206, 0.11) 45%, rgba(12, 5, 22, 0.98) 100%);"
       aria-hidden="true"
-    ></div>
+    >
+      <!-- Whisper-subtle drifting ambient motes -->
+      <span class="fbd-home-mote" style="left:12%;bottom:-8px;width:3px;height:3px;--d:14s;--delay:-2s;--dx:18px"></span>
+      <span class="fbd-home-mote" style="left:24%;bottom:-8px;width:2px;height:2px;--d:18s;--delay:-9s;--dx:-22px"></span>
+      <span class="fbd-home-mote" style="left:36%;bottom:-8px;width:3.5px;height:3.5px;--d:16s;--delay:-5s;--dx:14px"></span>
+      <span class="fbd-home-mote" style="left:49%;bottom:-8px;width:2px;height:2px;--d:21s;--delay:-13s;--dx:-16px"></span>
+      <span class="fbd-home-mote" style="left:62%;bottom:-8px;width:3px;height:3px;--d:15s;--delay:-4s;--dx:24px"></span>
+      <span class="fbd-home-mote" style="left:75%;bottom:-8px;width:2.5px;height:2.5px;--d:19s;--delay:-11s;--dx:-18px"></span>
+      <span class="fbd-home-mote" style="left:87%;bottom:-8px;width:3px;height:3px;--d:17s;--delay:-7s;--dx:12px"></span>
+      <span class="fbd-home-mote" style="left:18%;bottom:-8px;width:2px;height:2px;--d:22s;--delay:-16s;--dx:-12px"></span>
+      <span class="fbd-home-mote" style="left:55%;bottom:-8px;width:2.5px;height:2.5px;--d:13s;--delay:-1s;--dx:16px"></span>
+      <span class="fbd-home-mote" style="left:81%;bottom:-8px;width:2px;height:2px;--d:20s;--delay:-14s;--dx:-20px"></span>
+    </div>
 
     <div class="relative z-10 w-full max-w-3xl flex flex-col items-center gap-7 mx-auto">
       <!-- Forbidden Hero Section -->
       <section class="w-full flex flex-row items-center justify-start gap-5 text-left select-none">
-        <div class="flex-shrink-0 w-14 h-14 rounded-2xl bg-[#a855f7]/15 border border-[#c084fc]/35 shadow-[0_0_30px_rgba(168,85,247,0.28)] flex items-center justify-center">
+        <div class="fbd-home-emblem flex-shrink-0 w-14 h-14 rounded-2xl bg-[#a855f7]/15 border border-[#c084fc]/40 flex items-center justify-center relative">
           <span class="material-symbols-outlined text-[32px] text-[#d8b4fe]">visibility_off</span>
         </div>
 
@@ -70,7 +82,7 @@ export function createForbiddenHome(
               <span class="text-[#c084fc]">Forbidden</span> Mode
             </h1>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-[#a855f7]/20 text-[#d8b4fe] border border-[#a855f7]/40">
-              Ephemeral
+              禁 · Ephemeral
             </span>
           </div>
           <p class="text-sm text-[#d8b4fe]/75 mt-1 tracking-wide">
@@ -128,9 +140,9 @@ export function createForbiddenHome(
         <button
           id="btn-exit-forbidden-home"
           type="button"
-          class="px-4 py-2 rounded-xl bg-[#241238] hover:bg-[#32194d] border border-[#a855f7]/35 text-xs font-medium text-[#e9d5ff] flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+          class="group px-4 py-2 rounded-xl bg-[#241238] hover:bg-[#2c1528] border border-[#a855f7]/35 hover:border-[#f85e2a]/55 hover:shadow-[0_0_22px_rgba(248,94,42,0.22)] text-xs font-medium text-[#e9d5ff] hover:text-[#ffe4d4] flex items-center gap-2 transition-all duration-200 cursor-pointer active:scale-95"
         >
-          <span class="material-symbols-outlined text-[16px] text-[#c084fc]">logout</span>
+          <span class="material-symbols-outlined text-[16px] text-[#c084fc] group-hover:text-[#ff9a62] transition-colors">logout</span>
           <span>Exit Forbidden Mode &amp; Wipe Session</span>
         </button>
       </div>

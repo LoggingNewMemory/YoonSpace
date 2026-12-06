@@ -149,6 +149,7 @@ export function createHomepageWallpaper(
   let rawPaths: string[] = [];
   let imagePaths: string[] = [];
   let currentIndex = -1;
+  let isForbiddenActive = false;
   let activeSurface: "A" | "B" = "A";
   let loadSeq = 0;
   let autoTimerId: ReturnType<typeof setInterval> | null = null;
@@ -173,7 +174,7 @@ export function createHomepageWallpaper(
     if (currentIntervalSecs <= 0 || imagePaths.length <= 1) return;
     autoTimerId = setInterval(() => {
       const mainCanvas = layerElement.closest("#main-canvas");
-      if (!layerElement.isConnected || mainCanvas?.classList.contains("hidden")) {
+      if (isForbiddenActive || !layerElement.isConnected || mainCanvas?.classList.contains("hidden")) {
         return;
       }
       advanceWallpaper();
@@ -238,8 +239,10 @@ export function createHomepageWallpaper(
       const outgoing = activeSurface === "A" ? surfaceA : surfaceB;
 
       incoming.style.backgroundImage = `url("${imageUrl.replace(/"/g, '\\"')}")`;
-      layerElement.classList.remove("hidden");
-      controlsElement.classList.remove("hidden");
+      if (!isForbiddenActive) {
+        layerElement.classList.remove("hidden");
+        controlsElement.classList.remove("hidden");
+      }
       if (imagePaths.length > 1) {
         cycleButton.classList.remove("hidden");
       } else {
@@ -376,43 +379,14 @@ export function createHomepageWallpaper(
   }
 
   function setForbiddenMode(enabled: boolean): void {
-    const transparencyIcon = transparencyBtn.querySelector("span");
-    const cycleIcon = cycleButton.querySelector("span");
-
+    isForbiddenActive = enabled;
     if (enabled) {
-      transparencyBtn.classList.remove("bg-[#18181b]/80", "hover:bg-[#222227]/95", "border-[#2e2e34]", "hover:border-[#42424b]", "text-[#e2bfb4]");
-      transparencyBtn.classList.add("bg-[#1b1026]/85", "hover:bg-[#2a173d]/95", "border-[#a855f7]/35", "hover:border-[#c084fc]/60", "text-[#d8b4fe]");
-      transparencyIcon?.classList.remove("text-[#f85e2a]");
-      transparencyIcon?.classList.add("text-[#c084fc]");
-
-      cycleButton.classList.remove("bg-[#18181b]/80", "hover:bg-[#222227]/95", "border-[#2e2e34]", "hover:border-[#42424b]", "text-[#e2bfb4]");
-      cycleButton.classList.add("bg-[#1b1026]/85", "hover:bg-[#2a173d]/95", "border-[#a855f7]/35", "hover:border-[#c084fc]/60", "text-[#d8b4fe]");
-      cycleIcon?.classList.remove("text-[#f85e2a]");
-      cycleIcon?.classList.add("text-[#c084fc]");
-
-      transparencyPopover.classList.remove("bg-[#18181b]/95", "border-[#2e2e34]");
-      transparencyPopover.classList.add("bg-[#1b1026]/95", "border-[#a855f7]/40");
-      popoverVal.classList.remove("text-[#ffb59e]");
-      popoverVal.classList.add("text-[#d8b4fe]");
-      popoverSlider.classList.remove("accent-[#f85e2a]");
-      popoverSlider.classList.add("accent-[#a855f7]");
-    } else {
-      transparencyBtn.classList.remove("bg-[#1b1026]/85", "hover:bg-[#2a173d]/95", "border-[#a855f7]/35", "hover:border-[#c084fc]/60", "text-[#d8b4fe]");
-      transparencyBtn.classList.add("bg-[#18181b]/80", "hover:bg-[#222227]/95", "border-[#2e2e34]", "hover:border-[#42424b]", "text-[#e2bfb4]");
-      transparencyIcon?.classList.remove("text-[#c084fc]");
-      transparencyIcon?.classList.add("text-[#f85e2a]");
-
-      cycleButton.classList.remove("bg-[#1b1026]/85", "hover:bg-[#2a173d]/95", "border-[#a855f7]/35", "hover:border-[#c084fc]/60", "text-[#d8b4fe]");
-      cycleButton.classList.add("bg-[#18181b]/80", "hover:bg-[#222227]/95", "border-[#2e2e34]", "hover:border-[#42424b]", "text-[#e2bfb4]");
-      cycleIcon?.classList.remove("text-[#c084fc]");
-      cycleIcon?.classList.add("text-[#f85e2a]");
-
-      transparencyPopover.classList.remove("bg-[#1b1026]/95", "border-[#a855f7]/40");
-      transparencyPopover.classList.add("bg-[#18181b]/95", "border-[#2e2e34]");
-      popoverVal.classList.remove("text-[#d8b4fe]");
-      popoverVal.classList.add("text-[#ffb59e]");
-      popoverSlider.classList.remove("accent-[#a855f7]");
-      popoverSlider.classList.add("accent-[#f85e2a]");
+      layerElement.classList.add("hidden");
+      controlsElement.classList.add("hidden");
+      transparencyPopover.classList.add("hidden");
+    } else if (imagePaths.length > 0) {
+      layerElement.classList.remove("hidden");
+      controlsElement.classList.remove("hidden");
     }
   }
 

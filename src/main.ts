@@ -382,8 +382,7 @@ async function setForbiddenMode(enabled: boolean) {
         wallpaperLayerWasHidden = wpLayer?.classList.contains("hidden") ?? true;
         wallpaperControlsWereHidden = wpControls?.classList.contains("hidden") ?? true;
         welcomeScreenEl?.classList.add("hidden");
-        wpLayer?.classList.add("hidden");
-        wpControls?.classList.add("hidden");
+        wallpaperController?.setForbiddenMode(true);
         forbiddenHomeEl?.setVisibleInstant(true);
         showMainCanvasInstant();
         setOmnibarText("");
@@ -391,8 +390,9 @@ async function setForbiddenMode(enabled: boolean) {
       } else {
         forbiddenHomeEl?.setVisibleInstant(false);
         welcomeScreenEl?.classList.remove("hidden");
-        if (!wallpaperLayerWasHidden) wpLayer?.classList.remove("hidden");
-        if (!wallpaperControlsWereHidden) wpControls?.classList.remove("hidden");
+        wallpaperController?.setForbiddenMode(false);
+        if (wallpaperLayerWasHidden) wpLayer?.classList.add("hidden");
+        if (wallpaperControlsWereHidden) wpControls?.classList.add("hidden");
         showMainCanvasInstant();
         resetWelcomeInput();
       }
