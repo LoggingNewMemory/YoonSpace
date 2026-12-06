@@ -717,6 +717,34 @@ export function createSettingsPage(
           </button>
         </div>
       </section>
+
+      <!-- Section: Developers / About Us -->
+      <section class="p-6 rounded-2xl bg-[#18181b]/90 border border-[#2a2a2e] shadow-lg space-y-4">
+        <div class="flex items-center gap-2.5 border-b border-[#26262a] pb-3.5">
+          <div class="w-8 h-8 rounded-lg bg-[#242429] border border-[#32323a] flex items-center justify-center text-[#f85e2a]">
+            <span class="material-symbols-outlined text-lg">code</span>
+          </div>
+          <div>
+            <h2 class="text-sm font-semibold text-white">Developers</h2>
+            <p class="text-xs text-[#9c9a98]">About YoonSpace &amp; its creator</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-4 p-4 rounded-xl bg-[#141416] border border-[#242429]">
+          <img
+            src="./kana-logo.png"
+            alt="Kana Wesley Yamada"
+            class="w-14 h-14 rounded-full object-cover shadow-md shrink-0"
+          />
+          <div class="min-w-0 flex-1">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-[#f85e2a] font-semibold">Developed By</div>
+            <div class="text-base font-bold text-white mt-0.5">Kana Wesley Yamada</div>
+            <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+              A lightweight Chromium-based browser For engineers
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   `;
 
