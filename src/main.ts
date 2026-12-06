@@ -369,26 +369,38 @@ async function setForbiddenMode(enabled: boolean) {
     welcomeScreenEl?.classList.add("hidden");
     wallpaperController?.layerElement.classList.add("hidden");
     wallpaperController?.controlsElement.classList.add("hidden");
-    forbiddenHomeEl?.classList.remove("hidden");
 
     showMainCanvas();
+    forbiddenHomeEl?.animateIn();
     setOmnibarText("");
     forbiddenHomeEl?.clearInput();
     forbiddenHomeEl?.focusInput();
   } else {
-    forbiddenHomeEl?.classList.add("hidden");
-    welcomeScreenEl?.classList.remove("hidden");
-    wallpaperController?.layerElement.classList.remove("hidden");
-    wallpaperController?.controlsElement.classList.remove("hidden");
-
     dock.replaceTabs([], null);
     activeTab = null;
     isViewOpen = false;
     webBar.hide();
     updateShieldForTab(null);
 
-    showMainCanvas();
-    resetWelcomeInput();
+    const revealNormalHome = () => {
+      const mainCanvas = document.getElementById("main-canvas");
+      if (mainCanvas) {
+        mainCanvas.classList.remove("transition-opacity", "duration-200", "ease-out", "opacity-100");
+        mainCanvas.classList.add("opacity-0");
+      }
+      welcomeScreenEl?.classList.remove("hidden");
+      wallpaperController?.layerElement.classList.remove("hidden");
+      wallpaperController?.controlsElement.classList.remove("hidden");
+      showMainCanvas();
+      resetWelcomeInput();
+    };
+
+    if (forbiddenHomeEl && !forbiddenHomeEl.classList.contains("hidden")) {
+      forbiddenHomeEl.animateOut(revealNormalHome);
+    } else {
+      forbiddenHomeEl?.classList.add("hidden");
+      revealNormalHome();
+    }
   }
 }
 

@@ -25,6 +25,8 @@ export interface ForbiddenHomeElement extends HTMLDivElement {
   refreshEngines: (updatedConfig: AppConfig) => void;
   focusInput: () => void;
   clearInput: () => void;
+  animateIn: () => void;
+  animateOut: (onDone?: () => void) => void;
 }
 
 export function createForbiddenHome(
@@ -37,7 +39,7 @@ export function createForbiddenHome(
   const container = document.createElement("div") as ForbiddenHomeElement;
   container.id = "forbidden-home";
   container.className =
-    "hidden relative z-10 w-full h-full flex flex-col items-center justify-center";
+    "hidden relative z-10 w-full h-full flex flex-col items-center justify-center transition-opacity duration-300 ease-out opacity-0";
 
   let currentConfig = config;
   let activeEngine = config.active_search_engine;
@@ -236,6 +238,38 @@ export function createForbiddenHome(
   container.clearInput = () => {
     input.value = "";
     updateClearButton();
+  };
+
+  let outTimer: number | null = null;
+
+  container.animateIn = () => {
+    if (outTimer !== null) {
+      window.clearTimeout(outTimer);
+      outTimer = null;
+    }
+    container.classList.remove("opacity-100");
+    container.classList.add("opacity-0");
+    container.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        container.classList.remove("opacity-0");
+        container.classList.add("opacity-100");
+      });
+    });
+  };
+
+  container.animateOut = (onDone?: () => void) => {
+    if (outTimer !== null) {
+      window.clearTimeout(outTimer);
+      outTimer = null;
+    }
+    container.classList.remove("opacity-100");
+    container.classList.add("opacity-0");
+    outTimer = window.setTimeout(() => {
+      outTimer = null;
+      container.classList.add("hidden");
+      onDone?.();
+    }, 260);
   };
 
   return container;
