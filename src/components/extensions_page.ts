@@ -70,7 +70,7 @@ export function createExtensionsPage(onBackToSettings: () => void): ExtensionsPa
           <input
             type="text"
             id="ext-page-url-input"
-            placeholder="https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh"
+            placeholder="Paste Chrome Extension Link Here"
             autocomplete="off"
             spellcheck="false"
             class="flex-1 px-3.5 py-2.5 rounded-xl bg-[#121214] border border-[#353535] focus:border-[#f85e2a] focus:ring-1 focus:ring-[#f85e2a] text-xs text-[#e5e2e1] placeholder-[#78655e] outline-none transition-colors"
