@@ -29,6 +29,10 @@ export interface TitlebarElement extends HTMLElement {
   downloadController?: DownloadController;
   focusOmnibar?: () => void;
   setOmnibarValue?: (val: string) => void;
+  openFindPopover?: () => void;
+  closeFindPopover?: () => void;
+  toggleFindPopover?: () => void;
+  setFindResult?: (activeMatchOrdinal: number, matches: number) => void;
 }
 
 export function createTitlebar(
@@ -39,7 +43,9 @@ export function createTitlebar(
   onShieldToggle?: (isOpen: boolean) => void,
   onDownloadToggle?: (isOpen: boolean) => void,
   onOpenSettings?: () => void,
-  autocompleteContext?: AutocompleteContext
+  autocompleteContext?: AutocompleteContext,
+  onFind?: (text: string, options?: { forward?: boolean; findNext?: boolean }) => void,
+  onFindClose?: () => void
 ) {
   const container = document.createElement("header");
   container.className =
@@ -186,6 +192,17 @@ export function createTitlebar(
         >
           <span id="downloads-icon" class="material-symbols-outlined text-[18px]">download</span>
           <span id="downloads-badge" class="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-[#f85e2a] text-[9px] font-mono font-bold text-black flex items-center justify-center hidden">0</span>
+        </button>
+
+        <!-- Find in Page Button -->
+        <button
+          id="omnibar-find-btn"
+          type="button"
+          aria-label="Find in Page"
+          title="Find in Page (Ctrl+F)"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0 relative"
+        >
+          <span id="find-icon" class="material-symbols-outlined text-[18px]">search</span>
         </button>
 
         <!-- Shield Button -->
@@ -569,5 +586,154 @@ export function createTitlebar(
     void renderExtensionsTray();
   });
 
-  return container as TitlebarElement;
+  // Find in Page Popover (Generic Browser Style, between Downloads & Shields, Shortcut: Ctrl+F)
+  const findBtn = container.querySelector("#omnibar-find-btn") as HTMLButtonElement | null;
+  const findPopover = document.createElement("div");
+  findPopover.id = "yoonspace-find-popover";
+  findPopover.className =
+    "hidden fixed top-[78px] right-10 z-50 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#171718] border border-[#2e2e30] text-[#e5e2e1] shadow-2xl select-none";
+  findPopover.innerHTML = `
+    <span class="material-symbols-outlined text-[16px] text-[#9c9a98] shrink-0">search</span>
+    <input
+      id="find-popover-input"
+      type="text"
+      placeholder="Find in page..."
+      autocomplete="off"
+      spellcheck="false"
+      class="w-44 bg-transparent text-xs text-[#e5e2e1] placeholder-[#6b6967] focus:outline-none"
+    />
+    <span id="find-popover-count" class="min-w-[38px] text-right text-[11px] font-mono text-[#9c9a98] shrink-0">0/0</span>
+    <div class="w-px h-4 bg-[#2e2e30] mx-0.5"></div>
+    <button
+      id="btn-find-prev"
+      type="button"
+      title="Previous Match (Shift+Enter)"
+      class="w-6 h-6 rounded-md flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
+    >
+      <span class="material-symbols-outlined text-[16px]">keyboard_arrow_up</span>
+    </button>
+    <button
+      id="btn-find-next"
+      type="button"
+      title="Next Match (Enter)"
+      class="w-6 h-6 rounded-md flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
+    >
+      <span class="material-symbols-outlined text-[16px]">keyboard_arrow_down</span>
+    </button>
+    <button
+      id="btn-find-close"
+      type="button"
+      title="Close (Esc)"
+      class="w-6 h-6 rounded-md flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
+    >
+      <span class="material-symbols-outlined text-[16px]">close</span>
+    </button>
+  `;
+  document.body.appendChild(findPopover);
+
+  const findInput = findPopover.querySelector("#find-popover-input") as HTMLInputElement | null;
+  const findCount = findPopover.querySelector("#find-popover-count") as HTMLElement | null;
+  const btnFindPrev = findPopover.querySelector("#btn-find-prev") as HTMLButtonElement | null;
+  const btnFindNext = findPopover.querySelector("#btn-find-next") as HTMLButtonElement | null;
+  const btnFindClose = findPopover.querySelector("#btn-find-close") as HTMLButtonElement | null;
+
+  const setFindResult = (activeMatchOrdinal: number, matches: number) => {
+    if (!findCount) return;
+    if (!findInput?.value) {
+      findCount.textContent = "0/0";
+      findCount.className = "min-w-[38px] text-right text-[11px] font-mono text-[#9c9a98] shrink-0";
+      return;
+    }
+    findCount.textContent = `${activeMatchOrdinal}/${matches}`;
+    findCount.className =
+      matches === 0
+        ? "min-w-[38px] text-right text-[11px] font-mono text-[#f85e2a] shrink-0"
+        : "min-w-[38px] text-right text-[11px] font-mono text-[#e5e2e1] shrink-0";
+  };
+
+  const openFindPopover = () => {
+    findPopover.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      findInput?.focus();
+      findInput?.select();
+    });
+    if (findInput?.value) {
+      onFind?.(findInput.value, { forward: true, findNext: false });
+    }
+  };
+
+  const closeFindPopover = () => {
+    if (!findPopover.classList.contains("hidden")) {
+      findPopover.classList.add("hidden");
+      onFindClose?.();
+    }
+  };
+
+  const toggleFindPopover = () => {
+    if (findPopover.classList.contains("hidden")) {
+      openFindPopover();
+    } else {
+      closeFindPopover();
+    }
+  };
+
+  findBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleFindPopover();
+  });
+
+  findInput?.addEventListener("input", () => {
+    const q = findInput.value;
+    if (!q) {
+      setFindResult(0, 0);
+      onFindClose?.();
+    } else {
+      onFind?.(q, { forward: true, findNext: false });
+    }
+  });
+
+  findInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (findInput.value) {
+        onFind?.(findInput.value, { forward: !e.shiftKey, findNext: true });
+      }
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      closeFindPopover();
+    }
+  });
+
+  btnFindPrev?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (findInput?.value) {
+      onFind?.(findInput.value, { forward: false, findNext: true });
+    }
+  });
+
+  btnFindNext?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (findInput?.value) {
+      onFind?.(findInput.value, { forward: true, findNext: true });
+    }
+  });
+
+  btnFindClose?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeFindPopover();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !findPopover.classList.contains("hidden")) {
+      closeFindPopover();
+    }
+  });
+
+  const el = container as TitlebarElement;
+  el.openFindPopover = openFindPopover;
+  el.closeFindPopover = closeFindPopover;
+  el.toggleFindPopover = toggleFindPopover;
+  el.setFindResult = setFindResult;
+
+  return el;
 }

@@ -515,6 +515,16 @@ function createBrowserView(
     emitToUI("webview-favicon-updated", { tab_id: getFullId(meta), icon_url: iconUrl });
   });
 
+  wc.on("found-in-page", (_ev, result) => {
+    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    emitToUI("webview-find-result", {
+      tab_id: getFullId(meta),
+      activeMatchOrdinal: result.activeMatchOrdinal,
+      matches: result.matches,
+      finalUpdate: result.finalUpdate,
+    });
+  });
+
   // Keyboard shortcuts inside webviews
   wc.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
@@ -546,7 +556,7 @@ function createBrowserView(
     } else if (mod && input.key === "0") {
       event.preventDefault();
       webviewZoomReset(meta.tabId, paneArg);
-    } else if (mod && (key === "l" || key === "t" || key === "w" || key === "d" || key === "h" || input.key === ",")) {
+    } else if (mod && (key === "l" || key === "t" || key === "w" || key === "d" || key === "h" || key === "f" || input.key === ",")) {
       event.preventDefault();
       if (key !== "w") {
         getUIView()?.webContents.focus();
@@ -1194,6 +1204,45 @@ export function webviewZoomOut(tabId: string, pane: string | null): number {
 
 export function webviewZoomReset(tabId: string, pane: string | null): number {
   return setWebviewZoom(tabId, pane, 1.0);
+}
+
+export function webviewFindInPage(
+  tabId: string,
+  text: string,
+  options?: { forward?: boolean; findNext?: boolean; matchCase?: boolean },
+  pane?: string | null
+): void {
+  const entry = tabs.get(tabId);
+  if (!entry) return;
+  const view =
+    pane === "left"
+      ? entry.left
+      : pane === "right"
+        ? entry.right
+        : entry.single ?? entry.left;
+  if (!view || view.webContents.isDestroyed()) return;
+  if (!text) {
+    view.webContents.stopFindInPage("clearSelection");
+    return;
+  }
+  view.webContents.findInPage(text, {
+    forward: options?.forward ?? true,
+    findNext: options?.findNext ?? false,
+    matchCase: options?.matchCase ?? false,
+  });
+}
+
+export function webviewStopFindInPage(tabId: string, pane?: string | null): void {
+  const entry = tabs.get(tabId);
+  if (!entry) return;
+  const view =
+    pane === "left"
+      ? entry.left
+      : pane === "right"
+        ? entry.right
+        : entry.single ?? entry.left;
+  if (!view || view.webContents.isDestroyed()) return;
+  view.webContents.stopFindInPage("clearSelection");
 }
 
 export function webviewMediaCommand(

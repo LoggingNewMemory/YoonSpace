@@ -1138,6 +1138,16 @@ async function init() {
           void handleRestoreTab(tab);
         }
       },
+    },
+    (text, options) => {
+      if (isViewOpen && activeTab) {
+        void ipc.findInPage(activeTab.id, text, options);
+      }
+    },
+    () => {
+      if (activeTab) {
+        void ipc.stopFindInPage(activeTab.id);
+      }
     }
   );
   app.appendChild(titlebar);
@@ -1455,6 +1465,13 @@ async function init() {
         void applyZoom("reset");
       }
     }
+    // 7. Open Find in Page Popover (Ctrl + F / Cmd + F)
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+      if (!isSettingsOpen) {
+        e.preventDefault();
+        titlebar.openFindPopover?.();
+      }
+    }
   });
 
   // Ctrl + Mouse Wheel Zoom
@@ -1755,6 +1772,15 @@ async function init() {
         activeTab.zoomLevel = zoom;
         webBar.setZoomLevel(zoom, "single");
       }
+    }
+  );
+
+  // 12. Real-time Find in Page match count
+  ipc.listen<{ tab_id: string; activeMatchOrdinal: number; matches: number; finalUpdate: boolean }>(
+    "webview-find-result",
+    (event) => {
+      const { activeMatchOrdinal, matches } = event.payload;
+      titlebar.setFindResult?.(activeMatchOrdinal, matches);
     }
   );
 

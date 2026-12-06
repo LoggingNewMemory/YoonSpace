@@ -142,6 +142,8 @@ import {
   webviewZoomIn,
   webviewZoomOut,
   webviewZoomReset,
+  webviewFindInPage,
+  webviewStopFindInPage,
 } from "./webviewManager";
 
 // Linux Chromium flags for Wayland/X11 & hardware GPU acceleration
@@ -382,6 +384,17 @@ function registerIpcHandlers(): void {
   );
   handleCmd("webview_zoom_reset", ({ tabId, pane }) =>
     webviewZoomReset(String(tabId), (pane as string | null) ?? null)
+  );
+  handleCmd("webview_find_in_page", ({ tabId, text, options, pane }) =>
+    webviewFindInPage(
+      String(tabId),
+      String(text ?? ""),
+      (options as { forward?: boolean; findNext?: boolean; matchCase?: boolean } | undefined) ?? undefined,
+      (pane as string | null) ?? null
+    )
+  );
+  handleCmd("webview_stop_find_in_page", ({ tabId, pane }) =>
+    webviewStopFindInPage(String(tabId), (pane as string | null) ?? null)
   );
 
   // Vault & User Data

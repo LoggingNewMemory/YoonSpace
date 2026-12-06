@@ -254,6 +254,35 @@ export const ipc = {
     }
   },
 
+  async findInPage(
+    tabId: string,
+    text: string,
+    options?: { forward?: boolean; findNext?: boolean; matchCase?: boolean },
+    pane?: "single" | "left" | "right"
+  ): Promise<void> {
+    try {
+      await invoke("webview_find_in_page", {
+        tabId,
+        text,
+        options,
+        pane: pane && pane !== "single" ? pane : null,
+      });
+    } catch (e) {
+      console.warn("webview_find_in_page failed:", e);
+    }
+  },
+
+  async stopFindInPage(tabId: string, pane?: "single" | "left" | "right"): Promise<void> {
+    try {
+      await invoke("webview_stop_find_in_page", {
+        tabId,
+        pane: pane && pane !== "single" ? pane : null,
+      });
+    } catch (e) {
+      console.warn("webview_stop_find_in_page failed:", e);
+    }
+  },
+
   async mediaCommand(
     command: "play_pause" | "play" | "pause" | "next" | "prev" | "seek" | "volume" | "mute" | "pip",
     tabId?: string,
