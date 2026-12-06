@@ -30,6 +30,8 @@
 //   across -> ribbon banner ("WELCOME BACK") unfurls -> expanding double-rimmed
 //   peach & gold circular iris opens cleanly back to YoonSpace.
 
+import "../styles/nekopara.css";
+
 const ENTER_MIDPOINT_MS = 820;
 const ENTER_TOTAL_MS = 1540;
 const EXIT_MIDPOINT_MS = 700;

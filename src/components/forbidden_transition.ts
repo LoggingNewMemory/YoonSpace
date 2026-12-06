@@ -44,6 +44,8 @@
 //   720ms  midpoint swap underneath -> normal YoonSpace home
 //   740ms  dual-ring ember/gold circular iris opens cleanly back to YoonSpace.
 
+import "../styles/forbidden.css";
+
 const ENTER_MIDPOINT_MS = 1040;
 const ENTER_TOTAL_MS = 1680;
 const EXIT_MIDPOINT_MS = 720;

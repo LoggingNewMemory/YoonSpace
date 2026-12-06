@@ -16,8 +16,10 @@
 
 import { ipc } from "../services/ipc";
 import type { AppConfig, ForbiddenAnimationStyle } from "../types";
-import { playForbiddenTransition } from "./forbidden_transition";
-import { playNekoparaTransition } from "./nekopara_transition";
+import {
+  FORBIDDEN_ANIMATIONS,
+  playForbiddenAnimationById,
+} from "./forbidden_animations_registry";
 
 export interface ForbiddenAnimationsPageController {
   element: HTMLElement;
@@ -27,52 +29,6 @@ export interface ForbiddenAnimationsPageController {
   setLeftOffset: (offset: number) => void;
   destroy: () => void;
 }
-
-interface AnimationOption {
-  id: ForbiddenAnimationStyle;
-  name: string;
-  tag: string;
-  description: string;
-  accentHex: string;
-  previewHtml: string;
-}
-
-const ANIMATION_OPTIONS: AnimationOption[] = [
-  {
-    id: "default",
-    name: "Default",
-    tag: "Judgement Cut",
-    description:
-      "Sakuga katana slash barrage, tapered Black Flash lightning, and reality cleave.",
-    accentHex: "#a855f7",
-    previewHtml: `
-      <div class="relative w-full h-32 rounded-xl overflow-hidden bg-[#0a0414] border border-[#a855f7]/30 flex items-center justify-center">
-        <div class="absolute inset-0" style="background: radial-gradient(circle at 50% 50%, rgba(168,85,247,0.34) 0%, rgba(59,7,100,0.18) 52%, rgba(8,3,15,0.95) 100%);"></div>
-        <div class="w-20 h-20 rounded-full border border-[#c084fc]/60 flex items-center justify-center shadow-[0_0_24px_rgba(168,85,247,0.5)]">
-          <span class="text-3xl font-black text-[#faf5ff] select-none" style="text-shadow: 0 0 14px rgba(192,132,252,0.9);">禁</span>
-        </div>
-        <div class="absolute w-[140%] h-[2px] bg-gradient-to-r from-transparent via-[#ffffff] to-transparent shadow-[0_0_12px_#c084fc] -rotate-12"></div>
-      </div>
-    `,
-  },
-  {
-    id: "nekopara",
-    name: "Nekopara",
-    tag: "Patisserie",
-    description:
-      "Cats are cute, the developer love cats very much. So maybe you do",
-    accentHex: "#f472b6",
-    previewHtml: `
-      <div class="relative w-full h-32 rounded-xl overflow-hidden bg-[#241136] border border-[#f472b6]/35 flex items-center justify-center">
-        <div class="absolute inset-0 opacity-20" style="background: repeating-linear-gradient(-35deg, transparent 0 14px, rgba(255,214,232,0.25) 14px 28px);"></div>
-        <div class="relative w-20 h-20 rounded-full bg-[#26123a] border-2 border-[#ffd6e8] flex flex-col items-center justify-center shadow-[0_0_24px_rgba(244,114,182,0.45)]">
-          <span class="text-sm font-bold text-[#ffd6e8] tracking-widest leading-none">^ ω ^</span>
-          <span class="mt-1 text-[10px] font-mono text-[#f472b6]">♡ NYA~</span>
-        </div>
-      </div>
-    `,
-  },
-];
 
 export function createForbiddenAnimationsPage(
   config: AppConfig,
@@ -88,18 +44,19 @@ export function createForbiddenAnimationsPage(
   let isVisible = false;
   let hideTimer: number | null = null;
   let isPreviewing = false;
+  let searchQuery = "";
 
   const getSelectedStyle = (): ForbiddenAnimationStyle => {
     if (config.forbidden_animation === "nekopara" || config.nekopara_forbidden_animation) {
       return "nekopara";
     }
-    return "default";
+    return config.forbidden_animation || "default";
   };
 
   container.innerHTML = `
     <div class="max-w-4xl mx-auto px-6 py-8 pb-20 space-y-6">
       <!-- Header -->
-      <div class="flex items-center justify-between gap-4 border-b border-[#242428] pb-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242428] pb-5">
         <div class="flex items-center gap-3">
           <button
             type="button"
@@ -119,6 +76,19 @@ export function createForbiddenAnimationsPage(
             </p>
           </div>
         </div>
+
+        <!-- Search Filter -->
+        <div class="relative w-full sm:w-60 shrink-0">
+          <span class="material-symbols-outlined text-[16px] text-[#78757a] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+          <input
+            type="text"
+            id="forbidden-anim-search"
+            placeholder="Filter animations..."
+            autocomplete="off"
+            spellcheck="false"
+            class="w-full pl-9 pr-3 py-2 rounded-xl bg-[#151519] border border-[#2a2a32] focus:border-[#a855f7] focus:ring-1 focus:ring-[#a855f7] text-xs text-[#e5e2e1] placeholder-[#78757a] outline-none transition-colors"
+          />
+        </div>
       </div>
 
       <!-- Animation Cards -->
@@ -127,6 +97,7 @@ export function createForbiddenAnimationsPage(
   `;
 
   const backBtn = container.querySelector("#btn-forbidden-anim-back") as HTMLButtonElement | null;
+  const searchInput = container.querySelector("#forbidden-anim-search") as HTMLInputElement | null;
   const gridEl = container.querySelector("#forbidden-anim-grid") as HTMLElement | null;
 
   const selectStyle = async (style: ForbiddenAnimationStyle) => {
@@ -141,8 +112,7 @@ export function createForbiddenAnimationsPage(
     if (isPreviewing) return;
     isPreviewing = true;
     try {
-      const fn = style === "nekopara" ? playNekoparaTransition : playForbiddenTransition;
-      await fn(true, () => {});
+      await playForbiddenAnimationById(style, true, () => {});
     } finally {
       isPreviewing = false;
     }
@@ -151,60 +121,82 @@ export function createForbiddenAnimationsPage(
   const renderCards = () => {
     if (!gridEl) return;
     const selected = getSelectedStyle();
-    gridEl.innerHTML = ANIMATION_OPTIONS.map((opt) => {
-      const isSelected = opt.id === selected;
-      const borderClass = isSelected
-        ? opt.id === "nekopara"
-          ? "border-[#f472b6] shadow-[0_0_24px_rgba(244,114,182,0.18)]"
-          : "border-[#a855f7] shadow-[0_0_24px_rgba(168,85,247,0.18)]"
-        : "border-[#28282e] hover:border-[#3c3c46]";
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? FORBIDDEN_ANIMATIONS.filter(
+          (opt) =>
+            opt.name.toLowerCase().includes(q) ||
+            opt.tag.toLowerCase().includes(q) ||
+            opt.description.toLowerCase().includes(q)
+        )
+      : FORBIDDEN_ANIMATIONS;
 
-      const selectBtnClass = isSelected
-        ? opt.id === "nekopara"
-          ? "bg-[#f472b6] text-[#280718] font-bold"
-          : "bg-[#a855f7] text-[#140524] font-bold"
-        : "bg-[#222228] hover:bg-[#2c2c34] text-[#e5e2e1] font-semibold border border-[#34343f]";
-
-      return `
-        <div
-          data-anim-card="${opt.id}"
-          class="bg-[#18181b] border ${borderClass} rounded-2xl p-4 flex flex-col gap-3.5 transition-all cursor-pointer"
-        >
-          ${opt.previewHtml}
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="flex items-center gap-2">
-                <span class="text-sm font-bold text-[#e5e2e1]">${opt.name}</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#222228] text-[#c4c2c0] border border-[#32323c]">
-                  ${opt.tag}
-                </span>
-              </div>
-              <p class="text-xs text-[#9c9a98] mt-1 leading-relaxed">${opt.description}</p>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2 pt-1 mt-auto">
-            <button
-              type="button"
-              data-select-anim="${opt.id}"
-              class="flex-1 py-2 px-3 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${selectBtnClass}"
-            >
-              <span class="material-symbols-outlined text-[16px]">${isSelected ? "check_circle" : "radio_button_unchecked"}</span>
-              <span>${isSelected ? "Selected" : "Select"}</span>
-            </button>
-            <button
-              type="button"
-              data-preview-anim="${opt.id}"
-              title="Preview ${opt.name} animation"
-              class="py-2 px-3 rounded-xl bg-[#202026] hover:bg-[#2a2a32] border border-[#32323c] text-xs font-medium text-[#d4d2d0] hover:text-white transition-all cursor-pointer flex items-center gap-1 shrink-0"
-            >
-              <span class="material-symbols-outlined text-[16px]">play_arrow</span>
-              <span>Preview</span>
-            </button>
-          </div>
+    if (filtered.length === 0) {
+      gridEl.innerHTML = `
+        <div class="col-span-full py-12 text-center text-xs text-[#8e8a88]">
+          No animations match your filter.
         </div>
       `;
-    }).join("");
+      return;
+    }
+
+    gridEl.innerHTML = filtered
+      .map((opt) => {
+        const isSelected = opt.id === selected;
+        const borderClass = isSelected
+          ? opt.id === "nekopara"
+            ? "border-[#f472b6] shadow-[0_0_24px_rgba(244,114,182,0.18)]"
+            : "border-[#a855f7] shadow-[0_0_24px_rgba(168,85,247,0.18)]"
+          : "border-[#28282e] hover:border-[#3c3c46]";
+
+        const selectBtnClass = isSelected
+          ? opt.id === "nekopara"
+            ? "bg-[#f472b6] text-[#280718] font-bold"
+            : "bg-[#a855f7] text-[#140524] font-bold"
+          : "bg-[#222228] hover:bg-[#2c2c34] text-[#e5e2e1] font-semibold border border-[#34343f]";
+
+        return `
+          <div
+            data-anim-card="${opt.id}"
+            style="content-visibility: auto; contain-intrinsic-size: 260px;"
+            class="bg-[#18181b] border ${borderClass} rounded-2xl p-4 flex flex-col gap-3.5 transition-all cursor-pointer"
+          >
+            ${opt.previewHtml}
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-bold text-[#e5e2e1]">${opt.name}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#222228] text-[#c4c2c0] border border-[#32323c]">
+                    ${opt.tag}
+                  </span>
+                </div>
+                <p class="text-xs text-[#9c9a98] mt-1 leading-relaxed">${opt.description}</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-1 mt-auto">
+              <button
+                type="button"
+                data-select-anim="${opt.id}"
+                class="flex-1 py-2 px-3 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${selectBtnClass}"
+              >
+                <span class="material-symbols-outlined text-[16px]">${isSelected ? "check_circle" : "radio_button_unchecked"}</span>
+                <span>${isSelected ? "Selected" : "Select"}</span>
+              </button>
+              <button
+                type="button"
+                data-preview-anim="${opt.id}"
+                title="Preview ${opt.name} animation"
+                class="py-2 px-3 rounded-xl bg-[#202026] hover:bg-[#2a2a32] border border-[#32323c] text-xs font-medium text-[#d4d2d0] hover:text-white transition-all cursor-pointer flex items-center gap-1 shrink-0"
+              >
+                <span class="material-symbols-outlined text-[16px]">play_arrow</span>
+                <span>Preview</span>
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
 
     gridEl.querySelectorAll("[data-select-anim]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -234,12 +226,19 @@ export function createForbiddenAnimationsPage(
     onBackToSettings();
   });
 
+  searchInput?.addEventListener("input", () => {
+    searchQuery = searchInput.value;
+    renderCards();
+  });
+
   function show() {
     if (hideTimer !== null) {
       window.clearTimeout(hideTimer);
       hideTimer = null;
     }
     isVisible = true;
+    searchQuery = "";
+    if (searchInput) searchInput.value = "";
     renderCards();
     container.classList.remove("hidden", "pointer-events-none", "opacity-100");
     container.classList.add("opacity-0");
@@ -261,6 +260,7 @@ export function createForbiddenAnimationsPage(
     if (immediate) {
       container.classList.remove("opacity-100");
       container.classList.add("opacity-0", "hidden");
+      if (gridEl) gridEl.innerHTML = "";
       onDone?.();
       return;
     }
@@ -270,6 +270,7 @@ export function createForbiddenAnimationsPage(
       hideTimer = null;
       if (!isVisible) {
         container.classList.add("hidden");
+        if (gridEl) gridEl.innerHTML = "";
         onDone?.();
       }
     }, 200);
@@ -285,6 +286,7 @@ export function createForbiddenAnimationsPage(
     },
     destroy: () => {
       if (hideTimer !== null) window.clearTimeout(hideTimer);
+      if (gridEl) gridEl.innerHTML = "";
       container.remove();
     },
   };

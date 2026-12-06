@@ -21,8 +21,7 @@ import { createDock, type DockController } from "./components/dock";
 import { createWebBar, type WebBarController } from "./components/web_bar";
 import { createWelcomeScreen, type WelcomeScreenElement } from "./components/welcome";
 import { createForbiddenHome, type ForbiddenHomeElement } from "./components/forbidden_home";
-import { playForbiddenTransition } from "./components/forbidden_transition";
-import { playNekoparaTransition } from "./components/nekopara_transition";
+import { playForbiddenAnimationById } from "./components/forbidden_animations_registry";
 import { createSplitPresetsSection } from "./components/split_presets";
 import type {
   AppConfig,
@@ -377,13 +376,13 @@ async function setForbiddenMode(enabled: boolean) {
   const backendSync = ipc.setForbiddenMode(enabled);
 
   try {
-    const useNekopara =
+    const animStyle =
       currentConfig.forbidden_animation === "nekopara" ||
-      Boolean(currentConfig.nekopara_forbidden_animation);
-    const runTransition = useNekopara
-      ? playNekoparaTransition
-      : playForbiddenTransition;
-    await runTransition(
+      currentConfig.nekopara_forbidden_animation
+        ? "nekopara"
+        : currentConfig.forbidden_animation || "default";
+    await playForbiddenAnimationById(
+      animStyle,
       enabled,
       () => {
         // Midpoint: screen is fully covered, swap everything underneath.
