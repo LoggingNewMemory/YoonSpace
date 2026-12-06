@@ -836,7 +836,7 @@ export function createWelcomeBookmarksSection(
                     </button>
                     <div
                       data-folder-menu="${escapeHtml(bm.id)}"
-                      class="hidden col-span-full rounded-xl bg-[#171718] border border-[#2e2e30] shadow-xl p-2"
+                      class="hidden col-span-full -mx-[5px] rounded-xl bg-[#171718] border border-[#2e2e30] shadow-xl p-2"
                     >
                       ${
                         count === 0
@@ -851,9 +851,9 @@ export function createWelcomeBookmarksSection(
                                       type="button"
                                       data-bm-url="${escapeHtml(child.url)}"
                                       data-bm-title="${escapeHtml(child.title)}"
-                                      class="welcome-folder-item flex items-center gap-2.5 p-2.5 rounded-xl bg-[#202020] hover:bg-[#2a2a2e] border border-[#353535]/50 hover:border-[#f85e2a]/50 text-left transition-all cursor-pointer min-w-0"
+                                      class="welcome-folder-item flex items-center gap-2.5 py-1.5 px-2.5 rounded-xl bg-[#202020] hover:bg-[#2a2a2e] border border-[#353535]/50 hover:border-[#f85e2a]/50 text-left transition-all cursor-pointer min-w-0"
                                     >
-                                      ${renderSiteLogoHtml(child.url, childLogo, "w-7 h-7", "16px")}
+                                      ${renderSiteLogoHtml(child.url, childLogo, "w-6 h-6", "14px")}
                                       <span class="text-xs font-semibold text-[#e5e2e1] truncate flex-1">${escapeHtml(child.title)}</span>
                                     </button>
                                   `;
