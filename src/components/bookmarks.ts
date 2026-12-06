@@ -79,7 +79,6 @@ export function createBookmarksController(
         </div>
         <div class="flex items-center gap-2">
           <h2 class="text-sm font-semibold text-white tracking-tight">Bookmarks</h2>
-          <span id="bookmarks-header-count" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#f85e2a]/20 text-[#f85e2a] border border-[#f85e2a]/30">0</span>
         </div>
       </div>
 
