@@ -233,14 +233,13 @@ export function initDownloadsUI(
         `;
       } else if (isCompleted) {
         const sizeStr = item.received_bytes > 0 ? formatBytes(item.received_bytes) : (item.total_bytes > 0 ? formatBytes(item.total_bytes) : "");
-        statusHtml = `
+        statusHtml = sizeStr
+          ? `
           <div class="flex items-center gap-2 text-[11px] text-[#8e8d91] mt-0.5">
-            <span class="text-[#71d98d] font-semibold flex items-center gap-0.5">
-              <span class="material-symbols-outlined text-xs">check_circle</span> Complete
-            </span>
-            ${sizeStr ? `<span>•</span><span class="font-mono">${sizeStr}</span>` : ""}
+            <span class="font-mono">${sizeStr}</span>
           </div>
-        `;
+        `
+          : "";
       } else if (isFailed) {
         const errMsg = escapeHtml(item.error || "Unknown error");
         statusHtml = `
