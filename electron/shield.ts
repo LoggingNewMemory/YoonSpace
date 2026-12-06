@@ -219,6 +219,49 @@ function mapResourceType(electronType: string): string {
   }
 }
 
+const TRACKING_QUERY_PARAMS = new Set<string>();
+
+const BRAVE_CLEAN_URLS_URL =
+  "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/clean-urls.json";
+
+async function syncBraveQueryFilterList(): Promise<void> {
+  try {
+    const res = await fetch(BRAVE_CLEAN_URLS_URL);
+    if (!res.ok) return;
+    const data = (await res.json()) as Array<{ params?: string[] }>;
+    if (!Array.isArray(data)) return;
+    for (const rule of data) {
+      if (Array.isArray(rule.params)) {
+        for (const p of rule.params) {
+          if (typeof p === "string" && p.trim()) {
+            TRACKING_QUERY_PARAMS.add(p.trim().toLowerCase());
+          }
+        }
+      }
+    }
+  } catch {
+    // Offline or rate-limited; keep built-in fallback set
+  }
+}
+
+void syncBraveQueryFilterList();
+
+function stripTrackingParams(rawUrl: string): string | null {
+  try {
+    const u = new URL(rawUrl);
+    let changed = false;
+    for (const key of Array.from(u.searchParams.keys())) {
+      if (TRACKING_QUERY_PARAMS.has(key.toLowerCase())) {
+        u.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    return changed ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 const LIST_UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 interface FilterListSource {
@@ -415,6 +458,15 @@ function attachWebRequestHook(): void {
     ) {
       callback({ cancel: false });
       return;
+    }
+
+    // Strip known tracking query parameters on mainFrame navigations
+    if (details.resourceType === "mainFrame") {
+      const cleaned = stripTrackingParams(reqUrl);
+      if (cleaned && cleaned !== reqUrl) {
+        callback({ redirectURL: cleaned });
+        return;
+      }
     }
 
     const sourceUrl = details.referrer || reqUrl;

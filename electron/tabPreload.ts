@@ -16,6 +16,37 @@
 
 import { ipcRenderer, webFrame } from "electron";
 
+// Fingerprinting Protection (Farbling)
+try {
+  void webFrame.executeJavaScript(`(() => {
+    if (window.__yoonFarbled) return;
+    window.__yoonFarbled = true;
+    const seed = Math.floor(Math.random() * 2147483647) || 1337;
+    const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function(sx, sy, sw, sh) {
+      const data = origGetImageData.apply(this, arguments);
+      if (data && data.data && data.data.length > 4) {
+        data.data[0] = (data.data[0] ^ (seed & 1)) & 255;
+      }
+      return data;
+    };
+    const origGetChannelData = AudioBuffer.prototype.getChannelData;
+    AudioBuffer.prototype.getChannelData = function() {
+      const ch = origGetChannelData.apply(this, arguments);
+      if (ch && ch.length > 0) {
+        ch[0] = ch[0] + ((seed % 7) - 3) * 1e-7;
+      }
+      return ch;
+    };
+    try {
+      Object.defineProperty(navigator, "hardwareConcurrency", {
+        get: () => (seed % 2 === 0 ? 4 : 8),
+        configurable: true,
+      });
+    } catch {}
+  })();`);
+} catch {}
+
 interface ShieldCosmeticsSync {
   enabled: boolean;
   aggressiveSandbox: boolean;
