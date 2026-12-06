@@ -317,6 +317,10 @@ function closeOverlayPages() {
     sitePermissionsPage?.hide(undefined, true);
     isSitePermissionsOpen = false;
   }
+  if (isExtensionsOpen) {
+    extensionsPage?.hide(undefined, true);
+    isExtensionsOpen = false;
+  }
 }
 
 function resetWelcomeInput() {
@@ -765,6 +769,9 @@ async function handleHomeClick() {
     historyPage?.hide(showMainCanvas);
   } else if (wasPermissionsOpen) {
     sitePermissionsPage?.hide(showMainCanvas);
+  } else if (isExtensionsOpen) {
+    isExtensionsOpen = false;
+    extensionsPage?.hide(showMainCanvas);
   } else {
     showMainCanvas();
   }
@@ -1203,6 +1210,10 @@ async function init() {
         if (isSitePermissionsOpen) {
           sitePermissionsPage?.hide(undefined, true);
           isSitePermissionsOpen = false;
+        }
+        if (isExtensionsOpen) {
+          extensionsPage?.hide(undefined, true);
+          isExtensionsOpen = false;
         }
         handleHomeClick();
       } else if (tabId === "bookmarks") {
