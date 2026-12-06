@@ -38,7 +38,7 @@ export const FORBIDDEN_ANIMATIONS: ForbiddenAnimationOption[] = [
     name: "Random",
     tag: "Shuffle",
     description:
-      "Automatically plays a different random animation every time you enter or exit Forbidden Mode.",
+      "Picks a random animation when entering Forbidden Mode and plays the matching exit animation when leaving.",
     accentHex: "#e879f9",
     previewHtml: `
       <div class="relative w-full h-32 rounded-xl overflow-hidden bg-[#100b1a] border border-[#e879f9]/40 flex items-center justify-center">
@@ -261,6 +261,7 @@ export const FORBIDDEN_ANIMATIONS: ForbiddenAnimationOption[] = [
 ];
 
 let lastRandomStyle: ForbiddenAnimationStyle | null = null;
+let activeRandomSessionStyle: ForbiddenAnimationStyle | null = null;
 
 function pickRandomAnimationOption(): ForbiddenAnimationOption {
   const pool = FORBIDDEN_ANIMATIONS.filter((item) => item.id !== "random");
@@ -271,6 +272,24 @@ function pickRandomAnimationOption(): ForbiddenAnimationOption {
   const picked = candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0];
   lastRandomStyle = picked.id;
   return picked;
+}
+
+function resolveRandomForTransition(entering: boolean): ForbiddenAnimationOption {
+  if (entering) {
+    const picked = pickRandomAnimationOption();
+    activeRandomSessionStyle = picked.id;
+    return picked;
+  }
+
+  const sessionId = activeRandomSessionStyle;
+  activeRandomSessionStyle = null;
+  if (sessionId) {
+    const matched = FORBIDDEN_ANIMATIONS.find(
+      (item) => item.id === sessionId && item.id !== "random"
+    );
+    if (matched) return matched;
+  }
+  return pickRandomAnimationOption();
 }
 
 export function resolveForbiddenAnimationStyle(config: {
@@ -300,6 +319,7 @@ export async function playForbiddenAnimationById(
 ): Promise<void> {
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (reduceMotion || options?.skipAnimation) {
+    if (!entering) activeRandomSessionStyle = null;
     onMidpoint();
     return;
   }
@@ -310,10 +330,13 @@ export async function playForbiddenAnimationById(
 
   const entry =
     style === "random"
-      ? pickRandomAnimationOption()
+      ? resolveRandomForTransition(entering)
       : FORBIDDEN_ANIMATIONS.find((item) => item.id === style) ??
         FORBIDDEN_ANIMATIONS.find((item) => item.id === "default") ??
         FORBIDDEN_ANIMATIONS[0];
+  if (style !== "random" && !entering) {
+    activeRandomSessionStyle = null;
+  }
   const play = await entry.load();
   await play(entering, onMidpoint, options);
 }
