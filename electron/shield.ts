@@ -221,31 +221,6 @@ function mapResourceType(electronType: string): string {
 
 const TRACKING_QUERY_PARAMS = new Set<string>();
 
-const BRAVE_CLEAN_URLS_URL =
-  "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/clean-urls.json";
-
-async function syncBraveQueryFilterList(): Promise<void> {
-  try {
-    const res = await fetch(BRAVE_CLEAN_URLS_URL);
-    if (!res.ok) return;
-    const data = (await res.json()) as Array<{ params?: string[] }>;
-    if (!Array.isArray(data)) return;
-    for (const rule of data) {
-      if (Array.isArray(rule.params)) {
-        for (const p of rule.params) {
-          if (typeof p === "string" && p.trim()) {
-            TRACKING_QUERY_PARAMS.add(p.trim().toLowerCase());
-          }
-        }
-      }
-    }
-  } catch {
-    // Offline or rate-limited; keep built-in fallback set
-  }
-}
-
-void syncBraveQueryFilterList();
-
 function stripTrackingParams(rawUrl: string): string | null {
   try {
     const u = new URL(rawUrl);
@@ -293,6 +268,52 @@ const TRACKER_LIST_SOURCES: FilterListSource[] = [
     bundledName: "easyprivacy.txt",
   },
 ];
+
+const BRAVE_CLEAN_URLS_SOURCE: FilterListSource = {
+  fileName: "clean-urls.json",
+  url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/clean-urls.json",
+};
+
+function loadCleanUrlsFromText(text: string): void {
+  const data = JSON.parse(text) as Array<{ params?: string[] }>;
+  if (!Array.isArray(data)) return;
+  for (const rule of data) {
+    if (Array.isArray(rule.params)) {
+      for (const p of rule.params) {
+        if (typeof p === "string" && p.trim()) {
+          TRACKING_QUERY_PARAMS.add(p.trim().toLowerCase());
+        }
+      }
+    }
+  }
+}
+
+async function readCachedOrFetch(cachePath: string, url: string): Promise<string> {
+  if (fs.existsSync(cachePath)) {
+    const stat = fs.statSync(cachePath);
+    const cached = fs.readFileSync(cachePath, "utf8");
+    if (cached && Date.now() - stat.mtimeMs < LIST_UPDATE_INTERVAL_MS) {
+      return cached;
+    }
+  }
+  const downloaded = await fetchTextWithTimeout(url);
+  if (downloaded) {
+    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+    fs.writeFileSync(cachePath, downloaded, "utf8");
+    return downloaded;
+  }
+  return fs.existsSync(cachePath) ? fs.readFileSync(cachePath, "utf8") : "";
+}
+
+async function syncBraveQueryFilterList(listsCacheDir: string): Promise<void> {
+  try {
+    const cachePath = path.join(listsCacheDir, BRAVE_CLEAN_URLS_SOURCE.fileName);
+    const text = await readCachedOrFetch(cachePath, BRAVE_CLEAN_URLS_SOURCE.url);
+    if (text) loadCleanUrlsFromText(text);
+  } catch {
+    // Offline or invalid JSON; keep current set
+  }
+}
 
 function resolveListPaths(
   sources: FilterListSource[],
@@ -402,6 +423,7 @@ export async function initShieldEngine(): Promise<void> {
 
   const shieldCacheDir = ensureDir(path.join(getCacheDir(), "shield"));
   const listsCacheDir = ensureDir(path.join(shieldCacheDir, "lists"));
+  void syncBraveQueryFilterList(listsCacheDir);
   const mainLists = resolveListPaths(MAIN_LIST_SOURCES, listsCacheDir, [
     getResourcePath("shield", "brave-main-list.txt"),
     getResourcePath("shield", "coin-miners.txt"),
