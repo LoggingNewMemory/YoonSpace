@@ -339,7 +339,6 @@ function buildCinemaBars(entering: boolean): string {
     </div>
     <div class="fbd-bar fbd-bar-bot" aria-hidden="true">
       <span class="fbd-bar-txt">${botLeft}</span>
-      <span class="fbd-bar-meter"><i></i></span>
       <span class="fbd-bar-txt">${botRight}</span>
     </div>
   `;
