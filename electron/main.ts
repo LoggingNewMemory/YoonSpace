@@ -123,6 +123,7 @@ import {
   getVaultStats,
 } from "./vault";
 import {
+  clearHtmlFullscreen,
   closeTab,
   FORBIDDEN_PARTITION,
   getActiveWebContents,
@@ -142,6 +143,7 @@ import {
   showTabView,
   spawnSingleView,
   spawnSplit,
+  syncFullscreenWebviewBounds,
   updateSplitLayout,
   webviewGoBack,
   webviewGoForward,
@@ -687,6 +689,7 @@ function createMainWindow(): void {
   syncUiBounds();
   win.on("resize", () => {
     syncUiBounds();
+    syncFullscreenWebviewBounds();
     hideOmnibarPopup();
     closeSitePermissionsPopover();
   });
@@ -694,15 +697,24 @@ function createMainWindow(): void {
   uiView.webContents.on("blur", hideOmnibarPopup);
   win.on("maximize", syncUiBounds);
   win.on("unmaximize", syncUiBounds);
-  win.on("enter-full-screen", syncUiBounds);
-  win.on("leave-full-screen", syncUiBounds);
+  win.on("enter-full-screen", () => {
+    syncUiBounds();
+    syncFullscreenWebviewBounds();
+  });
+  win.on("leave-full-screen", () => {
+    syncUiBounds();
+    clearHtmlFullscreen();
+  });
 
   setMainWindow(win, uiView);
 
-  // F12 opens DevTools for active tab (or UI if no active tab); Ctrl+H opens View History
+  // F11 toggles window fullscreen; F12 opens DevTools; Ctrl+H opens View History
   uiView.webContents.on("before-input-event", (ev, input) => {
     if (input.type !== "keyDown") return;
-    if (input.key === "F12") {
+    if (input.key === "F11") {
+      ev.preventDefault();
+      win.setFullScreen(!win.isFullScreen());
+    } else if (input.key === "F12") {
       const target = getActiveWebContents() || uiView.webContents;
       if (target.isDevToolsOpened()) target.closeDevTools();
       else target.openDevTools({ mode: "detach" });

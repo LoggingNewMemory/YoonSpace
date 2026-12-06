@@ -89,6 +89,7 @@ let lastEmittedMediaTabId: string | null = null;
 let activeTabId: string | null = null;
 let lastMediaTabId: string | null = null;
 let splitDividerView: WebContentsView | null = null;
+let htmlFullscreenView: WebContentsView | null = null;
 let currentBounds: SplitBounds = { x: 0, y: 100, width: 1280, height: 740, split_ratio: 0.5 };
 let webviewsHidden = false;
 let dragMode = false;
@@ -540,7 +541,11 @@ function createBrowserView(
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     const paneArg = meta.pane === "single" ? null : meta.pane;
 
-    if (input.key === "F12" || (mod && input.shift && key === "i")) {
+    if (input.key === "F11") {
+      event.preventDefault();
+      const win = getMainWindow();
+      if (win) win.setFullScreen(!win.isFullScreen());
+    } else if (input.key === "F12" || (mod && input.shift && key === "i")) {
       event.preventDefault();
       if (wc.isDevToolsOpened()) wc.closeDevTools();
       else wc.openDevTools({ mode: "detach" });
@@ -570,6 +575,28 @@ function createBrowserView(
       }
       emitToUI("webview-shortcut", { key: input.key });
     }
+  });
+
+  wc.on("enter-html-full-screen", () => {
+    htmlFullscreenView = view;
+    const win = getMainWindow();
+    if (win) {
+      if (!win.isFullScreen()) {
+        win.setFullScreen(true);
+      }
+      layoutActiveViews();
+    }
+  });
+
+  wc.on("leave-html-full-screen", () => {
+    if (htmlFullscreenView === view) {
+      htmlFullscreenView = null;
+    }
+    const win = getMainWindow();
+    if (win && win.isFullScreen()) {
+      win.setFullScreen(false);
+    }
+    layoutActiveViews();
   });
 
   wc.on("focus", () => {
@@ -790,6 +817,34 @@ function ensureChildView(v: WebContentsView): void {
 function layoutActiveViews(): void {
   const win = getMainWindow();
   if (!win || webviewsHidden || dragMode || !activeTabId) return;
+
+  if (htmlFullscreenView && isLiveView(htmlFullscreenView)) {
+    hideSplitDivider();
+    const ui = getUIView();
+    for (const child of [...win.contentView.children]) {
+      if (child !== ui && child !== htmlFullscreenView) {
+        try {
+          win.contentView.removeChildView(child);
+        } catch {}
+      }
+    }
+    if (win.contentView.children[win.contentView.children.length - 1] !== htmlFullscreenView) {
+      try {
+        win.contentView.removeChildView(htmlFullscreenView);
+      } catch {}
+      win.contentView.addChildView(htmlFullscreenView);
+    }
+    const b = win.getContentBounds();
+    htmlFullscreenView.setBounds({
+      x: 0,
+      y: 0,
+      width: Math.max(100, b.width),
+      height: Math.max(100, b.height),
+    });
+    selectExtensionTab(htmlFullscreenView.webContents);
+    return;
+  }
+
   const entry = tabs.get(activeTabId);
   if (!entry) return;
 
@@ -822,8 +877,24 @@ function layoutActiveViews(): void {
   }
 }
 
+export function syncFullscreenWebviewBounds(): void {
+  if (htmlFullscreenView && isLiveView(htmlFullscreenView)) {
+    layoutActiveViews();
+  }
+}
+
+export function clearHtmlFullscreen(): void {
+  if (htmlFullscreenView) {
+    htmlFullscreenView = null;
+    layoutActiveViews();
+  }
+}
+
 function destroyView(v?: WebContentsView, force = false): void {
   if (!v) return;
+  if (v === htmlFullscreenView) {
+    htmlFullscreenView = null;
+  }
   const win = getMainWindow();
   if (win) {
     try {
@@ -1045,6 +1116,13 @@ export function webviewReload(tabId: string): void {
 
 export function hideWebviews(): void {
   closeExtensionPopup();
+  if (htmlFullscreenView) {
+    htmlFullscreenView = null;
+    const win = getMainWindow();
+    if (win && win.isFullScreen()) {
+      win.setFullScreen(false);
+    }
+  }
   webviewsHidden = true;
   detachAllViews();
   if (getMainWindow()?.isFocused()) {
