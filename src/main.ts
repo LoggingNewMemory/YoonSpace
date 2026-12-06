@@ -366,37 +366,41 @@ async function setForbiddenMode(enabled: boolean) {
   const backendSync = ipc.setForbiddenMode(enabled);
 
   try {
-    await playForbiddenTransition(enabled, () => {
-      // Midpoint: screen is fully covered, swap everything underneath.
-      dock.replaceTabs([], null);
-      activeTab = null;
-      isViewOpen = false;
-      webBar.hide();
-      updateShieldForTab(null);
-      titlebar?.setForbiddenMode?.(enabled);
+    await playForbiddenTransition(
+      enabled,
+      () => {
+        // Midpoint: screen is fully covered, swap everything underneath.
+        dock.replaceTabs([], null);
+        activeTab = null;
+        isViewOpen = false;
+        webBar.hide();
+        updateShieldForTab(null);
+        titlebar?.setForbiddenMode?.(enabled);
 
-      const wpLayer = wallpaperController?.layerElement;
-      const wpControls = wallpaperController?.controlsElement;
+        const wpLayer = wallpaperController?.layerElement;
+        const wpControls = wallpaperController?.controlsElement;
 
-      if (enabled) {
-        wallpaperLayerWasHidden = wpLayer?.classList.contains("hidden") ?? true;
-        wallpaperControlsWereHidden = wpControls?.classList.contains("hidden") ?? true;
-        welcomeScreenEl?.classList.add("hidden");
-        wallpaperController?.setForbiddenMode(true);
-        forbiddenHomeEl?.setVisibleInstant(true);
-        showMainCanvasInstant();
-        setOmnibarText("");
-        forbiddenHomeEl?.clearInput();
-      } else {
-        forbiddenHomeEl?.setVisibleInstant(false);
-        welcomeScreenEl?.classList.remove("hidden");
-        wallpaperController?.setForbiddenMode(false);
-        if (wallpaperLayerWasHidden) wpLayer?.classList.add("hidden");
-        if (wallpaperControlsWereHidden) wpControls?.classList.add("hidden");
-        showMainCanvasInstant();
-        resetWelcomeInput();
-      }
-    });
+        if (enabled) {
+          wallpaperLayerWasHidden = wpLayer?.classList.contains("hidden") ?? true;
+          wallpaperControlsWereHidden = wpControls?.classList.contains("hidden") ?? true;
+          welcomeScreenEl?.classList.add("hidden");
+          wallpaperController?.setForbiddenMode(true);
+          forbiddenHomeEl?.setVisibleInstant(true);
+          showMainCanvasInstant();
+          setOmnibarText("");
+          forbiddenHomeEl?.clearInput();
+        } else {
+          forbiddenHomeEl?.setVisibleInstant(false);
+          welcomeScreenEl?.classList.remove("hidden");
+          wallpaperController?.setForbiddenMode(false);
+          if (wallpaperLayerWasHidden) wpLayer?.classList.add("hidden");
+          if (wallpaperControlsWereHidden) wpControls?.classList.add("hidden");
+          showMainCanvasInstant();
+          resetWelcomeInput();
+        }
+      },
+      { skipAnimation: Boolean(currentConfig.disable_forbidden_animation) }
+    );
     await backendSync;
   } finally {
     isForbiddenTransitioning = false;

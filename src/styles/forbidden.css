@@ -17,7 +17,7 @@
  */
 
 /* ==========================================================================
-   Forbidden Mode — Sakuga Anime Transitions & Living Domain Home
+   Forbidden Mode — Sakuga Director's Cut Transitions & Living Domain Home
    Note: Never mix standalone translate/rotate/scale with transform in the
    same rule so LightningCSS always preserves composite transforms verbatim.
    ========================================================================== */
@@ -28,7 +28,7 @@
   initial-value: 0%;
 }
 
-/* --- Living Domain Home (ambient motes, emblem aura) --- */
+/* --- Living Domain Home (ambient motes, emblem aura — no rotating star) --- */
 .fbd-home-mote {
   position: absolute;
   border-radius: 9999px;
@@ -89,6 +89,15 @@
   inset: 0;
 }
 
+.fbd-fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+
 .fbd-half,
 .fbd-panel {
   position: absolute;
@@ -107,7 +116,7 @@
   position: absolute;
   inset: 0;
   background: radial-gradient(circle at 50% 50%, #4c1d95 0%, #240a42 28%, #10061e 64%, #050209 100%);
-  animation: fbd-fade-in 150ms ease-out both;
+  animation: fbd-fade-in 120ms ease-out both;
 }
 
 .fbd-tone {
@@ -118,7 +127,7 @@
   -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 24%, #000 84%);
   mask-image: radial-gradient(circle at 50% 50%, transparent 24%, #000 84%);
   opacity: 0;
-  animation: fbd-fade-in 280ms ease-out 70ms forwards;
+  animation: fbd-fade-in 260ms ease-out 70ms forwards;
 }
 
 .fbd-speed {
@@ -135,7 +144,14 @@
   -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0 9%, rgba(0, 0, 0, 0.35) 16%, #000 30%);
   mask-image: radial-gradient(circle at 50% 50%, transparent 0 9%, rgba(0, 0, 0, 0.35) 16%, #000 30%);
   opacity: 0;
-  animation: fbd-speed 1100ms linear 40ms forwards;
+  animation: fbd-speed 1150ms linear 40ms forwards;
+}
+
+.fbd-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 76% 72% at 50% 50%, transparent 50%, rgba(4, 1, 10, 0.72) 100%);
 }
 
 /* --- 3D Perspective Domain Ring --- */
@@ -143,18 +159,18 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(115vmin, 980px);
+  width: min(116vmin, 980px);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   perspective: 820px;
   pointer-events: none;
-  color: rgba(192, 132, 252, 0.42);
+  color: rgba(192, 132, 252, 0.44);
   opacity: 0;
-  animation: fbd-floor-in 620ms cubic-bezier(0.16, 1, 0.3, 1) 70ms forwards;
+  animation: fbd-floor-in 540ms cubic-bezier(0.16, 1, 0.3, 1) 70ms forwards;
 }
 
 .fbd-exit .fbd-floor-wrap {
-  color: rgba(255, 154, 98, 0.38);
+  color: rgba(255, 154, 98, 0.4);
   animation-delay: 140ms;
 }
 
@@ -212,7 +228,7 @@
   border-radius: 2px;
   opacity: 0;
   transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) rotate(var(--r1)) scale(0.75);
-  animation: fbd-ofuda-in 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fbd-ofuda-in 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .fbd-ofuda::before {
@@ -274,7 +290,7 @@
   aspect-ratio: 1;
   transform: translate(-50%, -50%) scale(0.6) rotate(-40deg);
   color: var(--fbd-accent);
-  animation: fbd-circle-in 540ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+  animation: fbd-circle-in 480ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
 }
 
 .fbd-circle svg {
@@ -286,25 +302,25 @@
 .fbd-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: fbd-draw 400ms cubic-bezier(0.65, 0, 0.35, 1) 130ms forwards;
+  animation: fbd-draw 360ms cubic-bezier(0.65, 0, 0.35, 1) 115ms forwards;
 }
 
 .fbd-d1 {
-  animation-delay: 185ms;
+  animation-delay: 165ms;
 }
 
 .fbd-d2 {
-  animation-delay: 240ms;
-  animation-duration: 340ms;
+  animation-delay: 215ms;
+  animation-duration: 310ms;
 }
 
 .fbd-d3 {
-  animation-delay: 300ms;
+  animation-delay: 270ms;
 }
 
 .fbd-node {
   opacity: 0;
-  animation: fbd-fade-in 200ms ease-out 380ms forwards;
+  animation: fbd-fade-in 200ms ease-out 360ms forwards;
 }
 
 .fbd-exit .fbd-node {
@@ -333,7 +349,7 @@
 
 .fbd-runes {
   opacity: 0;
-  animation: fbd-fade-in 250ms ease-out 280ms forwards;
+  animation: fbd-fade-in 240ms ease-out 260ms forwards;
 }
 
 .fbd-crack {
@@ -352,7 +368,7 @@
   stroke-width: 1.4;
 }
 
-/* --- Forked Cursed-Energy Lightning --- */
+/* --- Forked Cursed-Energy Lightning (SVG complement to Canvas Black Flash) --- */
 .fbd-lightning {
   position: absolute;
   left: 50%;
@@ -408,7 +424,7 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -52%) scale(3.3);
-  animation: fbd-stamp-centered 250ms cubic-bezier(0.3, 0, 0.2, 1) 395ms both;
+  animation: fbd-stamp-centered 240ms cubic-bezier(0.3, 0, 0.2, 1) 390ms both;
 }
 
 .fbd-kanji::before,
@@ -424,12 +440,12 @@
 
 .fbd-kanji::before {
   color: var(--fbd-magenta);
-  animation: fbd-glitch-a 290ms steps(1) 625ms;
+  animation: fbd-glitch-a 290ms steps(1) 620ms;
 }
 
 .fbd-kanji::after {
   color: var(--fbd-cyan);
-  animation: fbd-glitch-b 290ms steps(1) 625ms;
+  animation: fbd-glitch-b 290ms steps(1) 620ms;
 }
 
 .fbd-kanji-echo {
@@ -442,7 +458,7 @@
   text-shadow: 0 0 28px var(--fbd-glow);
   opacity: 0;
   pointer-events: none;
-  animation: fbd-kanji-echo 480ms cubic-bezier(0.16, 1, 0.3, 1) 405ms forwards;
+  animation: fbd-kanji-echo 480ms cubic-bezier(0.16, 1, 0.3, 1) 400ms forwards;
 }
 
 .fbd-kanji-echo-exit {
@@ -450,7 +466,7 @@
   transform: scale(1);
   -webkit-text-stroke: 2px rgba(255, 210, 184, 0.9);
   text-shadow: 0 0 28px var(--fbd-hot-glow);
-  animation: fbd-kanji-echo-inline 400ms cubic-bezier(0.16, 1, 0.3, 1) 505ms forwards;
+  animation: fbd-kanji-echo-inline 400ms cubic-bezier(0.16, 1, 0.3, 1) 520ms forwards;
 }
 
 /* --- Title card band --- */
@@ -471,7 +487,7 @@
   border-bottom: 1px solid rgba(192, 132, 252, 0.65);
   box-shadow: 0 0 32px rgba(126, 34, 206, 0.45);
   transform: rotate(var(--fbd-tilt)) scaleX(0);
-  animation: fbd-band-in 330ms cubic-bezier(0.16, 1, 0.3, 1) 540ms forwards;
+  animation: fbd-band-in 300ms cubic-bezier(0.16, 1, 0.3, 1) 515ms forwards;
 }
 
 .fbd-band-title {
@@ -482,7 +498,7 @@
   padding-left: 0.42em;
   white-space: nowrap;
   text-shadow: 0 0 14px var(--fbd-glow);
-  animation: fbd-track-in 480ms cubic-bezier(0.16, 1, 0.3, 1) 570ms both;
+  animation: fbd-track-in 430ms cubic-bezier(0.16, 1, 0.3, 1) 540ms both;
 }
 
 .fbd-band-sub {
@@ -493,7 +509,7 @@
   letter-spacing: 0.3em;
   white-space: nowrap;
   opacity: 0;
-  animation: fbd-fade-in 260ms ease-out 690ms forwards;
+  animation: fbd-fade-in 240ms ease-out 650ms forwards;
 }
 
 /* --- HUD corners --- */
@@ -506,7 +522,7 @@
   letter-spacing: 0.28em;
   color: rgba(233, 213, 255, 0.72);
   opacity: 0;
-  animation: fbd-hud-in 380ms steps(1) 250ms forwards;
+  animation: fbd-hud-in 360ms steps(1) 220ms forwards;
 }
 
 .fbd-hud-tl {
@@ -530,7 +546,7 @@
   transform: translate(-50%, -50%) scale(1.42);
   opacity: 0;
   pointer-events: none;
-  animation: fbd-brackets-lock 320ms cubic-bezier(0.16, 1, 0.3, 1) 365ms forwards;
+  animation: fbd-brackets-lock 300ms cubic-bezier(0.16, 1, 0.3, 1) 355ms forwards;
 }
 
 .fbd-exit .fbd-brackets {
@@ -574,13 +590,13 @@
 .fbd-vtext-l {
   left: calc(4% + 24px);
   transform: translateY(calc(-50% - 18px));
-  animation: fbd-vtext-in 360ms cubic-bezier(0.16, 1, 0.3, 1) 290ms forwards;
+  animation: fbd-vtext-in 340ms cubic-bezier(0.16, 1, 0.3, 1) 250ms forwards;
 }
 
 .fbd-vtext-r {
   right: calc(4% + 24px);
   transform: translateY(calc(-50% + 18px));
-  animation: fbd-vtext-in 360ms cubic-bezier(0.16, 1, 0.3, 1) 350ms forwards;
+  animation: fbd-vtext-in 340ms cubic-bezier(0.16, 1, 0.3, 1) 310ms forwards;
 }
 
 .fbd-exit .fbd-vtext {
@@ -595,26 +611,26 @@
   left: 50%;
   top: 50%;
   width: 140vw;
-  height: 10px;
+  height: 11px;
   transform: translate(-50%, -50%) scaleX(0);
   opacity: 0;
   pointer-events: none;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(34, 211, 238, 0.25) 18%,
-    rgba(192, 132, 252, 0.85) 38%,
+    rgba(34, 211, 238, 0.28) 18%,
+    rgba(192, 132, 252, 0.88) 38%,
     #ffffff 50%,
-    rgba(255, 43, 214, 0.85) 62%,
-    rgba(34, 211, 238, 0.25) 82%,
+    rgba(255, 43, 214, 0.88) 62%,
+    rgba(34, 211, 238, 0.28) 82%,
     transparent 100%
   );
   filter: blur(1.5px);
-  box-shadow: 0 0 26px 4px var(--fbd-glow);
+  box-shadow: 0 0 28px 4px var(--fbd-glow);
 }
 
 .fbd-enter .fbd-flare {
-  animation: fbd-flare 440ms cubic-bezier(0.16, 1, 0.3, 1) 395ms forwards;
+  animation: fbd-flare 440ms cubic-bezier(0.16, 1, 0.3, 1) 390ms forwards;
 }
 
 .fbd-exit .fbd-flare {
@@ -628,50 +644,27 @@
     rgba(248, 94, 42, 0.3) 82%,
     transparent 100%
   );
-  box-shadow: 0 0 26px 4px var(--fbd-hot-glow);
-  animation: fbd-flare 420ms cubic-bezier(0.16, 1, 0.3, 1) 640ms forwards;
+  box-shadow: 0 0 28px 4px var(--fbd-hot-glow);
+  animation: fbd-flare 420ms cubic-bezier(0.16, 1, 0.3, 1) 660ms forwards;
 }
 
-/* --- Opposite-Angle Feint Pre-Slash (Enter 1-2 Combo) --- */
-.fbd-preslash-wrap {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 165vmax;
-  height: 2.5px;
-  transform: translate(-50%, -50%) rotate(15deg);
-  pointer-events: none;
-}
-
-.fbd-preslash {
-  width: 100%;
-  height: 100%;
-  border-radius: 9999px;
-  transform-origin: 100% 50%;
-  transform: scaleX(0);
-  opacity: 0;
-  background: linear-gradient(90deg, transparent 0%, var(--fbd-cyan) 15%, #ffffff 50%, var(--fbd-magenta) 85%, transparent 100%);
-  box-shadow: 0 0 14px 3px rgba(255, 43, 214, 0.78), 0 0 36px 6px rgba(34, 211, 238, 0.55);
-  animation: fbd-preslash 220ms cubic-bezier(0.16, 1, 0.3, 1) 700ms forwards;
-}
-
-/* --- Pre-slash anime katana star-glint (sharp 4-point ✦) --- */
+/* --- Pre-slash anime katana star-glint (sharp 8-ray ✦) --- */
 .fbd-glint {
   position: absolute;
-  width: 128px;
-  height: 128px;
+  width: 132px;
+  height: 132px;
   transform: translate(-50%, -50%) scale(0) rotate(0deg);
   opacity: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle, #ffffff 0%, #ffffff 7%, rgba(233, 213, 255, 0.7) 14%, transparent 32%),
-    linear-gradient(90deg, transparent 0%, rgba(192, 132, 252, 0.9) 34%, #ffffff 50%, rgba(192, 132, 252, 0.9) 66%, transparent 100%),
-    linear-gradient(0deg, transparent 0%, rgba(34, 211, 238, 0.85) 34%, #ffffff 50%, rgba(255, 43, 214, 0.85) 66%, transparent 100%);
+    radial-gradient(circle, #ffffff 0%, #ffffff 7%, rgba(233, 213, 255, 0.72) 14%, transparent 32%),
+    linear-gradient(90deg, transparent 0%, rgba(192, 132, 252, 0.92) 34%, #ffffff 50%, rgba(192, 132, 252, 0.92) 66%, transparent 100%),
+    linear-gradient(0deg, transparent 0%, rgba(34, 211, 238, 0.88) 34%, #ffffff 50%, rgba(255, 43, 214, 0.88) 66%, transparent 100%);
   background-size: 100% 100%, 100% 2.5px, 2.5px 100%;
   background-position: center;
   background-repeat: no-repeat;
-  filter: drop-shadow(0 0 8px #ffffff) drop-shadow(0 0 20px var(--fbd-glow));
-  animation: fbd-glint 190ms cubic-bezier(0.16, 1, 0.3, 1) 760ms forwards;
+  filter: drop-shadow(0 0 8px #ffffff) drop-shadow(0 0 22px var(--fbd-glow));
+  animation: fbd-glint 185ms cubic-bezier(0.16, 1, 0.3, 1) 865ms forwards;
 }
 
 .fbd-glint::after {
@@ -685,7 +678,7 @@
   background-position: center;
   background-repeat: no-repeat;
   transform: rotate(45deg);
-  opacity: 0.75;
+  opacity: 0.78;
 }
 
 /* --- 2-frame anime high-contrast impact flash --- */
@@ -699,15 +692,15 @@
 }
 
 .fbd-enter .fbd-impact-1 {
-  animation: fbd-impact 60ms steps(1) 395ms forwards;
+  animation: fbd-impact 58ms steps(1) 390ms forwards;
 }
 
 .fbd-enter .fbd-impact-2 {
-  animation: fbd-impact 60ms steps(1) 845ms forwards;
+  animation: fbd-impact 58ms steps(1) 938ms forwards;
 }
 
 .fbd-exit .fbd-impact-exit {
-  animation: fbd-impact 65ms steps(1) 640ms forwards;
+  animation: fbd-impact 62ms steps(1) 660ms forwards;
 }
 
 /* --- Cinematic anime 2.39:1 letterbox bars with live telemetry --- */
@@ -725,25 +718,48 @@
   z-index: 5;
 }
 
+.fbd-rec {
+  font-weight: 900;
+  color: var(--fbd-magenta);
+  text-shadow: 0 0 8px var(--fbd-magenta);
+  animation: fbd-rec-blink 360ms steps(1) infinite;
+}
+
+.fbd-exit .fbd-rec {
+  color: #f85e2a;
+  text-shadow: 0 0 8px #f85e2a;
+}
+
 .fbd-bar-txt {
   font-family: "Google Sans Text", ui-monospace, monospace;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.28em;
-  color: rgba(216, 180, 254, 0.65);
+  color: rgba(216, 180, 254, 0.68);
   white-space: nowrap;
 }
 
 .fbd-bar-mid {
-  color: rgba(233, 213, 255, 0.85);
+  color: rgba(233, 213, 255, 0.88);
+}
+
+.fbd-bar-tc {
+  font-variant-numeric: tabular-nums;
+  min-width: 118px;
+  text-align: right;
+  color: rgba(34, 211, 238, 0.85);
 }
 
 .fbd-exit .fbd-bar-txt {
-  color: rgba(255, 210, 184, 0.68);
+  color: rgba(255, 210, 184, 0.7);
 }
 
 .fbd-exit .fbd-bar-mid {
-  color: rgba(255, 237, 213, 0.9);
+  color: rgba(255, 237, 213, 0.92);
+}
+
+.fbd-exit .fbd-bar-tc {
+  color: rgba(253, 230, 138, 0.9);
 }
 
 .fbd-bar-meter {
@@ -761,7 +777,7 @@
   background: linear-gradient(90deg, #a855f7, #e9d5ff, #22d3ee);
   transform-origin: 0 50%;
   transform: scaleX(0);
-  animation: fbd-meter 900ms cubic-bezier(0.22, 1, 0.36, 1) 100ms forwards;
+  animation: fbd-meter 1000ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
 }
 
 .fbd-exit .fbd-bar-meter {
@@ -770,7 +786,7 @@
 
 .fbd-exit .fbd-bar-meter i {
   background: linear-gradient(90deg, #f85e2a, #ff9a62, #fde68a);
-  animation-duration: 640ms;
+  animation-duration: 660ms;
 }
 
 .fbd-bar-top {
@@ -778,7 +794,7 @@
   border-bottom: 1px solid rgba(192, 132, 252, 0.48);
   box-shadow: 0 2px 16px rgba(168, 85, 247, 0.35);
   transform: translateY(-100%);
-  animation: fbd-bar-top 1560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: fbd-bar-top 1640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fbd-bar-bot {
@@ -786,19 +802,19 @@
   border-top: 1px solid rgba(192, 132, 252, 0.48);
   box-shadow: 0 -2px 16px rgba(168, 85, 247, 0.35);
   transform: translateY(100%);
-  animation: fbd-bar-bot 1560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: fbd-bar-bot 1640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fbd-exit .fbd-bar-top {
   border-bottom-color: rgba(255, 154, 98, 0.52);
   box-shadow: 0 2px 16px rgba(248, 94, 42, 0.35);
-  animation-duration: 1340ms;
+  animation-duration: 1420ms;
 }
 
 .fbd-exit .fbd-bar-bot {
   border-top-color: rgba(255, 154, 98, 0.52);
   box-shadow: 0 -2px 16px rgba(248, 94, 42, 0.35);
-  animation-duration: 1340ms;
+  animation-duration: 1420ms;
 }
 
 /* --- Impact FX --- */
@@ -850,7 +866,7 @@
   pointer-events: none;
   background: linear-gradient(90deg, transparent 0%, var(--fbd-accent) 12%, #ffffff 50%, var(--fbd-accent) 88%, transparent 100%);
   box-shadow: 0 0 14px 3px var(--fbd-glow), 0 0 32px 7px var(--fbd-glow);
-  animation: fbd-cut-edge 640ms ease-out 890ms forwards;
+  animation: fbd-cut-edge 660ms ease-out 990ms forwards;
 }
 
 .fbd-cut-edge-a {
@@ -871,24 +887,6 @@
   box-shadow: 0 0 20px 5px var(--fbd-glow), 0 0 66px 14px var(--fbd-glow);
 }
 
-.fbd-spark {
-  position: absolute;
-  width: 2.5px;
-  height: var(--len);
-  margin-left: -1.25px;
-  border-radius: 2px;
-  background: linear-gradient(to bottom, transparent, var(--fbd-accent) 55%, #ffffff);
-  box-shadow: 0 0 8px var(--fbd-glow);
-  opacity: 0;
-  pointer-events: none;
-  animation: fbd-spark 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.fbd-spark-cyan {
-  background: linear-gradient(to bottom, transparent, var(--fbd-cyan) 50%, #ffffff);
-  box-shadow: 0 0 10px rgba(34, 211, 238, 0.85);
-}
-
 /* --- Tumbling Void / Ember Diamond Petals --- */
 .fbd-petal {
   position: absolute;
@@ -897,6 +895,7 @@
   box-shadow: 0 0 10px var(--fbd-glow);
   opacity: 0;
   pointer-events: none;
+  z-index: 4;
   transform: translate(-50%, -50%) rotate(0deg) scale(0.8);
   animation: fbd-petal 580ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -911,6 +910,7 @@
   transform: translate(-50%, -50%) rotate(0deg) scale(1);
   opacity: 0;
   pointer-events: none;
+  z-index: 4;
   background: linear-gradient(135deg, #faf5ff 0%, #c084fc 35%, #6b21a8 75%, #2e1065 100%);
   animation: fbd-shard 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -926,44 +926,51 @@
 /* --- ENTER choreography --- */
 .fbd-enter .fbd-shake {
   animation:
-    fbd-shake 260ms linear 390ms,
-    fbd-shake-sm 130ms linear 700ms,
-    fbd-shake-sm 190ms linear 860ms;
+    fbd-shake-sm 110ms linear 35ms,
+    fbd-shake 250ms linear 388ms,
+    fbd-shake-sm 90ms linear 610ms,
+    fbd-shake-sm 90ms linear 700ms,
+    fbd-shake-sm 100ms linear 815ms,
+    fbd-shake-sm 200ms linear 935ms;
 }
 
 .fbd-enter .fbd-half-a {
   clip-path: polygon(0 0, 100% 0, 100% 38.05%, 0 62.05%);
-  animation: fbd-split-a 540ms cubic-bezier(0.22, 1, 0.36, 1) 960ms forwards;
+  animation: fbd-split-a 550ms cubic-bezier(0.22, 1, 0.36, 1) 1070ms forwards;
 }
 
 .fbd-enter .fbd-half-b {
   clip-path: polygon(0 61.95%, 100% 37.95%, 100% 100%, 0 100%);
-  animation: fbd-split-b 540ms cubic-bezier(0.22, 1, 0.36, 1) 960ms forwards;
+  animation: fbd-split-b 550ms cubic-bezier(0.22, 1, 0.36, 1) 1070ms forwards;
 }
 
 .fbd-enter .fbd-shock {
-  animation: fbd-shock 620ms cubic-bezier(0.16, 1, 0.3, 1) 395ms;
+  animation: fbd-shock 620ms cubic-bezier(0.16, 1, 0.3, 1) 390ms;
 }
 
 .fbd-enter .fbd-shock-2 {
-  animation: fbd-shock 660ms cubic-bezier(0.16, 1, 0.3, 1) 465ms;
+  animation: fbd-shock 660ms cubic-bezier(0.16, 1, 0.3, 1) 460ms;
 }
 
 .fbd-enter .fbd-flash-1 {
-  animation: fbd-flash 240ms ease-out 395ms;
+  animation: fbd-flash 240ms ease-out 390ms;
 }
 
 .fbd-enter .fbd-flash-2 {
-  animation: fbd-flash-soft 240ms ease-out 860ms;
+  animation: fbd-flash-soft 240ms ease-out 935ms;
 }
 
 .fbd-enter .fbd-slash {
-  animation: fbd-slash 320ms cubic-bezier(0.22, 1, 0.36, 1) 830ms forwards;
+  animation: fbd-slash 320ms cubic-bezier(0.22, 1, 0.36, 1) 930ms forwards;
 }
 
 /* --- EXIT choreography --- */
 .fbd-exit .fbd-shake {
-  animation: fbd-shake 260ms linear 245ms, fbd-shake-sm 220ms linear 640ms;
+  animation:
+    fbd-shake 260ms linear 245ms,
+    fbd-shake-sm 85ms linear 535ms,
+    fbd-shake-sm 85ms linear 610ms,
+    fbd-shake-sm 230ms linear 660ms;
 }
 
 .fbd-exit .fbd-iris {
@@ -971,7 +978,7 @@
   inset: -24px;
   -webkit-mask-image: radial-gradient(circle farthest-corner at 50% 50%, transparent var(--fbd-hole), #000 calc(var(--fbd-hole) + 1.5%));
   mask-image: radial-gradient(circle farthest-corner at 50% 50%, transparent var(--fbd-hole), #000 calc(var(--fbd-hole) + 1.5%));
-  animation: fbd-iris 480ms cubic-bezier(0.65, 0, 0.35, 1) 700ms forwards;
+  animation: fbd-iris 500ms cubic-bezier(0.65, 0, 0.35, 1) 740ms forwards;
 }
 
 .fbd-exit .fbd-iris .fbd-panel {
@@ -980,12 +987,12 @@
 
 .fbd-exit .fbd-panel-a {
   clip-path: polygon(0 0, 100% 0, 100% 62.05%, 0 38.05%);
-  animation: fbd-slam-a 250ms cubic-bezier(0.7, 0, 0.84, 0) both;
+  animation: fbd-slam-a 245ms cubic-bezier(0.7, 0, 0.84, 0) both;
 }
 
 .fbd-exit .fbd-panel-b {
   clip-path: polygon(0 37.95%, 100% 61.95%, 100% 100%, 0 100%);
-  animation: fbd-slam-b 250ms cubic-bezier(0.7, 0, 0.84, 0) both;
+  animation: fbd-slam-b 245ms cubic-bezier(0.7, 0, 0.84, 0) both;
 }
 
 .fbd-exit .fbd-bg {
@@ -1018,9 +1025,9 @@
   position: absolute;
   inset: 0;
   animation:
-    fbd-seal-pop 260ms cubic-bezier(0.16, 1, 0.3, 1) 215ms both,
-    fbd-seal-charge 140ms linear 500ms,
-    fbd-seal-burst 130ms ease-out 640ms forwards;
+    fbd-seal-pop 260ms cubic-bezier(0.16, 1, 0.3, 1) 210ms both,
+    fbd-seal-charge 140ms linear 515ms,
+    fbd-seal-burst 130ms ease-out 660ms forwards;
 }
 
 .fbd-exit .fbd-circle {
@@ -1051,14 +1058,14 @@
 }
 
 .fbd-k-old {
-  animation: fbd-glitch-out 180ms steps(1) 460ms forwards;
+  animation: fbd-glitch-out 180ms steps(1) 470ms forwards;
 }
 
 .fbd-k-new {
   color: #fff7ed;
   opacity: 0;
   text-shadow: 0 0 18px rgba(248, 94, 42, 0.95), 0 0 48px rgba(248, 94, 42, 0.8), 0 0 96px rgba(194, 65, 12, 0.72);
-  animation: fbd-stamp-inline 230ms cubic-bezier(0.3, 0, 0.2, 1) 500ms both;
+  animation: fbd-stamp-inline 230ms cubic-bezier(0.3, 0, 0.2, 1) 515ms both;
 }
 
 .fbd-exit .fbd-band {
@@ -1066,17 +1073,17 @@
   background: linear-gradient(90deg, transparent 0%, rgba(124, 45, 18, 0.92) 18%, rgba(124, 45, 18, 0.92) 82%, transparent 100%);
   border-color: rgba(255, 154, 98, 0.68);
   box-shadow: 0 0 32px rgba(248, 94, 42, 0.42);
-  animation-delay: 490ms;
+  animation-delay: 505ms;
 }
 
 .fbd-exit .fbd-band-title {
   text-shadow: 0 0 14px var(--fbd-hot-glow);
-  animation-delay: 510ms;
+  animation-delay: 525ms;
 }
 
 .fbd-exit .fbd-band-sub {
   color: #ffd2b8;
-  animation-delay: 590ms;
+  animation-delay: 605ms;
 }
 
 .fbd-exit .fbd-hud {
@@ -1096,26 +1103,26 @@
   transform: translate(-50%, -50%) scale(0);
   opacity: 0;
   pointer-events: none;
-  animation: fbd-iris-ring 480ms cubic-bezier(0.65, 0, 0.35, 1) 700ms forwards;
+  animation: fbd-iris-ring 500ms cubic-bezier(0.65, 0, 0.35, 1) 740ms forwards;
 }
 
 .fbd-exit .fbd-iris-ring-2 {
   border-width: 1.5px;
   border-color: var(--fbd-gold);
   box-shadow: 0 0 18px rgba(253, 230, 138, 0.72), inset 0 0 12px rgba(192, 132, 252, 0.4);
-  animation: fbd-iris-ring 500ms cubic-bezier(0.65, 0, 0.35, 1) 755ms forwards;
+  animation: fbd-iris-ring 520ms cubic-bezier(0.65, 0, 0.35, 1) 795ms forwards;
 }
 
 .fbd-exit .fbd-shock {
   border-color: #ffe4d4;
   box-shadow: 0 0 28px var(--fbd-hot-glow), inset 0 0 28px rgba(248, 94, 42, 0.72);
-  animation: fbd-shock 600ms cubic-bezier(0.16, 1, 0.3, 1) 640ms;
+  animation: fbd-shock 600ms cubic-bezier(0.16, 1, 0.3, 1) 660ms;
 }
 
 .fbd-exit .fbd-shock-2 {
   border-color: var(--fbd-gold);
   box-shadow: 0 0 20px rgba(253, 230, 138, 0.75);
-  animation: fbd-shock 640ms cubic-bezier(0.16, 1, 0.3, 1) 700ms;
+  animation: fbd-shock 640ms cubic-bezier(0.16, 1, 0.3, 1) 720ms;
 }
 
 .fbd-exit .fbd-flash {
@@ -1127,13 +1134,18 @@
 }
 
 .fbd-exit .fbd-flash-2 {
-  animation: fbd-flash 240ms ease-out 640ms;
+  animation: fbd-flash 240ms ease-out 660ms;
 }
 
 /* --- Keyframes --- */
 @keyframes fbd-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes fbd-rec-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.2; }
 }
 
 @keyframes fbd-speed {
@@ -1300,12 +1312,6 @@
   100% { transform: none; }
 }
 
-@keyframes fbd-preslash {
-  0% { transform: scaleX(0) scaleY(1); opacity: 1; }
-  45% { transform: scaleX(1) scaleY(1.8); opacity: 1; }
-  100% { transform: scaleX(1) scaleY(0); opacity: 0; }
-}
-
 @keyframes fbd-slash {
   0% { transform: scaleX(0) scaleY(1); opacity: 1; }
   35% { transform: scaleX(1) scaleY(1.8); opacity: 1; }
@@ -1344,11 +1350,6 @@
 @keyframes fbd-slam-b {
   from { transform: translate(-16%, 82%); }
   to { transform: translate(0, 0); }
-}
-
-@keyframes fbd-spark {
-  0% { opacity: 1; transform: translateY(0) scaleY(1.65); }
-  100% { opacity: 0; transform: translateY(var(--dist)) scaleY(0.2); }
 }
 
 @keyframes fbd-petal {
@@ -1419,12 +1420,12 @@
 
 @keyframes fbd-bar-top {
   0% { transform: translateY(-100%); }
-  10%, 76% { transform: translateY(0); }
+  9%, 77% { transform: translateY(0); }
   100% { transform: translateY(-100%); }
 }
 
 @keyframes fbd-bar-bot {
   0% { transform: translateY(100%); }
-  10%, 76% { transform: translateY(0); }
+  9%, 77% { transform: translateY(0); }
   100% { transform: translateY(100%); }
 }

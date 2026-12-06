@@ -46,10 +46,10 @@ export function createForbiddenHome(
   let activeEngine = config.active_search_engine;
 
   container.innerHTML = `
-    <!-- Purple-ish Ambient Backdrop (Living Domain) -->
+    <!-- Purple-ish Ambient Backdrop (Living Domain — opaque, no wallpaper) -->
     <div
-      class="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-      style="background: radial-gradient(ellipse 70% 55% at 50% 35%, rgba(168, 85, 247, 0.22) 0%, rgba(126, 34, 206, 0.11) 45%, rgba(12, 5, 22, 0.98) 100%);"
+      class="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#0c0516]"
+      style="background-image: radial-gradient(ellipse 70% 55% at 50% 35%, rgba(168, 85, 247, 0.24) 0%, rgba(126, 34, 206, 0.12) 45%, rgba(12, 5, 22, 0.98) 100%);"
       aria-hidden="true"
     >
       <!-- Whisper-subtle drifting ambient motes -->

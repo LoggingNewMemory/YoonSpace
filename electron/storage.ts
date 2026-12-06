@@ -92,6 +92,7 @@ function defaultConfig(): AppConfig {
     media_volume: 100,
     default_zoom: 1.0,
     ui_scale: 100,
+    disable_forbidden_animation: false,
   };
 }
 

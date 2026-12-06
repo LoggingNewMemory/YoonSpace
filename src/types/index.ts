@@ -97,6 +97,7 @@ export interface AppConfig {
   media_volume?: number;
   default_zoom?: number;
   ui_scale?: number;
+  disable_forbidden_animation?: boolean;
 }
 
 export interface HistorySettings {

@@ -159,6 +159,31 @@ export function createSettingsPage(
         </div>
       </section>
 
+      <!-- Forbidden Mode Section -->
+      <section class="flex flex-col gap-3.5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-[#a855f7]/15 text-[#c084fc] flex items-center justify-center">
+            <span class="material-symbols-outlined text-lg">visibility_off</span>
+          </div>
+          <div>
+            <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">Forbidden Mode</h2>
+          </div>
+        </div>
+
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+          <div class="max-w-xl">
+            <div class="text-sm font-semibold text-[#e5e2e1]">Disable Forbidden Mode Entry Animation</div>
+            <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+              Are you kidding me? This is so cool tho
+            </p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="settings-disable-forbidden-anim" class="sr-only peer" />
+            <div class="w-11 h-6 bg-[#2a2a30] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#a855f7]"></div>
+          </label>
+        </div>
+      </section>
+
       <!-- 0. Wallpaper Section -->
       <section class="flex flex-col gap-3.5">
         <div class="flex items-center justify-between gap-2.5">
@@ -774,6 +799,7 @@ export function createSettingsPage(
 
   // History Settings Elements
   const historyEnabledInput = container.querySelector("#settings-history-enabled") as HTMLInputElement | null;
+  const disableForbiddenAnimInput = container.querySelector("#settings-disable-forbidden-anim") as HTMLInputElement | null;
   const historyRetentionDropdown = container.querySelector("#settings-history-retention-dropdown") as HTMLElement | null;
   const historyRetentionBtn = container.querySelector("#settings-history-retention-btn") as HTMLButtonElement | null;
   const historyRetentionLabel = container.querySelector("#settings-history-retention-label") as HTMLElement | null;
@@ -1057,6 +1083,9 @@ export function createSettingsPage(
     if (historyEnabledInput) {
       historyEnabledInput.checked = config.history_settings?.enabled ?? true;
     }
+    if (disableForbiddenAnimInput) {
+      disableForbiddenAnimInput.checked = Boolean(config.disable_forbidden_animation);
+    }
     renderHistoryRetention(config.history_settings?.retention_days ?? 90);
     renderClearHistoryRange(selectedClearRange);
   }
@@ -1328,6 +1357,13 @@ export function createSettingsPage(
     } else {
       config.download_settings.open_folder_on_complete = optOpenCompleteInput.checked;
     }
+    await ipc.updateAppConfig(config);
+    onConfigUpdated(config);
+  });
+
+  // Forbidden Mode Animation Toggle
+  disableForbiddenAnimInput?.addEventListener("change", async () => {
+    config.disable_forbidden_animation = disableForbiddenAnimInput.checked;
     await ipc.updateAppConfig(config);
     onConfigUpdated(config);
   });
