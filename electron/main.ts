@@ -84,6 +84,7 @@ import {
 } from "./state";
 import {
   addBookmark,
+  addBookmarkFolder,
   clearBrowserCache,
   clearHistory,
   deleteBookmark,
@@ -403,19 +404,24 @@ function registerIpcHandlers(): void {
 
   // Bookmarks & Favicons
   handleCmd("list_bookmarks", () => listBookmarks());
-  handleCmd("add_bookmark", ({ title, url, candidateIconUrl }) =>
+  handleCmd("add_bookmark", ({ title, url, candidateIconUrl, parentId }) =>
     addBookmark(
       String(url),
       title as string | null | undefined,
-      candidateIconUrl as string | null | undefined
+      candidateIconUrl as string | null | undefined,
+      parentId as string | null | undefined
     )
   );
-  handleCmd("update_bookmark", ({ id, title, url, refreshIcon }) =>
+  handleCmd("add_bookmark_folder", ({ title, parentId }) =>
+    addBookmarkFolder(String(title ?? "New Folder"), parentId as string | null | undefined)
+  );
+  handleCmd("update_bookmark", ({ id, title, url, refreshIcon, parentId }) =>
     updateBookmark(
       String(id),
       String(url),
       title as string | null | undefined,
-      Boolean(refreshIcon)
+      Boolean(refreshIcon),
+      parentId as string | null | undefined
     )
   );
   handleCmd("delete_bookmark", ({ id }) => deleteBookmark(String(id)));

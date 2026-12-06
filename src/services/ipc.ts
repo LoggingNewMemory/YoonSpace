@@ -505,12 +505,21 @@ export const ipc = {
   async addBookmark(
     url: string,
     title?: string,
-    candidateIconUrl?: string
+    candidateIconUrl?: string,
+    parentId?: string | null
   ): Promise<BookmarkItem> {
     return await invoke<BookmarkItem>("add_bookmark", {
       title: title || null,
       url,
       candidateIconUrl: candidateIconUrl || null,
+      parentId: parentId ?? null,
+    });
+  },
+
+  async addBookmarkFolder(title: string, parentId?: string | null): Promise<BookmarkItem> {
+    return await invoke<BookmarkItem>("add_bookmark_folder", {
+      title,
+      parentId: parentId ?? null,
     });
   },
 
@@ -518,13 +527,15 @@ export const ipc = {
     id: string,
     url: string,
     title?: string,
-    refreshIcon?: boolean
+    refreshIcon?: boolean,
+    parentId?: string | null
   ): Promise<BookmarkItem> {
     return await invoke<BookmarkItem>("update_bookmark", {
       id,
       title: title || null,
       url,
       refreshIcon: refreshIcon ?? false,
+      parentId,
     });
   },
 

@@ -105,6 +105,7 @@ Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.loc
 | `Ctrl + L` / `Cmd + L` | Focus address bar |
 | `Ctrl + T` / `Cmd + T` | New tab / Home |
 | `Ctrl + W` / `Cmd + W` | Close active tab |
+| `Ctrl + F` | Find |
 | `Ctrl + R` / `F5` | Reload (`Shift` to bypass cache) |
 | `Alt + Left` / `Alt + Right` | Back / Forward |
 | `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Zoom in / out / reset |

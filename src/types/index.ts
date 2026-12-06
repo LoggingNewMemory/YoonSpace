@@ -224,6 +224,8 @@ export interface VaultStats {
 
 export interface BookmarkItem {
   id: string;
+  type?: "bookmark" | "folder";
+  parent_id?: string | null;
   title: string;
   url: string;
   icon_url?: string;

@@ -332,16 +332,18 @@ export function listBookmarks(): BookmarkItem[] {
 export async function addBookmark(
   rawUrl: string,
   title?: string | null,
-  candidateIconUrl?: string | null
+  candidateIconUrl?: string | null,
+  parentId?: string | null
 ): Promise<BookmarkItem> {
   const normalized = rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
   const items = loadBookmarksRaw();
-  const existing = items.find((b) => b.url === normalized);
+  const existing = items.find((b) => (b.type ?? "bookmark") === "bookmark" && b.url === normalized);
   const now = Date.now();
   const resolved = await resolveSiteLogo(normalized, candidateIconUrl || undefined, title || undefined);
 
   if (existing) {
     if (title) existing.title = title;
+    if (parentId !== undefined) existing.parent_id = parentId;
     if (resolved?.data_url) {
       existing.icon_data_url = resolved.data_url;
       existing.icon_url = resolved.icon_url;
@@ -358,6 +360,8 @@ export async function addBookmark(
 
   const item: BookmarkItem = {
     id: crypto.randomUUID(),
+    type: "bookmark",
+    parent_id: parentId ?? null,
     title: (title && title.trim()) || fallbackTitle,
     url: normalized,
     icon_url: resolved?.icon_url || candidateIconUrl || undefined,
@@ -370,25 +374,48 @@ export async function addBookmark(
   return item;
 }
 
+export function addBookmarkFolder(title: string, parentId?: string | null): BookmarkItem {
+  const items = loadBookmarksRaw();
+  const now = Date.now();
+  const folder: BookmarkItem = {
+    id: crypto.randomUUID(),
+    type: "folder",
+    parent_id: parentId ?? null,
+    title: title.trim() || "New Folder",
+    url: "",
+    created_at: now,
+    updated_at: now,
+  };
+  items.push(folder);
+  saveBookmarksRaw(items);
+  return folder;
+}
+
 export async function updateBookmark(
   id: string,
   rawUrl: string,
   title?: string | null,
-  refreshIcon = false
+  refreshIcon = false,
+  parentId?: string | null
 ): Promise<BookmarkItem> {
-  const normalized = rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
   const items = loadBookmarksRaw();
   const item = items.find((b) => b.id === id);
   if (!item) throw new Error("Bookmark not found");
-  item.url = normalized;
   if (title !== undefined && title !== null && title.trim()) {
     item.title = title.trim();
   }
-  if (refreshIcon || !item.icon_data_url) {
-    const resolved = await resolveSiteLogo(normalized, item.icon_url, item.title, refreshIcon);
-    if (resolved) {
-      item.icon_data_url = resolved.data_url;
-      item.icon_url = resolved.icon_url;
+  if (parentId !== undefined) {
+    item.parent_id = parentId;
+  }
+  if ((item.type ?? "bookmark") === "bookmark") {
+    const normalized = rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
+    item.url = normalized;
+    if (refreshIcon || !item.icon_data_url) {
+      const resolved = await resolveSiteLogo(normalized, item.icon_url, item.title, refreshIcon);
+      if (resolved) {
+        item.icon_data_url = resolved.data_url;
+        item.icon_url = resolved.icon_url;
+      }
     }
   }
   item.updated_at = Date.now();
@@ -397,8 +424,19 @@ export async function updateBookmark(
 }
 
 export function deleteBookmark(id: string): void {
-  const items = loadBookmarksRaw().filter((b) => b.id !== id);
-  saveBookmarksRaw(items);
+  const items = loadBookmarksRaw();
+  const toDelete = new Set<string>([id]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const item of items) {
+      if (item.parent_id && toDelete.has(item.parent_id) && !toDelete.has(item.id)) {
+        toDelete.add(item.id);
+        changed = true;
+      }
+    }
+  }
+  saveBookmarksRaw(items.filter((b) => !toDelete.has(b.id)));
 }
 
 // ---------- History ----------

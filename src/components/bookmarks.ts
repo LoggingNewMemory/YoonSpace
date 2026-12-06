@@ -68,6 +68,7 @@ export function createBookmarksController(
   let searchQuery = "";
   let editingId: string | null = null;
   let isSubmittingCustom = false;
+  let currentFolderId: string | null = null;
 
   sidebar.innerHTML = `
     <!-- Header -->
@@ -82,15 +83,26 @@ export function createBookmarksController(
         </div>
       </div>
 
-      <button
-        type="button"
-        id="btn-close-bookmarks"
-        aria-label="Close Bookmarks"
-        title="Close Bookmarks"
-        class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none"
-      >
-        <span class="material-symbols-outlined text-[18px]">close</span>
-      </button>
+      <div class="flex items-center gap-1">
+        <button
+          type="button"
+          id="btn-new-bookmark-folder"
+          aria-label="New Folder"
+          title="New Folder"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none"
+        >
+          <span class="material-symbols-outlined text-[18px]">create_new_folder</span>
+        </button>
+        <button
+          type="button"
+          id="btn-close-bookmarks"
+          aria-label="Close Bookmarks"
+          title="Close Bookmarks"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none"
+        >
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
     </div>
 
     <!-- Scrollable Body -->
@@ -177,6 +189,12 @@ export function createBookmarksController(
 
   const countBadge = sidebar.querySelector("#bookmarks-header-count") as HTMLElement;
   const closeBtn = sidebar.querySelector("#btn-close-bookmarks") as HTMLButtonElement;
+  const newFolderBtn = sidebar.querySelector("#btn-new-bookmark-folder") as HTMLButtonElement | null;
+  newFolderBtn?.addEventListener("click", async () => {
+    const folder = await ipc.addBookmarkFolder("New Folder", currentFolderId);
+    editingId = folder.id;
+    await refresh();
+  });
   const currentSiteSection = sidebar.querySelector("#bookmarks-current-site-section") as HTMLElement;
   const currentSiteCard = sidebar.querySelector("#bookmarks-current-site-card") as HTMLElement;
   const customForm = sidebar.querySelector("#bookmarks-custom-form") as HTMLFormElement;
@@ -345,7 +363,38 @@ export function createBookmarksController(
             b.url.toLowerCase().includes(q) ||
             getDomain(b.url).includes(q)
         )
-      : bookmarks;
+      : bookmarks
+          .filter((b) => (b.parent_id ?? null) === currentFolderId)
+          .sort((a, b) => {
+            const aIsFolder = (a.type ?? "bookmark") === "folder" ? 0 : 1;
+            const bIsFolder = (b.type ?? "bookmark") === "folder" ? 0 : 1;
+            return aIsFolder - bIsFolder;
+          });
+
+    const currentFolder = currentFolderId
+      ? bookmarks.find((b) => b.id === currentFolderId && b.type === "folder")
+      : null;
+    if (currentFolderId && !currentFolder) {
+      currentFolderId = null;
+    }
+
+    const breadcrumbHtml =
+      !q && currentFolder
+        ? `
+        <div class="flex items-center gap-1.5 px-2 py-1.5 mb-2 rounded-lg bg-[#1d1d20] border border-[#2c2c32] text-xs">
+          <button
+            type="button"
+            id="btn-folder-back"
+            class="flex items-center gap-1 text-[#ffb59e] hover:text-white transition-colors cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+            <span>Bookmarks</span>
+          </button>
+          <span class="text-[#6b6967]">/</span>
+          <span class="font-semibold text-white truncate">${escapeHtml(currentFolder.title)}</span>
+        </div>
+      `
+        : "";
 
     if (bookmarks.length === 0) {
       listContainer.innerHTML = `
@@ -363,20 +412,88 @@ export function createBookmarksController(
     }
 
     if (filtered.length === 0) {
-      listContainer.innerHTML = `
-        <div class="py-6 text-center text-xs text-neutral-500">
-          No bookmarks match "${escapeHtml(searchQuery)}"
-        </div>
-      `;
+      listContainer.innerHTML =
+        breadcrumbHtml +
+        (q
+          ? `<div class="py-6 text-center text-xs text-neutral-500">No bookmarks match "${escapeHtml(searchQuery)}"</div>`
+          : `<div class="py-6 text-center text-xs text-neutral-500">This folder is empty</div>`);
+      listContainer.querySelector("#btn-folder-back")?.addEventListener("click", () => {
+        currentFolderId = currentFolder?.parent_id ?? null;
+        renderBookmarksList();
+      });
       return;
     }
 
-    listContainer.innerHTML = "";
+    listContainer.innerHTML = breadcrumbHtml;
+    listContainer.querySelector("#btn-folder-back")?.addEventListener("click", () => {
+      currentFolderId = currentFolder?.parent_id ?? null;
+      renderBookmarksList();
+    });
 
     for (const bm of filtered) {
       const card = document.createElement("div");
 
+      if (bm.type === "folder" && editingId !== bm.id) {
+        const childCount = bookmarks.filter((x) => (x.parent_id ?? null) === bm.id).length;
+        card.className =
+          "group flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#1a1a1d] hover:bg-[#222226] border border-[#2c2c30] hover:border-[#3c3c42] transition-all cursor-pointer";
+        card.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <div class="w-8 h-8 rounded-lg bg-[#28282b] flex items-center justify-center shrink-0 text-[#f85e2a] border border-[#35353c]">
+              <span class="material-symbols-outlined text-[18px]">folder</span>
+            </div>
+            <div class="flex flex-col min-w-0 flex-1">
+              <span class="text-xs font-semibold text-white truncate">${escapeHtml(bm.title)}</span>
+              <span class="text-[11px] text-[#8e8d91]">${childCount} ${childCount === 1 ? "item" : "items"}</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            <button type="button" class="btn-edit-bm w-6 h-6 rounded-md hover:bg-[#323238] text-[#8e8d91] hover:text-white flex items-center justify-center cursor-pointer" title="Rename folder">
+              <span class="material-symbols-outlined text-[15px]">edit</span>
+            </button>
+            <button type="button" class="btn-del-bm w-6 h-6 rounded-md hover:bg-[#323238] text-[#8e8d91] hover:text-[#ff5449] flex items-center justify-center cursor-pointer" title="Delete folder">
+              <span class="material-symbols-outlined text-[15px]">delete</span>
+            </button>
+          </div>
+        `;
+        card.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          card.classList.add("border-[#f85e2a]", "bg-[#2a2220]");
+        });
+        card.addEventListener("dragleave", () => {
+          card.classList.remove("border-[#f85e2a]", "bg-[#2a2220]");
+        });
+        card.addEventListener("drop", async (e) => {
+          e.preventDefault();
+          card.classList.remove("border-[#f85e2a]", "bg-[#2a2220]");
+          const draggedId = e.dataTransfer?.getData("text/plain");
+          if (!draggedId || draggedId === bm.id) return;
+          const dragged = bookmarks.find((x) => x.id === draggedId);
+          if (!dragged) return;
+          await ipc.updateBookmark(dragged.id, dragged.url, dragged.title, false, bm.id);
+          await refresh();
+        });
+        card.addEventListener("click", (e) => {
+          if ((e.target as HTMLElement).closest("button")) return;
+          currentFolderId = bm.id;
+          renderBookmarksList();
+        });
+        card.querySelector(".btn-edit-bm")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          editingId = bm.id;
+          renderBookmarksList();
+        });
+        card.querySelector(".btn-del-bm")?.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          await ipc.deleteBookmark(bm.id);
+          await refresh();
+        });
+        listContainer.appendChild(card);
+        continue;
+      }
+
       if (editingId === bm.id) {
+        const isFolder = (bm.type ?? "bookmark") === "folder";
         card.className = "p-3 rounded-xl bg-[#1e1e22] border border-[#f85e2a]/50 space-y-2.5";
         card.innerHTML = `
           <form class="bookmark-edit-form space-y-2">
@@ -384,9 +501,13 @@ export function createBookmarksController(
               type="text"
               class="edit-bm-title w-full px-2.5 py-1.5 rounded-lg bg-[#121214] border border-[#2c2c30] focus:border-[#f85e2a] outline-none text-xs text-white"
               value="${escapeHtml(bm.title)}"
-              placeholder="Bookmark name"
+              placeholder="${isFolder ? "Folder name" : "Bookmark name"}"
               required
             />
+            ${
+              isFolder
+                ? ""
+                : `
             <input
               type="text"
               class="edit-bm-url w-full px-2.5 py-1.5 rounded-lg bg-[#121214] border border-[#2c2c30] focus:border-[#f85e2a] outline-none text-xs text-white font-mono"
@@ -398,6 +519,8 @@ export function createBookmarksController(
               <input type="checkbox" class="edit-bm-refresh accent-[#f85e2a]" />
               <span>Re-detect &amp; refresh cached site logo</span>
             </label>
+            `
+            }
             <div class="flex items-center justify-end gap-1.5 pt-1">
               <button
                 type="button"
@@ -423,6 +546,17 @@ export function createBookmarksController(
         card.querySelector(".bookmark-edit-form")?.addEventListener("submit", async (e) => {
           e.preventDefault();
           const newTitle = (card.querySelector(".edit-bm-title") as HTMLInputElement).value.trim();
+          if (isFolder) {
+            if (!newTitle) return;
+            try {
+              await ipc.updateBookmark(bm.id, "", newTitle, false);
+              editingId = null;
+              await refresh();
+            } catch (err) {
+              console.error("Failed to rename folder:", err);
+            }
+            return;
+          }
           const newUrl = (card.querySelector(".edit-bm-url") as HTMLInputElement).value.trim();
           const refreshIcon = (card.querySelector(".edit-bm-refresh") as HTMLInputElement).checked;
           if (!newUrl) return;
@@ -444,6 +578,14 @@ export function createBookmarksController(
         card.className =
           "p-2.5 rounded-xl bg-[#1a1a1d] hover:bg-[#222227] border border-[#2c2c30] hover:border-[#3e3e46] transition-all flex items-center justify-between gap-2.5 group cursor-pointer shadow-sm";
         card.title = `${bm.title}\n${bm.url}`;
+        card.draggable = true;
+        card.addEventListener("dragstart", (e) => {
+          e.dataTransfer?.setData("text/plain", bm.id);
+          card.classList.add("opacity-50");
+        });
+        card.addEventListener("dragend", () => {
+          card.classList.remove("opacity-50");
+        });
 
         card.innerHTML = `
           <div class="flex items-center gap-2.5 min-w-0 flex-1">
@@ -472,6 +614,23 @@ export function createBookmarksController(
           </div>
         `;
 
+        card.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          card.classList.add("border-[#f85e2a]", "bg-[#2a2220]");
+        });
+        card.addEventListener("dragleave", () => {
+          card.classList.remove("border-[#f85e2a]", "bg-[#2a2220]");
+        });
+        card.addEventListener("drop", async (e) => {
+          e.preventDefault();
+          card.classList.remove("border-[#f85e2a]", "bg-[#2a2220]");
+          const draggedId = e.dataTransfer?.getData("text/plain");
+          if (!draggedId || draggedId === bm.id) return;
+          const dragged = bookmarks.find((x) => x.id === draggedId);
+          if (!dragged) return;
+          await ipc.updateBookmark(dragged.id, dragged.url, dragged.title, false, bm.id);
+          await refresh();
+        });
         card.addEventListener("click", (e) => {
           const target = e.target as HTMLElement;
           if (target.closest(".btn-edit-bm, .btn-delete-bm")) return;
@@ -650,11 +809,68 @@ export function createWelcomeBookmarksSection(
 
         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
           ${bookmarks
+            .filter((b) => (b.parent_id ?? null) === null)
+            .sort((a, b) => {
+              const af = (a.type ?? "bookmark") === "folder" ? 0 : 1;
+              const bf = (b.type ?? "bookmark") === "folder" ? 0 : 1;
+              return af - bf;
+            })
             .map((bm) => {
+              if ((bm.type ?? "bookmark") === "folder") {
+                const count = bookmarks.filter((x) => (x.parent_id ?? null) === bm.id).length;
+                return `
+                  <div class="welcome-folder-wrapper contents">
+                    <button
+                      type="button"
+                      data-folder-id="${escapeHtml(bm.id)}"
+                      title="${escapeHtml(bm.title)} (${count} items)"
+                      class="welcome-folder-card w-full flex items-center gap-2.5 p-2.5 rounded-xl bg-[#202020] hover:bg-[#2a2a2e] border border-[#353535]/50 hover:border-[#f85e2a]/50 transition-all cursor-pointer text-left group shadow-sm min-w-0"
+                    >
+                      <div class="w-7 h-7 rounded-lg bg-[#28282b] flex items-center justify-center shrink-0 text-[#f85e2a]">
+                        <span class="material-symbols-outlined text-[16px]">folder</span>
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-xs font-semibold text-[#e5e2e1] group-hover:text-white truncate">${escapeHtml(bm.title)}</div>
+                      </div>
+                      <span class="material-symbols-outlined text-[16px] text-[#8e8d91] shrink-0">keyboard_arrow_down</span>
+                    </button>
+                    <div
+                      data-folder-menu="${escapeHtml(bm.id)}"
+                      class="hidden col-span-full rounded-xl bg-[#171718] border border-[#2e2e30] shadow-xl p-2"
+                    >
+                      ${
+                        count === 0
+                          ? `<div class="px-2.5 py-3 text-[11px] text-[#8e8d91] text-center">Empty folder</div>`
+                          : `<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                              ${bookmarks
+                                .filter((x) => (x.parent_id ?? null) === bm.id && (x.type ?? "bookmark") === "bookmark")
+                                .map((child) => {
+                                  const childLogo = child.icon_data_url || getCachedFaviconSync(child.url);
+                                  return `
+                                    <button
+                                      type="button"
+                                      data-bm-url="${escapeHtml(child.url)}"
+                                      data-bm-title="${escapeHtml(child.title)}"
+                                      class="welcome-folder-item flex items-center gap-2.5 p-2.5 rounded-xl bg-[#202020] hover:bg-[#2a2a2e] border border-[#353535]/50 hover:border-[#f85e2a]/50 text-left transition-all cursor-pointer min-w-0"
+                                    >
+                                      ${renderSiteLogoHtml(child.url, childLogo, "w-7 h-7", "16px")}
+                                      <span class="text-xs font-semibold text-[#e5e2e1] truncate flex-1">${escapeHtml(child.title)}</span>
+                                    </button>
+                                  `;
+                                })
+                                .join("")}
+                            </div>`
+                      }
+                    </div>
+                  </div>
+                `;
+              }
               const cachedLogo = bm.icon_data_url || getCachedFaviconSync(bm.url);
               return `
                 <button
                   type="button"
+                  draggable="true"
+                  data-bm-id="${escapeHtml(bm.id)}"
                   data-bm-url="${escapeHtml(bm.url)}"
                   data-bm-title="${escapeHtml(bm.title)}"
                   title="${escapeHtml(bm.title)} (${escapeHtml(bm.url)})"
@@ -676,7 +892,7 @@ export function createWelcomeBookmarksSection(
       onOpenBookmarksDrawer();
     });
 
-    section.querySelectorAll(".welcome-bookmark-card").forEach((card) => {
+    section.querySelectorAll(".welcome-bookmark-card, .welcome-folder-item").forEach((card) => {
       card.addEventListener("click", () => {
         const url = card.getAttribute("data-bm-url");
         const title = card.getAttribute("data-bm-title") || undefined;
@@ -684,6 +900,54 @@ export function createWelcomeBookmarksSection(
           onOpenBookmark(url, title);
         }
       });
+    });
+
+    section.querySelectorAll(".welcome-bookmark-card").forEach((card) => {
+      card.addEventListener("dragstart", (e) => {
+        const id = card.getAttribute("data-bm-id");
+        if (id) {
+          (e as DragEvent).dataTransfer?.setData("text/plain", id);
+          card.classList.add("opacity-50");
+        }
+      });
+      card.addEventListener("dragend", () => {
+        card.classList.remove("opacity-50");
+      });
+    });
+
+    section.querySelectorAll(".welcome-folder-card").forEach((btn) => {
+      btn.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        btn.classList.add("border-[#f85e2a]", "bg-[#2a2220]");
+      });
+      btn.addEventListener("dragleave", () => {
+        btn.classList.remove("border-[#f85e2a]", "bg-[#2a2220]");
+      });
+      btn.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        btn.classList.remove("border-[#f85e2a]", "bg-[#2a2220]");
+        const folderId = btn.getAttribute("data-folder-id");
+        const draggedId = (e as DragEvent).dataTransfer?.getData("text/plain");
+        if (!folderId || !draggedId || draggedId === folderId) return;
+        const dragged = bookmarks.find((x) => x.id === draggedId);
+        if (!dragged) return;
+        await ipc.updateBookmark(dragged.id, dragged.url, dragged.title, false, folderId);
+        const updated = await ipc.listBookmarks();
+        render(updated);
+      });
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const folderId = btn.getAttribute("data-folder-id");
+        const menu = section.querySelector(`[data-folder-menu="${folderId}"]`);
+        section.querySelectorAll("[data-folder-menu]").forEach((m) => {
+          if (m !== menu) m.classList.add("hidden");
+        });
+        menu?.classList.toggle("hidden");
+      });
+    });
+
+    document.addEventListener("click", () => {
+      section.querySelectorAll("[data-folder-menu]").forEach((m) => m.classList.add("hidden"));
     });
   };
 
