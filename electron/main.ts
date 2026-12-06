@@ -27,6 +27,8 @@ import type {
 } from "../src/types";
 import {
   closeSitePermissionsPopover,
+  attachPermissionHandlersToSession,
+  clearEphemeralPermissions,
   getAllSitePermissions,
   initPermissionHandlers,
   openSitePermissionsPopover,
@@ -34,8 +36,10 @@ import {
   updateSitePermission,
 } from "./permissions";
 import {
+  attachDownloadHandlerToSession,
   cancelDownload,
   clearDownloads,
+  clearEphemeralDownloads,
   getDownloads,
   initDownloadHandler,
   openDownloadDir,
@@ -219,11 +223,29 @@ function configureSessionHeaders(
   ses: Electron.Session,
   cleanUa: string,
   chromeMajor: string,
-  chromeFull: string
+  chromeFull: string,
+  isForbidden = false
 ): void {
   ses.setUserAgent(cleanUa);
   ses.webRequest.onBeforeSendHeaders({ urls: ["*://*/*"] }, (details, callback) => {
     const headers = { ...details.requestHeaders };
+
+    if (isForbidden) {
+      delete headers["X-Client-Data"];
+      const refHeaderKey = Object.keys(headers).find((k) => k.toLowerCase() === "referer");
+      if (refHeaderKey && headers[refHeaderKey]) {
+        try {
+          const refUrl = new URL(headers[refHeaderKey]);
+          const reqUrl = new URL(details.url);
+          if (refUrl.origin !== reqUrl.origin) {
+            headers[refHeaderKey] = `${refUrl.origin}/`;
+          }
+        } catch {
+          delete headers[refHeaderKey];
+        }
+      }
+    }
+
     const isGoogleAuth =
       isGoogleAuthUrl(details.url) ||
       Boolean(details.referrer && isGoogleAuthUrl(details.referrer));
@@ -257,15 +279,13 @@ function getForbiddenSession(): Electron.Session {
   const ses = session.fromPartition(FORBIDDEN_PARTITION);
   if (!forbiddenSessionInitialized) {
     forbiddenSessionInitialized = true;
+    ses.setSpellCheckerEnabled(false);
     if (cachedCleanUa) {
-      configureSessionHeaders(ses, cachedCleanUa, cachedChromeMajor, cachedChromeFull);
+      configureSessionHeaders(ses, cachedCleanUa, cachedChromeMajor, cachedChromeFull, true);
     }
     attachShieldToSession(ses);
-    // Never persist permissions or cookies in Forbidden Mode
-    ses.setPermissionCheckHandler(() => false);
-    ses.setPermissionRequestHandler((_wc, _permission, callback) => {
-      callback(false);
-    });
+    attachDownloadHandlerToSession(ses, true);
+    attachPermissionHandlersToSession(ses, true);
   }
   return ses;
 }
@@ -427,9 +447,14 @@ function registerIpcHandlers(): void {
     const next = Boolean(enabled);
     forbiddenModeActive = next;
     if (next) {
-      getForbiddenSession();
+      if (loadConfig().empty_domain ?? true) {
+        getForbiddenSession();
+        await wipeForbiddenSession();
+      }
     } else {
       closeAllTabs();
+      clearEphemeralDownloads();
+      clearEphemeralPermissions();
       await wipeForbiddenSession();
     }
     return forbiddenModeActive;

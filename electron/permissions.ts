@@ -486,6 +486,44 @@ interface PendingPermissionRequest {
   typesKey: string;
   callbacks: Array<(granted: boolean) => void>;
   cleanupFns: Array<() => void>;
+  ephemeral?: boolean;
+}
+
+const ephemeralPermissions = new Map<
+  string,
+  Partial<Record<SitePermissionType, SitePermissionDecision>>
+>();
+const attachedPermissionSessions = new WeakSet<Electron.Session>();
+
+function getEphemeralPermissionsForOrigin(
+  origin: string
+): Partial<Record<SitePermissionType, SitePermissionDecision>> {
+  return ephemeralPermissions.get(origin) ?? {};
+}
+
+function setEphemeralPermission(
+  origin: string,
+  type: SitePermissionType,
+  decision: SitePermissionDecision
+): void {
+  const prev = ephemeralPermissions.get(origin) ?? {};
+  ephemeralPermissions.set(origin, { ...prev, [type]: decision });
+}
+
+export function clearEphemeralPermissions(): void {
+  ephemeralPermissions.clear();
+  for (let i = promptQueue.length - 1; i >= 0; i--) {
+    if (promptQueue[i].ephemeral) {
+      const removed = promptQueue.splice(i, 1)[0];
+      resolvePendingItem(removed, false);
+    }
+  }
+  if (activePrompt?.ephemeral) {
+    const req = activePrompt;
+    activePrompt = null;
+    resolvePendingItem(req, false);
+    showNextPrompt();
+  }
 }
 
 const promptQueue: PendingPermissionRequest[] = [];
@@ -590,7 +628,8 @@ function enqueuePermissionPrompt(
   webContents: WebContents,
   origin: string,
   types: SitePermissionType[],
-  callback: (granted: boolean) => void
+  callback: (granted: boolean) => void,
+  ephemeral = false
 ): void {
   const sorted = [...new Set(types)].sort();
   const typesKey = sorted.join(",");
@@ -625,6 +664,7 @@ function enqueuePermissionPrompt(
     typesKey,
     callbacks: [callback],
     cleanupFns: [],
+    ephemeral,
   };
 
   const onDestroyed = () => cancelRequestById(item);
@@ -1048,11 +1088,12 @@ function notifyPermissionsChanged(map: SitePermissionsMap): void {
 
 let initialized = false;
 
-export function initPermissionHandlers(): void {
-  if (initialized) return;
-  initialized = true;
-
-  const ses = session.defaultSession;
+export function attachPermissionHandlersToSession(
+  ses: Electron.Session,
+  ephemeral = false
+): void {
+  if (attachedPermissionSessions.has(ses)) return;
+  attachedPermissionSessions.add(ses);
 
   ses.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
     if (isInternalWebContents(webContents)) {
@@ -1072,7 +1113,9 @@ export function initPermissionHandlers(): void {
         : null);
     if (!origin) return false;
 
-    const stored = getSitePermissionsForOrigin(origin);
+    const stored = ephemeral
+      ? getEphemeralPermissionsForOrigin(origin)
+      : getSitePermissionsForOrigin(origin);
     // Default is "ask" -> check handler returns false unless explicitly "allow"
     return mapped.every((t) => stored[t] === "allow");
   });
@@ -1102,7 +1145,9 @@ export function initPermissionHandlers(): void {
       return;
     }
 
-    const stored = getSitePermissionsForOrigin(origin);
+    const stored = ephemeral
+      ? getEphemeralPermissionsForOrigin(origin)
+      : getSitePermissionsForOrigin(origin);
     if (mapped.some((t) => stored[t] === "block")) {
       callback(false);
       return;
@@ -1112,10 +1157,17 @@ export function initPermissionHandlers(): void {
       return;
     }
 
-    enqueuePermissionPrompt(webContents, origin, mapped, callback);
+    enqueuePermissionPrompt(webContents, origin, mapped, callback, ephemeral);
   });
 
   ses.setDevicePermissionHandler(() => false);
+}
+
+export function initPermissionHandlers(): void {
+  if (initialized) return;
+  initialized = true;
+
+  attachPermissionHandlersToSession(session.defaultSession, false);
 
   ipcMain.on(
     "yoonspace:permission-prompt-action",
@@ -1126,12 +1178,19 @@ export function initPermissionHandlers(): void {
 
       const action = payload?.action || "dismiss";
       if (action === "allow" || action === "block") {
-        let updated = loadSitePermissions();
-        for (const t of req.types) {
-          updated = setSitePermission(req.origin, t, action);
+        if (req.ephemeral) {
+          for (const t of req.types) {
+            setEphemeralPermission(req.origin, t, action);
+          }
+          resolvePendingItem(req, action === "allow");
+        } else {
+          let updated = loadSitePermissions();
+          for (const t of req.types) {
+            updated = setSitePermission(req.origin, t, action);
+          }
+          notifyPermissionsChanged(updated);
+          resolvePendingItem(req, action === "allow");
         }
-        notifyPermissionsChanged(updated);
-        resolvePendingItem(req, action === "allow");
       } else {
         // Dismiss without saving "block" so it can ask again next time
         resolvePendingItem(req, false);

@@ -64,16 +64,24 @@ function loadDownloadsHistory(): void {
 
 function persistDownloadsHistory(): void {
   try {
-    const list = Array.from(downloads.values()).sort((a, b) => b.created_at - a.created_at);
+    const list = Array.from(downloads.values())
+      .filter((item) => !ephemeralDownloadIds.has(item.id))
+      .sort((a, b) => b.created_at - a.created_at);
     fs.writeFileSync(getDownloadsHistoryPath(), JSON.stringify(list.slice(0, 200), null, 2), "utf-8");
   } catch {
     // ignore
   }
 }
 
-export function initDownloadHandler(): void {
-  loadDownloadsHistory();
-  const ses = session.defaultSession;
+const attachedDownloadSessions = new WeakSet<Electron.Session>();
+const ephemeralDownloadIds = new Set<string>();
+
+export function attachDownloadHandlerToSession(
+  ses: Electron.Session,
+  ephemeral = false
+): void {
+  if (attachedDownloadSessions.has(ses)) return;
+  attachedDownloadSessions.add(ses);
 
   ses.on("will-download", (_event, item) => {
     const cfg = loadConfig();
@@ -117,6 +125,9 @@ export function initDownloadHandler(): void {
       created_at: Date.now(),
     };
     downloads.set(id, record);
+    if (ephemeral) {
+      ephemeralDownloadIds.add(id);
+    }
     activeHandles.set(id, item);
     emitToUI("download-started", { ...record });
 
@@ -155,9 +166,34 @@ export function initDownloadHandler(): void {
         record.error = `Download ${state}`;
         emitToUI("download-failed", { ...record });
       }
-      persistDownloadsHistory();
+      if (!ephemeral) {
+        persistDownloadsHistory();
+      }
     });
   });
+}
+
+export function initDownloadHandler(): void {
+  loadDownloadsHistory();
+  attachDownloadHandlerToSession(session.defaultSession, false);
+}
+
+export function clearEphemeralDownloads(): void {
+  if (ephemeralDownloadIds.size === 0) return;
+  for (const id of ephemeralDownloadIds) {
+    const handle = activeHandles.get(id);
+    if (handle) {
+      try {
+        handle.cancel();
+      } catch {
+        // ignore
+      }
+      activeHandles.delete(id);
+    }
+    downloads.delete(id);
+  }
+  ephemeralDownloadIds.clear();
+  emitToUI("downloads-cleared", {});
 }
 
 export function getDownloads(): DownloadItem[] {
