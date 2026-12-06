@@ -170,17 +170,34 @@ export function createSettingsPage(
           </div>
         </div>
 
-        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-          <div class="max-w-xl">
-            <div class="text-sm font-semibold text-[#e5e2e1]">Disable Forbidden Mode Entry Animation</div>
-            <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
-              Are you kidding me? This is so cool tho
-            </p>
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col gap-5 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="max-w-xl">
+              <div class="text-sm font-semibold text-[#e5e2e1]">Disable Forbidden Mode Entry Animation</div>
+              <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+                Are you kidding me? This is so cool tho
+              </p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input type="checkbox" id="settings-disable-forbidden-anim" class="sr-only peer" />
+              <div class="w-11 h-6 bg-[#2a2a30] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#a855f7]"></div>
+            </label>
           </div>
-          <label class="relative inline-flex items-center cursor-pointer shrink-0">
-            <input type="checkbox" id="settings-disable-forbidden-anim" class="sr-only peer" />
-            <div class="w-11 h-6 bg-[#2a2a30] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#a855f7]"></div>
-          </label>
+
+          <div class="h-px bg-[#26262b] w-full"></div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="max-w-xl">
+              <div class="text-sm font-semibold text-[#e5e2e1]">Empty Domain</div>
+              <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+                You will start without your signed accounts
+              </p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input type="checkbox" id="settings-empty-domain" class="sr-only peer" />
+              <div class="w-11 h-6 bg-[#2a2a30] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#a855f7]"></div>
+            </label>
+          </div>
         </div>
       </section>
 
@@ -800,6 +817,7 @@ export function createSettingsPage(
   // History Settings Elements
   const historyEnabledInput = container.querySelector("#settings-history-enabled") as HTMLInputElement | null;
   const disableForbiddenAnimInput = container.querySelector("#settings-disable-forbidden-anim") as HTMLInputElement | null;
+  const emptyDomainInput = container.querySelector("#settings-empty-domain") as HTMLInputElement | null;
   const historyRetentionDropdown = container.querySelector("#settings-history-retention-dropdown") as HTMLElement | null;
   const historyRetentionBtn = container.querySelector("#settings-history-retention-btn") as HTMLButtonElement | null;
   const historyRetentionLabel = container.querySelector("#settings-history-retention-label") as HTMLElement | null;
@@ -1086,6 +1104,9 @@ export function createSettingsPage(
     if (disableForbiddenAnimInput) {
       disableForbiddenAnimInput.checked = Boolean(config.disable_forbidden_animation);
     }
+    if (emptyDomainInput) {
+      emptyDomainInput.checked = config.empty_domain ?? true;
+    }
     renderHistoryRetention(config.history_settings?.retention_days ?? 90);
     renderClearHistoryRange(selectedClearRange);
   }
@@ -1361,9 +1382,15 @@ export function createSettingsPage(
     onConfigUpdated(config);
   });
 
-  // Forbidden Mode Animation Toggle
+  // Forbidden Mode Settings
   disableForbiddenAnimInput?.addEventListener("change", async () => {
     config.disable_forbidden_animation = disableForbiddenAnimInput.checked;
+    await ipc.updateAppConfig(config);
+    onConfigUpdated(config);
+  });
+
+  emptyDomainInput?.addEventListener("change", async () => {
+    config.empty_domain = emptyDomainInput.checked;
     await ipc.updateAppConfig(config);
     onConfigUpdated(config);
   });

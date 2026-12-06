@@ -130,7 +130,7 @@ export const ipc = {
           url,
           bounds,
           zoom: zoom ?? null,
-          is_forbidden: Boolean(isForbidden),
+          ...(isForbidden !== undefined ? { is_forbidden: isForbidden } : {}),
         },
       });
     } catch (e) {
@@ -157,7 +157,7 @@ export const ipc = {
           bounds,
           left_zoom: leftZoom ?? null,
           right_zoom: rightZoom ?? null,
-          is_forbidden: Boolean(isForbidden),
+          ...(isForbidden !== undefined ? { is_forbidden: isForbidden } : {}),
         },
       });
     } catch (e) {

@@ -397,7 +397,9 @@ function registerIpcHandlers(): void {
       zoom?: number | null;
       is_forbidden?: boolean;
     };
-    spawnSingleView(r.url, r.bounds, r.tab_id, r.zoom, Boolean(r.is_forbidden ?? forbiddenModeActive));
+    const useForbiddenPartition =
+      Boolean(r.is_forbidden ?? forbiddenModeActive) && (loadConfig().empty_domain ?? true);
+    spawnSingleView(r.url, r.bounds, r.tab_id, r.zoom, useForbiddenPartition);
   });
   handleCmd("spawn_split", ({ req }) => {
     const r = req as {
@@ -409,6 +411,8 @@ function registerIpcHandlers(): void {
       right_zoom?: number | null;
       is_forbidden?: boolean;
     };
+    const useForbiddenPartition =
+      Boolean(r.is_forbidden ?? forbiddenModeActive) && (loadConfig().empty_domain ?? true);
     spawnSplit(
       r.left_url,
       r.right_url,
@@ -416,7 +420,7 @@ function registerIpcHandlers(): void {
       r.tab_id,
       r.left_zoom,
       r.right_zoom,
-      Boolean(r.is_forbidden ?? forbiddenModeActive)
+      useForbiddenPartition
     );
   });
   handleCmd("set_forbidden_mode", async ({ enabled }) => {

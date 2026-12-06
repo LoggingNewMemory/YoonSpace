@@ -98,6 +98,7 @@ export interface AppConfig {
   default_zoom?: number;
   ui_scale?: number;
   disable_forbidden_animation?: boolean;
+  empty_domain?: boolean;
 }
 
 export interface HistorySettings {
