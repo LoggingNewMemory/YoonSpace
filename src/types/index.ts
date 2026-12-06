@@ -86,7 +86,13 @@ export interface DownloadItem {
   error?: string;
 }
 
-export type ForbiddenAnimationStyle = "default" | "nekopara";
+export type ForbiddenAnimationStyle =
+  | "default"
+  | "nekopara"
+  | "blue_archive"
+  | "arknights"
+  | "arknights_endfield"
+  | "zzz";
 
 export interface AppConfig {
   active_search_engine: string;

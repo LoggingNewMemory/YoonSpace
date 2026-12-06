@@ -21,7 +21,10 @@ import { createDock, type DockController } from "./components/dock";
 import { createWebBar, type WebBarController } from "./components/web_bar";
 import { createWelcomeScreen, type WelcomeScreenElement } from "./components/welcome";
 import { createForbiddenHome, type ForbiddenHomeElement } from "./components/forbidden_home";
-import { playForbiddenAnimationById } from "./components/forbidden_animations_registry";
+import {
+  playForbiddenAnimationById,
+  resolveForbiddenAnimationStyle,
+} from "./components/forbidden_animations_registry";
 import { createSplitPresetsSection } from "./components/split_presets";
 import type {
   AppConfig,
@@ -376,11 +379,7 @@ async function setForbiddenMode(enabled: boolean) {
   const backendSync = ipc.setForbiddenMode(enabled);
 
   try {
-    const animStyle =
-      currentConfig.forbidden_animation === "nekopara" ||
-      currentConfig.nekopara_forbidden_animation
-        ? "nekopara"
-        : currentConfig.forbidden_animation || "default";
+    const animStyle = resolveForbiddenAnimationStyle(currentConfig);
     await playForbiddenAnimationById(
       animStyle,
       enabled,

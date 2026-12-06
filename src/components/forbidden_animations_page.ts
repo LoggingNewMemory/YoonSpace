@@ -19,6 +19,7 @@ import type { AppConfig, ForbiddenAnimationStyle } from "../types";
 import {
   FORBIDDEN_ANIMATIONS,
   playForbiddenAnimationById,
+  resolveForbiddenAnimationStyle,
 } from "./forbidden_animations_registry";
 
 export interface ForbiddenAnimationsPageController {
@@ -46,12 +47,8 @@ export function createForbiddenAnimationsPage(
   let isPreviewing = false;
   let searchQuery = "";
 
-  const getSelectedStyle = (): ForbiddenAnimationStyle => {
-    if (config.forbidden_animation === "nekopara" || config.nekopara_forbidden_animation) {
-      return "nekopara";
-    }
-    return config.forbidden_animation || "default";
-  };
+  const getSelectedStyle = (): ForbiddenAnimationStyle =>
+    resolveForbiddenAnimationStyle(config);
 
   container.innerHTML = `
     <div class="max-w-4xl mx-auto px-6 py-8 pb-20 space-y-6">
@@ -143,22 +140,20 @@ export function createForbiddenAnimationsPage(
     gridEl.innerHTML = filtered
       .map((opt) => {
         const isSelected = opt.id === selected;
-        const borderClass = isSelected
-          ? opt.id === "nekopara"
-            ? "border-[#f472b6] shadow-[0_0_24px_rgba(244,114,182,0.18)]"
-            : "border-[#a855f7] shadow-[0_0_24px_rgba(168,85,247,0.18)]"
-          : "border-[#28282e] hover:border-[#3c3c46]";
+        const borderClass = isSelected ? "" : "border-[#28282e] hover:border-[#3c3c46]";
+        const cardStyle = isSelected
+          ? `content-visibility: auto; contain-intrinsic-size: 260px; border-color: ${opt.accentHex}; box-shadow: 0 0 24px ${opt.accentHex}30;`
+          : "content-visibility: auto; contain-intrinsic-size: 260px;";
 
         const selectBtnClass = isSelected
-          ? opt.id === "nekopara"
-            ? "bg-[#f472b6] text-[#280718] font-bold"
-            : "bg-[#a855f7] text-[#140524] font-bold"
+          ? "text-[#09090d] font-bold"
           : "bg-[#222228] hover:bg-[#2c2c34] text-[#e5e2e1] font-semibold border border-[#34343f]";
+        const selectBtnStyle = isSelected ? `background-color: ${opt.accentHex};` : "";
 
         return `
           <div
             data-anim-card="${opt.id}"
-            style="content-visibility: auto; contain-intrinsic-size: 260px;"
+            style="${cardStyle}"
             class="bg-[#18181b] border ${borderClass} rounded-2xl p-4 flex flex-col gap-3.5 transition-all cursor-pointer"
           >
             ${opt.previewHtml}
@@ -178,6 +173,7 @@ export function createForbiddenAnimationsPage(
               <button
                 type="button"
                 data-select-anim="${opt.id}"
+                style="${selectBtnStyle}"
                 class="flex-1 py-2 px-3 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${selectBtnClass}"
               >
                 <span class="material-symbols-outlined text-[16px]">${isSelected ? "check_circle" : "radio_button_unchecked"}</span>

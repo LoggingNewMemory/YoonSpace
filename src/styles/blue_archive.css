@@ -1,0 +1,607 @@
+/* YoonSpace — Blue Archive (SCHALE / Shittim Chest) Forbidden Mode Transition */
+/* Note: Always use composite `transform:` (never mix standalone translate/rotate/scale). */
+
+.ba-root {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+.ba-backdrop {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.ba-enter .ba-backdrop {
+  animation: ba-backdrop-enter 1480ms linear forwards;
+}
+
+.ba-exit .ba-backdrop {
+  animation: ba-backdrop-exit 1320ms linear forwards;
+}
+
+.ba-bg-base {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(56, 189, 248, 0.36) 0%, rgba(18, 138, 250, 0.14) 48%, transparent 78%),
+    linear-gradient(135deg, #0b1c36 0%, #0f2f5c 48%, #09182e 100%);
+}
+
+.ba-exit .ba-bg-base {
+  background:
+    radial-gradient(circle at 50% 50%, #ffffff 0%, #e0f2fe 44%, #bae6fd 100%);
+}
+
+/* 3★ SSR purple-pink holographic transformation on Enter */
+.ba-bg-ssr {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(244, 114, 182, 0.42) 0%, rgba(168, 85, 247, 0.32) 42%, rgba(15, 10, 34, 0.96) 82%),
+    linear-gradient(128deg, #1b0e36 0%, #3b1764 46%, #4c174b 74%, #111936 100%);
+}
+
+.ba-enter .ba-bg-ssr {
+  animation: ba-ssr-shift 1480ms ease-out forwards;
+}
+
+.ba-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(224, 242, 254, 0.11) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(224, 242, 254, 0.11) 1px, transparent 1px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.35) 1.2px, transparent 1.2px);
+  background-size: 56px 56px, 56px 56px, 56px 56px;
+}
+
+.ba-exit .ba-grid {
+  background-image:
+    linear-gradient(to right, rgba(18, 138, 250, 0.13) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(18, 138, 250, 0.13) 1px, transparent 1px),
+    radial-gradient(circle, rgba(18, 138, 250, 0.35) 1.3px, transparent 1.3px);
+}
+
+.ba-diag-sheen {
+  position: absolute;
+  top: -15%;
+  bottom: -15%;
+  left: -30%;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 48%,
+    rgba(244, 114, 182, 0.35) 56%,
+    transparent 100%
+  );
+  transform: translateX(-120%) skewX(-18deg);
+}
+
+.ba-enter .ba-diag-sheen {
+  animation: ba-sheen-sweep 760ms cubic-bezier(0.22, 1, 0.36, 1) 410ms forwards;
+}
+
+.ba-exit .ba-diag-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 100%
+  );
+  animation: ba-sheen-sweep 700ms cubic-bezier(0.22, 1, 0.36, 1) 260ms forwards;
+}
+
+/* Skewed Kivotos wipe ribbons — oversized width prevents exposed corners */
+.ba-ribbons {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.ba-ribbon {
+  position: absolute;
+  top: -12%;
+  bottom: -12%;
+  left: -40%;
+  width: 180%;
+  transform: translateX(100%) skewX(-18deg);
+  will-change: transform;
+}
+
+.ba-ribbon-1 {
+  background: #0b254a;
+}
+
+.ba-ribbon-2 {
+  background: #128afa;
+}
+
+.ba-ribbon-3 {
+  background: #e0f2fe;
+}
+
+.ba-ribbon-4 {
+  background: linear-gradient(90deg, #128afa 0%, #38bdf8 50%, #c084fc 100%);
+}
+
+.ba-enter .ba-ribbon-1 {
+  animation: ba-ribbon-enter 1480ms cubic-bezier(0.65, 0, 0.2, 1) 0ms forwards;
+}
+
+.ba-enter .ba-ribbon-2 {
+  animation: ba-ribbon-enter 1480ms cubic-bezier(0.65, 0, 0.2, 1) 45ms forwards;
+}
+
+.ba-enter .ba-ribbon-3 {
+  height: 124%;
+  width: 24%;
+  left: 38%;
+  opacity: 0;
+  background: rgba(255, 255, 255, 0.88);
+  animation: ba-ribbon-flash-pass 520ms cubic-bezier(0.2, 0.85, 0.25, 1) 90ms both;
+}
+
+.ba-enter .ba-ribbon-4 {
+  width: 34%;
+  left: 32%;
+  opacity: 0;
+  background: linear-gradient(90deg, rgba(244, 114, 182, 0.9), rgba(192, 132, 252, 0.95), rgba(56, 189, 248, 0.8));
+  animation: ba-ribbon-flash-pass 540ms cubic-bezier(0.2, 0.85, 0.25, 1) 960ms both;
+}
+
+.ba-exit .ba-ribbon-1 {
+  background: #128afa;
+  animation: ba-ribbon-exit 1320ms cubic-bezier(0.65, 0, 0.2, 1) 0ms forwards;
+}
+
+.ba-exit .ba-ribbon-2 {
+  background: #f0f9ff;
+  animation: ba-ribbon-exit 1320ms cubic-bezier(0.65, 0, 0.2, 1) 45ms forwards;
+}
+
+.ba-exit .ba-ribbon-3 {
+  width: 22%;
+  left: 39%;
+  opacity: 0;
+  background: #38bdf8;
+  animation: ba-ribbon-flash-pass 460ms cubic-bezier(0.2, 0.85, 0.25, 1) 70ms both;
+}
+
+.ba-exit .ba-ribbon-4 {
+  display: none;
+}
+
+.ba-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Rotating Arona / SCHALE halo */
+.ba-halo-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(56vh, 430px);
+  height: min(56vh, 430px);
+  transform: translate(-50%, -50%) scale(0.5);
+  opacity: 0;
+  color: #38bdf8;
+}
+
+.ba-enter .ba-halo-wrap {
+  animation: ba-halo-enter 1480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ba-exit .ba-halo-wrap {
+  color: #128afa;
+  animation: ba-halo-exit 1320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ba-halo-glow {
+  position: absolute;
+  inset: 14%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, currentColor 0%, transparent 68%);
+  opacity: 0.26;
+  filter: blur(18px);
+}
+
+.ba-halo-svg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 18px currentColor);
+}
+
+.ba-halo-spin-cw {
+  transform-origin: 200px 200px;
+  animation: ba-spin-cw 8s linear infinite;
+}
+
+.ba-halo-spin-ccw {
+  transform-origin: 200px 200px;
+  animation: ba-spin-ccw 11s linear infinite;
+}
+
+/* 3★ Pink/White optical flash on Enter */
+.ba-flash-burst {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, #ffffff 0%, #f5d0fe 32%, #f472b6 62%, transparent 88%);
+}
+
+.ba-enter .ba-flash-burst {
+  animation: ba-flash 420ms ease-out 470ms forwards;
+}
+
+.ba-exit .ba-flash-burst {
+  background: radial-gradient(circle at 50% 50%, #ffffff 0%, #bae6fd 50%, transparent 85%);
+  animation: ba-flash 360ms ease-out 300ms forwards;
+}
+
+/* Corner tactical SCHALE blueprint labels */
+.ba-hud {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, "JetBrains Mono", "Fira Code", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: rgba(240, 249, 255, 0.78);
+  opacity: 0;
+}
+
+.ba-exit .ba-hud {
+  color: rgba(12, 37, 68, 0.68);
+}
+
+.ba-enter .ba-hud {
+  animation: ba-hud-enter 1480ms ease forwards;
+}
+
+.ba-exit .ba-hud {
+  animation: ba-hud-exit 1320ms ease forwards;
+}
+
+.ba-hud-tl { top: 28px; left: 36px; }
+.ba-hud-tr { top: 28px; right: 36px; }
+.ba-hud-bl { bottom: 28px; left: 36px; }
+.ba-hud-br { bottom: 28px; right: 36px; }
+
+.ba-hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #f472b6;
+  box-shadow: 0 0 10px #f472b6;
+}
+
+.ba-exit .ba-hud-dot {
+  background: #128afa;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+/* Skewed SCHALE glass nameplate card */
+.ba-card-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+}
+
+.ba-enter .ba-card-wrap {
+  animation: ba-card-enter 1480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ba-exit .ba-card-wrap {
+  animation: ba-card-exit 1320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ba-card {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: min(82vw, 520px);
+  background: rgba(248, 250, 255, 0.94);
+  color: #0e1d36;
+  border-radius: 10px;
+  overflow: hidden;
+  transform: skewX(-12deg);
+  box-shadow:
+    0 22px 60px rgba(7, 14, 34, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.85),
+    0 0 40px rgba(244, 114, 182, 0.42);
+}
+
+.ba-exit .ba-card {
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 18px 46px rgba(18, 138, 250, 0.24),
+    0 0 0 2px rgba(18, 138, 250, 0.35);
+}
+
+.ba-card-accent-bar {
+  width: 14px;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #38bdf8 0%, #c084fc 52%, #f472b6 100%);
+}
+
+.ba-exit .ba-card-accent-bar {
+  background: linear-gradient(180deg, #38bdf8 0%, #128afa 100%);
+}
+
+.ba-card-inner {
+  flex: 1;
+  padding: 24px 40px 22px 34px;
+  text-align: center;
+  transform: skewX(12deg);
+}
+
+.ba-badge {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 9999px;
+  background: #128afa;
+  color: #ffffff;
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  margin-bottom: 10px;
+}
+
+.ba-enter .ba-badge {
+  animation: ba-badge-ssr 1480ms ease forwards;
+}
+
+.ba-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  font-size: clamp(24px, 4vw, 44px);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ba-title-main {
+  color: #0e1d36;
+}
+
+.ba-title-accent {
+  color: #128afa;
+}
+
+.ba-enter .ba-title-accent {
+  background: linear-gradient(90deg, #9333ea 0%, #ec4899 65%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ba-sig-svg {
+  display: block;
+  width: 240px;
+  height: 20px;
+  margin: 8px auto 6px;
+  color: #ec4899;
+}
+
+.ba-exit .ba-sig-svg {
+  color: #128afa;
+}
+
+.ba-sig-path {
+  stroke-dasharray: 360;
+  stroke-dashoffset: 360;
+}
+
+.ba-enter .ba-sig-path {
+  animation: ba-sig-draw 420ms cubic-bezier(0.22, 1, 0.36, 1) 500ms forwards;
+}
+
+.ba-exit .ba-sig-path {
+  animation: ba-sig-draw 380ms cubic-bezier(0.22, 1, 0.36, 1) 360ms forwards;
+}
+
+.ba-sub {
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #3b5375;
+}
+
+@keyframes ba-backdrop-enter {
+  0%, 15% { opacity: 0; }
+  21%, 74% { opacity: 1; }
+  88%, 100% { opacity: 0; }
+}
+
+@keyframes ba-backdrop-exit {
+  0%, 15% { opacity: 0; }
+  22%, 72% { opacity: 1; }
+  88%, 100% { opacity: 0; }
+}
+
+@keyframes ba-ssr-shift {
+  0%, 31% { opacity: 0; }
+  37%, 100% { opacity: 1; }
+}
+
+@keyframes ba-sheen-sweep {
+  0% { transform: translateX(-140%) skewX(-18deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateX(460%) skewX(-18deg); opacity: 0; }
+}
+
+@keyframes ba-ribbon-enter {
+  0% { transform: translateX(100%) skewX(-18deg); opacity: 1; }
+  17% { transform: translateX(0%) skewX(-18deg); opacity: 1; }
+  25% { transform: translateX(-100%) skewX(-18deg); opacity: 1; }
+  26% { transform: translateX(-100%) skewX(-18deg); opacity: 0; }
+  69% { transform: translateX(100%) skewX(-18deg); opacity: 0; }
+  70% { transform: translateX(100%) skewX(-18deg); opacity: 1; }
+  82% { transform: translateX(0%) skewX(-18deg); opacity: 1; }
+  98%, 100% { transform: translateX(-100%) skewX(-18deg); opacity: 1; }
+}
+
+@keyframes ba-ribbon-exit {
+  0% { transform: translateX(-100%) skewX(-18deg); opacity: 1; }
+  18% { transform: translateX(0%) skewX(-18deg); opacity: 1; }
+  26% { transform: translateX(100%) skewX(-18deg); opacity: 1; }
+  27% { transform: translateX(100%) skewX(-18deg); opacity: 0; }
+  67% { transform: translateX(-100%) skewX(-18deg); opacity: 0; }
+  68% { transform: translateX(-100%) skewX(-18deg); opacity: 1; }
+  80% { transform: translateX(0%) skewX(-18deg); opacity: 1; }
+  98%, 100% { transform: translateX(100%) skewX(-18deg); opacity: 1; }
+}
+
+@keyframes ba-ribbon-flash-pass {
+  0% { transform: translateX(360%) skewX(-18deg); opacity: 0; }
+  8% { opacity: 0.92; }
+  92% { opacity: 0.92; }
+  100% { transform: translateX(-360%) skewX(-18deg); opacity: 0; }
+}
+
+@keyframes ba-halo-enter {
+  0%, 14% {
+    opacity: 0;
+    color: #38bdf8;
+    transform: translate(-50%, -50%) scale(0.45) rotate(-25deg);
+  }
+  28% {
+    opacity: 0.95;
+    color: #38bdf8;
+    transform: translate(-50%, -50%) scale(1.04) rotate(0deg);
+  }
+  34% {
+    opacity: 1;
+    color: #f472b6;
+    transform: translate(-50%, -50%) scale(1.16) rotate(8deg);
+  }
+  44%, 72% {
+    opacity: 0.95;
+    color: #e879f9;
+    transform: translate(-50%, -50%) scale(1.02) rotate(12deg);
+  }
+  88%, 100% {
+    opacity: 0;
+    color: #f472b6;
+    transform: translate(-50%, -50%) scale(1.42) rotate(28deg);
+  }
+}
+
+@keyframes ba-halo-exit {
+  0%, 14% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.55);
+  }
+  30%, 70% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  86%, 100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.3);
+  }
+}
+
+@keyframes ba-flash {
+  0% { opacity: 0; }
+  20% { opacity: 0.82; }
+  100% { opacity: 0; }
+}
+
+@keyframes ba-card-enter {
+  0%, 24% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateX(80px) scale(0.92);
+  }
+  34% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateX(0px) scale(1.03);
+  }
+  42%, 70% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateX(0px) scale(1);
+  }
+  82%, 100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateX(-90px) scale(0.95);
+  }
+}
+
+@keyframes ba-card-exit {
+  0%, 22% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateX(-70px) scale(0.93);
+  }
+  34%, 69% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateX(0px) scale(1);
+  }
+  82%, 100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateX(80px) scale(0.95);
+  }
+}
+
+@keyframes ba-badge-ssr {
+  0%, 32% {
+    background: #128afa;
+    box-shadow: 0 0 12px rgba(18, 138, 250, 0.45);
+  }
+  38%, 100% {
+    background: linear-gradient(90deg, #9333ea, #ec4899);
+    box-shadow: 0 0 18px rgba(236, 72, 153, 0.55);
+  }
+}
+
+@keyframes ba-hud-enter {
+  0%, 20% { opacity: 0; }
+  30%, 70% { opacity: 1; }
+  80%, 100% { opacity: 0; }
+}
+
+@keyframes ba-hud-exit {
+  0%, 20% { opacity: 0; }
+  30%, 68% { opacity: 1; }
+  79%, 100% { opacity: 0; }
+}
+
+@keyframes ba-sig-draw {
+  from { stroke-dashoffset: 360; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes ba-spin-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ba-spin-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ba-root { display: none !important; }
+}

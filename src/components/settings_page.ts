@@ -17,6 +17,10 @@
 import { ipc } from "../services/ipc";
 import { escapeHtml } from "../utils/html";
 import {
+  FORBIDDEN_ANIMATIONS,
+  resolveForbiddenAnimationStyle,
+} from "./forbidden_animations_registry";
+import {
   type AppConfig,
   type CacheClearScope,
   type CacheInfo,
@@ -1127,8 +1131,9 @@ export function createSettingsPage(
       disableForbiddenAnimInput.checked = Boolean(config.disable_forbidden_animation);
     }
     if (forbiddenAnimLabel) {
-      const isNekopara = config.forbidden_animation === "nekopara" || Boolean(config.nekopara_forbidden_animation);
-      forbiddenAnimLabel.textContent = isNekopara ? "Nekopara" : "Default";
+      const styleId = resolveForbiddenAnimationStyle(config);
+      const entry = FORBIDDEN_ANIMATIONS.find((item) => item.id === styleId);
+      forbiddenAnimLabel.textContent = entry?.name ?? "Default";
     }
     if (emptyDomainInput) {
       emptyDomainInput.checked = config.empty_domain ?? true;

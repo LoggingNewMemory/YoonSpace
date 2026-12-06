@@ -1,0 +1,463 @@
+/* YoonSpace — Arknights: Endfield (Talos-II) Forbidden Mode Transition */
+/* Always use composite `transform:` so LightningCSS preserves every axis. */
+
+.ef-root {
+  --ef-yellow: #eaff00;
+  --ef-dark: #0c0d0e;
+  --ef-paper: #f1f1eb;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/* Industrial bulkhead blast doors */
+.ef-doors {
+  position: absolute;
+  inset: 0;
+}
+
+.ef-door {
+  position: absolute;
+  background: var(--ef-dark);
+  overflow: hidden;
+  will-change: transform;
+}
+
+.ef-exit .ef-door {
+  background: var(--ef-paper);
+}
+
+.ef-door-top {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(50% + 2px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  border-bottom: 2px solid var(--ef-yellow);
+  animation: ef-door-top-anim 1460ms cubic-bezier(0.75, 0, 0.2, 1) forwards;
+}
+
+.ef-door-bottom {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(50% + 2px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  border-top: 2px solid var(--ef-yellow);
+  animation: ef-door-bottom-anim 1460ms cubic-bezier(0.75, 0, 0.2, 1) forwards;
+}
+
+.ef-door-left {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(50% + 2px);
+  display: flex;
+  justify-content: flex-end;
+  border-right: 2px solid var(--ef-dark);
+  animation: ef-door-left-anim 1300ms cubic-bezier(0.75, 0, 0.2, 1) forwards;
+}
+
+.ef-door-right {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: calc(50% + 2px);
+  display: flex;
+  justify-content: flex-start;
+  border-left: 2px solid var(--ef-dark);
+  animation: ef-door-right-anim 1300ms cubic-bezier(0.75, 0, 0.2, 1) forwards;
+}
+
+.ef-door-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.ef-exit .ef-door-grid {
+  background-image:
+    linear-gradient(to right, rgba(12, 13, 14, 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(12, 13, 14, 0.075) 1px, transparent 1px);
+}
+
+.ef-door-stencil {
+  position: relative;
+  z-index: 1;
+  padding: 12px 32px;
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  color: rgba(241, 241, 235, 0.32);
+}
+
+.ef-stencil-bottom {
+  text-align: right;
+}
+
+.ef-hazard {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--ef-yellow) 0 14px,
+    #111214 14px 28px
+  );
+}
+
+.ef-hazard-h {
+  width: 100%;
+  height: 18px;
+}
+
+.ef-hazard-v {
+  width: 18px;
+  height: 100%;
+}
+
+/* Inner industrial HUD stage */
+.ef-stage {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.ef-enter .ef-stage {
+  animation: ef-stage-enter 1460ms linear forwards;
+}
+
+.ef-exit .ef-stage {
+  animation: ef-stage-exit 1300ms linear forwards;
+}
+
+/* Brief violet isolation lock pulse on Enter */
+.ef-violet-pulse {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(168, 85, 247, 0.32) 0%, transparent 62%);
+}
+
+.ef-enter .ef-violet-pulse {
+  animation: ef-violet-flash 680ms ease-out 310ms forwards;
+}
+
+.ef-topo-svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(92vw, 940px);
+  height: auto;
+  transform: translate(-50%, -50%);
+  color: #eaff00;
+}
+
+.ef-exit .ef-topo-svg {
+  color: #0c0d0e;
+}
+
+.ef-topo-ring {
+  transform-origin: 400px 250px;
+  animation: ef-spin 18s linear infinite;
+}
+
+.ef-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ef-corner {
+  position: absolute;
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: rgba(241, 241, 235, 0.56);
+}
+
+.ef-exit .ef-corner {
+  color: rgba(12, 13, 14, 0.58);
+}
+
+.ef-c-tl { top: 24px; left: 32px; }
+.ef-c-tr { top: 24px; right: 32px; }
+.ef-c-bl { bottom: 24px; left: 32px; }
+.ef-c-br { bottom: 24px; right: 32px; color: var(--ef-yellow); }
+.ef-exit .ef-c-br { color: #0c0d0e; background: var(--ef-yellow); padding: 2px 8px; }
+
+/* Chamfered brutalist Endfield monolith panel */
+.ef-panel-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  filter: drop-shadow(0 28px 54px rgba(0, 0, 0, 0.72));
+}
+
+.ef-exit .ef-panel-wrap {
+  filter: drop-shadow(0 24px 42px rgba(12, 13, 14, 0.34));
+}
+
+.ef-enter .ef-panel-wrap {
+  animation: ef-panel-enter 1460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ef-exit .ef-panel-wrap {
+  animation: ef-panel-exit 1300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ef-panel {
+  min-width: min(86vw, 620px);
+  background: var(--ef-paper);
+  color: var(--ef-dark);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 22px) 0,
+    100% 22px,
+    100% 100%,
+    22px 100%,
+    0 calc(100% - 22px)
+  );
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+  border-left: 6px solid var(--ef-yellow);
+}
+
+.ef-exit .ef-panel {
+  background: var(--ef-dark);
+  color: var(--ef-paper);
+  box-shadow: 0 24px 64px rgba(12, 13, 14, 0.32);
+}
+
+.ef-panel-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  background: #141518;
+  color: var(--ef-paper);
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+}
+
+.ef-exit .ef-panel-top {
+  background: var(--ef-yellow);
+  color: var(--ef-dark);
+}
+
+.ef-chip {
+  padding: 2px 8px;
+  background: var(--ef-yellow);
+  color: var(--ef-dark);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+}
+
+.ef-exit .ef-chip {
+  background: var(--ef-dark);
+  color: var(--ef-yellow);
+}
+
+.ef-kicker {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.ef-hazard-mini {
+  width: 48px;
+  height: 12px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--ef-yellow) 0 5px,
+    #141518 5px 10px
+  );
+}
+
+.ef-panel-body {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 26px 32px 22px;
+}
+
+.ef-hex-svg {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  color: var(--ef-dark);
+}
+
+.ef-exit .ef-hex-svg {
+  color: var(--ef-paper);
+}
+
+.ef-panel-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ef-title {
+  font-family: ui-monospace, "JetBrains Mono", "Inter", monospace;
+  font-size: clamp(20px, 3vw, 34px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.ef-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+
+.ef-meta-dot {
+  color: #7c3aed;
+  font-size: 8px;
+}
+
+.ef-exit .ef-meta-dot {
+  color: var(--ef-yellow);
+}
+
+.ef-panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 28px 14px;
+  border-top: 1px solid rgba(12, 13, 14, 0.14);
+}
+
+.ef-exit .ef-panel-foot {
+  border-top-color: rgba(241, 241, 235, 0.16);
+}
+
+.ef-barcode {
+  height: 18px;
+  width: auto;
+  opacity: 0.85;
+}
+
+.ef-serial {
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  opacity: 0.65;
+}
+
+/* Sweeping vertical laser scanner bar */
+.ef-laser {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--ef-yellow);
+  box-shadow: 0 0 22px 4px rgba(234, 255, 0, 0.55);
+  transform: translateX(-10vw);
+  opacity: 0;
+}
+
+.ef-enter .ef-laser {
+  animation: ef-laser-sweep 580ms cubic-bezier(0.25, 0.9, 0.35, 1) 290ms forwards;
+}
+
+.ef-exit .ef-laser {
+  background: #0c0d0e;
+  box-shadow: 0 0 18px 2px rgba(234, 255, 0, 0.8);
+  animation: ef-laser-sweep 500ms cubic-bezier(0.25, 0.9, 0.35, 1) 250ms forwards;
+}
+
+@keyframes ef-door-top-anim {
+  0% { transform: translateY(-102%); }
+  17%, 73% { transform: translateY(0%); }
+  98%, 100% { transform: translateY(-102%); }
+}
+
+@keyframes ef-door-bottom-anim {
+  0% { transform: translateY(102%); }
+  17%, 73% { transform: translateY(0%); }
+  98%, 100% { transform: translateY(102%); }
+}
+
+@keyframes ef-door-left-anim {
+  0% { transform: translateX(-102%); }
+  17%, 72% { transform: translateX(0%); }
+  98%, 100% { transform: translateX(-102%); }
+}
+
+@keyframes ef-door-right-anim {
+  0% { transform: translateX(102%); }
+  17%, 72% { transform: translateX(0%); }
+  98%, 100% { transform: translateX(102%); }
+}
+
+@keyframes ef-stage-enter {
+  0%, 15% { opacity: 0; }
+  19%, 69% { opacity: 1; }
+  74%, 100% { opacity: 0; }
+}
+
+@keyframes ef-stage-exit {
+  0%, 15% { opacity: 0; }
+  19%, 68% { opacity: 1; }
+  73%, 100% { opacity: 0; }
+}
+
+@keyframes ef-panel-enter {
+  0%, 18% { opacity: 0; transform: translate(-50%, -50%) scale(0.92) translateY(20px); }
+  28%, 67% { opacity: 1; transform: translate(-50%, -50%) scale(1) translateY(0px); }
+  74%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.96) translateY(-14px); }
+}
+
+@keyframes ef-panel-exit {
+  0%, 18% { opacity: 0; transform: translate(-50%, -50%) scale(0.92); }
+  29%, 66% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  73%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.04); }
+}
+
+@keyframes ef-violet-flash {
+  0% { opacity: 0; }
+  22% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+
+@keyframes ef-laser-sweep {
+  0% { transform: translateX(0vw); opacity: 0.95; }
+  85% { opacity: 0.9; }
+  100% { transform: translateX(102vw); opacity: 0; }
+}
+
+@keyframes ef-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-root { display: none !important; }
+}
