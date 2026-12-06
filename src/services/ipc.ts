@@ -116,7 +116,13 @@ export const ipc = {
   },
 
   // WebViews
-  async spawnSingleView(url: string, bounds: SplitBounds, tabId?: string, zoom?: number): Promise<void> {
+  async spawnSingleView(
+    url: string,
+    bounds: SplitBounds,
+    tabId?: string,
+    zoom?: number,
+    isForbidden?: boolean
+  ): Promise<void> {
     try {
       await invoke("spawn_single_view", {
         req: {
@@ -124,6 +130,7 @@ export const ipc = {
           url,
           bounds,
           zoom: zoom ?? null,
+          is_forbidden: Boolean(isForbidden),
         },
       });
     } catch (e) {
@@ -138,7 +145,8 @@ export const ipc = {
     bounds: SplitBounds,
     tabId?: string,
     leftZoom?: number,
-    rightZoom?: number
+    rightZoom?: number,
+    isForbidden?: boolean
   ): Promise<void> {
     try {
       await invoke("spawn_split", {
@@ -149,11 +157,21 @@ export const ipc = {
           bounds,
           left_zoom: leftZoom ?? null,
           right_zoom: rightZoom ?? null,
+          is_forbidden: Boolean(isForbidden),
         },
       });
     } catch (e) {
       console.error("spawn_split failed:", e);
       throw e;
+    }
+  },
+
+  async setForbiddenMode(enabled: boolean): Promise<boolean> {
+    try {
+      return await invoke<boolean>("set_forbidden_mode", { enabled });
+    } catch (e) {
+      console.warn("set_forbidden_mode failed:", e);
+      return false;
     }
   },
 

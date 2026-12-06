@@ -31,6 +31,7 @@ export interface DockController {
   getActiveTabId: () => string | null;
   getTabs: () => MinimizedTab[];
   getTab: (tabId: string) => MinimizedTab | undefined;
+  replaceTabs: (tabs: MinimizedTab[], activeId?: string | null) => void;
   setMediaActive: (active: boolean) => void;
   setMediaPlaying: (playing: boolean) => void;
   setBookmarkActive: (active: boolean) => void;
@@ -735,6 +736,15 @@ export function createDock(
     getActiveTabId: () => currentActiveTabId,
     getTabs: () => Array.from(tabsMap.values()),
     getTab: (id) => tabsMap.get(id),
+    replaceTabs: (nextTabs: MinimizedTab[], activeId: string | null = null) => {
+      tabsMap.clear();
+      liveTabFavicons.clear();
+      for (const t of nextTabs) {
+        tabsMap.set(t.id, t);
+      }
+      currentActiveTabId = activeId;
+      renderTabs();
+    },
     setMediaActive: (active: boolean) => {
       isMediaActiveState = active;
       updateMediaButtonUI();

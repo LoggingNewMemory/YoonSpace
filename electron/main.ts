@@ -58,6 +58,7 @@ import {
   type OmnibarPopupPayload,
 } from "./omnibarOverlay";
 import {
+  attachShieldToSession,
   getCosmeticResources,
   getHiddenClassIdSelectors,
   getShieldStats,
@@ -118,7 +119,9 @@ import {
   getVaultStats,
 } from "./vault";
 import {
+  closeAllTabs,
   closeTab,
+  FORBIDDEN_PARTITION,
   getActiveWebContents,
   handleMediaState,
   handleSplitDragScreenX,
@@ -204,6 +207,82 @@ function applyUiScale(scalePct?: number): void {
   if (!uiView || uiView.webContents.isDestroyed()) return;
   const clamped = Math.max(50, Math.min(200, Number(scalePct) || 100));
   uiView.webContents.setZoomFactor(clamped / 100);
+}
+
+let forbiddenModeActive = false;
+let forbiddenSessionInitialized = false;
+let cachedCleanUa = "";
+let cachedChromeMajor = "134";
+let cachedChromeFull = "134.0.0.0";
+
+function configureSessionHeaders(
+  ses: Electron.Session,
+  cleanUa: string,
+  chromeMajor: string,
+  chromeFull: string
+): void {
+  ses.setUserAgent(cleanUa);
+  ses.webRequest.onBeforeSendHeaders({ urls: ["*://*/*"] }, (details, callback) => {
+    const headers = { ...details.requestHeaders };
+    const isGoogleAuth =
+      isGoogleAuthUrl(details.url) ||
+      Boolean(details.referrer && isGoogleAuthUrl(details.referrer));
+
+    if (isGoogleAuth) {
+      headers["User-Agent"] = FIREFOX_AUTH_UA;
+      delete headers["Sec-CH-UA"];
+      delete headers["Sec-CH-UA-Mobile"];
+      delete headers["Sec-CH-UA-Platform"];
+      delete headers["Sec-CH-UA-Full-Version-List"];
+      callback({ requestHeaders: headers });
+      return;
+    }
+
+    if (headers["User-Agent"]) {
+      headers["User-Agent"] = headers["User-Agent"]
+        .replace(/\s*yoonspace\/[^\s]+/gi, "")
+        .replace(/\s*Electron\/[^\s]+/gi, "");
+    }
+    if (headers["Sec-CH-UA"]) {
+      headers["Sec-CH-UA"] = `"Chromium";v="${chromeMajor}", "Google Chrome";v="${chromeMajor}", "Not:A-Brand";v="24"`;
+    }
+    if (headers["Sec-CH-UA-Full-Version-List"]) {
+      headers["Sec-CH-UA-Full-Version-List"] = `"Chromium";v="${chromeFull}", "Google Chrome";v="${chromeFull}", "Not:A-Brand";v="24.0.0.0"`;
+    }
+    callback({ requestHeaders: headers });
+  });
+}
+
+function getForbiddenSession(): Electron.Session {
+  const ses = session.fromPartition(FORBIDDEN_PARTITION);
+  if (!forbiddenSessionInitialized) {
+    forbiddenSessionInitialized = true;
+    if (cachedCleanUa) {
+      configureSessionHeaders(ses, cachedCleanUa, cachedChromeMajor, cachedChromeFull);
+    }
+    attachShieldToSession(ses);
+    // Never persist permissions or cookies in Forbidden Mode
+    ses.setPermissionCheckHandler(() => false);
+    ses.setPermissionRequestHandler((_wc, _permission, callback) => {
+      callback(false);
+    });
+  }
+  return ses;
+}
+
+async function wipeForbiddenSession(): Promise<void> {
+  if (!forbiddenSessionInitialized) return;
+  const ses = session.fromPartition(FORBIDDEN_PARTITION);
+  try {
+    await Promise.all([
+      ses.clearStorageData(),
+      ses.clearCache(),
+      ses.clearAuthCache(),
+      ses.clearCodeCaches({}),
+    ]);
+  } catch {
+    // ignore cleanup errors
+  }
 }
 
 function registerIpcHandlers(): void {
@@ -316,8 +395,9 @@ function registerIpcHandlers(): void {
       url: string;
       bounds: SplitBounds;
       zoom?: number | null;
+      is_forbidden?: boolean;
     };
-    spawnSingleView(r.url, r.bounds, r.tab_id, r.zoom);
+    spawnSingleView(r.url, r.bounds, r.tab_id, r.zoom, Boolean(r.is_forbidden ?? forbiddenModeActive));
   });
   handleCmd("spawn_split", ({ req }) => {
     const r = req as {
@@ -327,8 +407,28 @@ function registerIpcHandlers(): void {
       bounds: SplitBounds;
       left_zoom?: number | null;
       right_zoom?: number | null;
+      is_forbidden?: boolean;
     };
-    spawnSplit(r.left_url, r.right_url, r.bounds, r.tab_id, r.left_zoom, r.right_zoom);
+    spawnSplit(
+      r.left_url,
+      r.right_url,
+      r.bounds,
+      r.tab_id,
+      r.left_zoom,
+      r.right_zoom,
+      Boolean(r.is_forbidden ?? forbiddenModeActive)
+    );
+  });
+  handleCmd("set_forbidden_mode", async ({ enabled }) => {
+    const next = Boolean(enabled);
+    forbiddenModeActive = next;
+    if (next) {
+      getForbiddenSession();
+    } else {
+      closeAllTabs();
+      await wipeForbiddenSession();
+    }
+    return forbiddenModeActive;
   });
   handleCmd("update_split_layout", ({ bounds }) => updateSplitLayout(bounds as SplitBounds));
   handleCmd("set_split_ratio", ({ tabId, ratio }) =>
@@ -435,17 +535,19 @@ function registerIpcHandlers(): void {
     )
   );
 
-  // History
-  handleCmd("record_history", ({ url, title, candidateIcon }) =>
-    recordHistory(
+  // History (blocked in Forbidden Mode — nothing is ever saved)
+  handleCmd("record_history", ({ url, title, candidateIcon }) => {
+    if (forbiddenModeActive) return null;
+    return recordHistory(
       String(url),
       title as string | undefined,
       candidateIcon as string | undefined
-    )
-  );
-  handleCmd("update_history_title", ({ url, title }) =>
-    updateHistoryTitle(String(url), String(title))
-  );
+    );
+  });
+  handleCmd("update_history_title", ({ url, title }) => {
+    if (forbiddenModeActive) return false;
+    return updateHistoryTitle(String(url), String(title));
+  });
   handleCmd("list_history", ({ search, limit, offset }) =>
     listHistory(
       search as string | undefined,
@@ -622,39 +724,12 @@ app.whenReady().then(async () => {
   const cleanUa = rawUa
     .replace(/\s*yoonspace\/[^\s]+/gi, "")
     .replace(/\s*Electron\/[^\s]+/gi, "");
+  cachedCleanUa = cleanUa;
+  cachedChromeMajor = chromeMajor;
+  cachedChromeFull = chromeFull;
   setCleanChromeUa(cleanUa);
-  session.defaultSession.setUserAgent(cleanUa);
   app.userAgentFallback = cleanUa;
-
-  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["*://*/*"] }, (details, callback) => {
-    const headers = { ...details.requestHeaders };
-    const isGoogleAuth =
-      isGoogleAuthUrl(details.url) ||
-      Boolean(details.referrer && isGoogleAuthUrl(details.referrer));
-
-    if (isGoogleAuth) {
-      headers["User-Agent"] = FIREFOX_AUTH_UA;
-      delete headers["Sec-CH-UA"];
-      delete headers["Sec-CH-UA-Mobile"];
-      delete headers["Sec-CH-UA-Platform"];
-      delete headers["Sec-CH-UA-Full-Version-List"];
-      callback({ requestHeaders: headers });
-      return;
-    }
-
-    if (headers["User-Agent"]) {
-      headers["User-Agent"] = headers["User-Agent"]
-        .replace(/\s*yoonspace\/[^\s]+/gi, "")
-        .replace(/\s*Electron\/[^\s]+/gi, "");
-    }
-    if (headers["Sec-CH-UA"]) {
-      headers["Sec-CH-UA"] = `"Chromium";v="${chromeMajor}", "Google Chrome";v="${chromeMajor}", "Not:A-Brand";v="24"`;
-    }
-    if (headers["Sec-CH-UA-Full-Version-List"]) {
-      headers["Sec-CH-UA-Full-Version-List"] = `"Chromium";v="${chromeFull}", "Google Chrome";v="${chromeFull}", "Not:A-Brand";v="24.0.0.0"`;
-    }
-    callback({ requestHeaders: headers });
-  });
+  configureSessionHeaders(session.defaultSession, cleanUa, chromeMajor, chromeFull);
 
   protocol.handle("wallpaper", (request) => {
     try {

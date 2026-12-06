@@ -19,7 +19,8 @@ import { ipc } from "./services/ipc";
 import { createTitlebar, type TitlebarElement } from "./components/titlebar";
 import { createDock, type DockController } from "./components/dock";
 import { createWebBar, type WebBarController } from "./components/web_bar";
-import { createWelcomeScreen } from "./components/welcome";
+import { createWelcomeScreen, type WelcomeScreenElement } from "./components/welcome";
+import { createForbiddenHome, type ForbiddenHomeElement } from "./components/forbidden_home";
 import { createSplitPresetsSection } from "./components/split_presets";
 import type {
   AppConfig,
@@ -73,7 +74,7 @@ import {
   createExtensionsPage,
   type ExtensionsPageController,
 } from "./components/extensions_page";
-import { createHomepageWallpaper } from "./components/wallpaper";
+import { createHomepageWallpaper, type HomepageWallpaperController } from "./components/wallpaper";
 import type { HistoryItem } from "./types";
 
 let currentConfig: AppConfig;
@@ -108,6 +109,10 @@ let previousViewBeforePermissions: "settings" | "tab" | "welcome" = "settings";
 let isDropHandled = false;
 let mainWrapper: HTMLElement;
 let updateLayoutOffset: () => void = () => {};
+let isForbiddenMode = false;
+let forbiddenHomeEl: ForbiddenHomeElement | null = null;
+let welcomeScreenEl: WelcomeScreenElement | null = null;
+let wallpaperController: HomepageWallpaperController | null = null;
 
 function getSplitBounds(): SplitBounds {
   const uiScale = Math.max(0.5, Math.min(2.0, (currentConfig?.ui_scale ?? 100) / 100));
@@ -330,13 +335,70 @@ function resetWelcomeInput() {
     welcomeInput.value = "";
     welcomeInput.dispatchEvent(new Event("input", { bubbles: true }));
   }
+  forbiddenHomeEl?.clearInput();
+}
+
+async function setForbiddenMode(enabled: boolean) {
+  if (enabled === isForbiddenMode) return;
+  isForbiddenMode = enabled;
+  closeOverlayPages();
+
+  try {
+    await ipc.setForbiddenMode(enabled);
+  } catch (e) {
+    console.warn("Failed to toggle Forbidden Mode in backend:", e);
+  }
+
+  titlebar?.setForbiddenMode?.(enabled);
+
+  if (enabled) {
+    dock.replaceTabs([], null);
+    activeTab = null;
+    isViewOpen = false;
+
+    try {
+      await ipc.hideWebviews();
+      scheduleTelemetryRefresh();
+    } catch (e) {
+      console.warn("Failed to hide webviews entering Forbidden Mode:", e);
+    }
+
+    webBar.hide();
+    updateShieldForTab(null);
+
+    welcomeScreenEl?.classList.add("hidden");
+    wallpaperController?.layerElement.classList.add("hidden");
+    wallpaperController?.controlsElement.classList.add("hidden");
+    forbiddenHomeEl?.classList.remove("hidden");
+
+    showMainCanvas();
+    setOmnibarText("");
+    forbiddenHomeEl?.clearInput();
+    forbiddenHomeEl?.focusInput();
+  } else {
+    forbiddenHomeEl?.classList.add("hidden");
+    welcomeScreenEl?.classList.remove("hidden");
+    wallpaperController?.layerElement.classList.remove("hidden");
+    wallpaperController?.controlsElement.classList.remove("hidden");
+
+    dock.replaceTabs([], null);
+    activeTab = null;
+    isViewOpen = false;
+    webBar.hide();
+    updateShieldForTab(null);
+
+    showMainCanvas();
+    resetWelcomeInput();
+  }
 }
 
 async function handleSearch(query: string, engineId: string, forceNewTab = false) {
   closeOverlayPages();
   const targetUrl = normalizeUrl(query, engineId);
   const displayTitle = deriveTitleFromInput(query);
-  recordSearchHistory(query, targetUrl, displayTitle);
+  if (!isForbiddenMode) {
+    recordSearchHistory(query, targetUrl, displayTitle);
+  }
 
   // If a single or split tab is currently active and open, navigate in-place instead of creating a new tab!
   if (!forceNewTab && isViewOpen && activeTab && !activeTab.isSplit) {
@@ -786,7 +848,9 @@ async function handleOpenBookmark(rawUrl: string, title?: string) {
 
   const targetUrl = normalizeUrlForCache(rawUrl);
   const displayTitle = title?.trim() || deriveTitleFromInput(targetUrl);
-  recordSearchHistory(targetUrl, targetUrl, displayTitle);
+  if (!isForbiddenMode) {
+    recordSearchHistory(targetUrl, targetUrl, displayTitle);
+  }
   await openNewSingleTab(targetUrl, displayTitle, targetUrl);
 }
 
@@ -1139,7 +1203,7 @@ async function init() {
     handleOpenSettings,
     {
       getBookmarks: () => bookmarksController?.getBookmarks() || [],
-      getHistory: () => cachedRecentHistory,
+      getHistory: () => (isForbiddenMode ? [] : cachedRecentHistory),
       getTabs: () => dock?.getTabs() || [],
       getEngineId: () => currentConfig.active_search_engine,
       canShowDropdown: () => true,
@@ -1161,6 +1225,9 @@ async function init() {
       if (activeTab) {
         void ipc.stopFindInPage(activeTab.id);
       }
+    },
+    () => {
+      void setForbiddenMode(!isForbiddenMode);
     }
   );
   app.appendChild(titlebar);
@@ -1364,6 +1431,7 @@ async function init() {
       currentConfig = newConfig;
       await ipc.updateAppConfig(newConfig);
       welcome.refreshEngines(newConfig);
+      forbiddenHomeEl?.refreshEngines(newConfig);
       titlebar.downloadController?.refresh();
       void homepageWallpaper.applySettings(newConfig.wallpaper_settings);
       updateLayoutOffset();
@@ -1563,8 +1631,37 @@ async function init() {
   welcome.appendChild(welcomeBookmarks.element);
   welcome.appendChild(presets);
 
+  const forbiddenHome = createForbiddenHome(
+    currentConfig,
+    handleSearch,
+    async (engineId) => {
+      currentConfig.active_search_engine = engineId;
+      await ipc.updateAppConfig(currentConfig);
+    },
+    () => {
+      void setForbiddenMode(false);
+    },
+    {
+      getBookmarks: () => [],
+      getHistory: () => [],
+      getTabs: () => dock?.getTabs() || [],
+      getEngineId: () => currentConfig.active_search_engine,
+      onSelectTab: (tabId) => {
+        const tab = dock.getTab(tabId);
+        if (tab) {
+          void handleRestoreTab(tab);
+        }
+      },
+    }
+  );
+
+  welcomeScreenEl = welcome;
+  forbiddenHomeEl = forbiddenHome;
+  wallpaperController = homepageWallpaper;
+
   main.appendChild(homepageWallpaper.layerElement);
   main.appendChild(welcome);
+  main.appendChild(forbiddenHome);
   main.appendChild(homepageWallpaper.controlsElement);
   mainWrapper.appendChild(main);
   app.appendChild(mainWrapper);
@@ -1599,7 +1696,7 @@ async function init() {
     webBar.setSingleMode(title);
     mediaController?.updateActiveTab(activeTab);
     bookmarksController?.updateActiveSite(activeTab, isViewOpen);
-    if (activeTab.url) {
+    if (activeTab.url && !isForbiddenMode) {
       void ipc.updateHistoryTitle(activeTab.url, title);
       if (isHistoryOpen) {
         void historyPage?.refresh();
@@ -1632,7 +1729,7 @@ async function init() {
     mediaController?.updateActiveTab(activeTab);
     bookmarksController?.updateActiveSite(activeTab, isViewOpen);
     const paneUrl = pane === "left" ? activeTab.leftUrl : activeTab.rightUrl;
-    if (paneUrl) {
+    if (paneUrl && !isForbiddenMode) {
       void ipc.updateHistoryTitle(paneUrl, title);
     }
   };
@@ -1682,7 +1779,7 @@ async function init() {
   // 6. Real-time URL synchronization (In-page link clicks, redirects, history navigation)
   ipc.listen<{ tab_id: string; url: string }>("webview-url-changed", (event) => {
     const { tab_id, url } = event.payload;
-    if (url && /^https?:\/\//i.test(url)) {
+    if (url && /^https?:\/\//i.test(url) && !isForbiddenMode) {
       const isSearchResultUrl = currentConfig.search_engines.some((eng) =>
         url.startsWith(eng.query_url)
       );
@@ -1712,7 +1809,7 @@ async function init() {
 
   ipc.listen<{ tab_id: string; pane: "left" | "right"; url: string }>("webview-split-url-changed", (event) => {
     const { tab_id, pane, url } = event.payload;
-    if (url && /^https?:\/\//i.test(url)) {
+    if (url && /^https?:\/\//i.test(url) && !isForbiddenMode) {
       const paneTitle = pane === "left" ? activeTab?.leftTitle : activeTab?.rightTitle;
       void ipc.recordHistory(url, paneTitle);
       void ipc.listHistory(undefined, 100, 0).then((res) => {

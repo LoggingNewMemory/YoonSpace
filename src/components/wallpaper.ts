@@ -21,6 +21,7 @@ export interface HomepageWallpaperController {
   layerElement: HTMLElement;
   controlsElement: HTMLElement;
   applySettings: (settings?: WallpaperSettings) => Promise<void>;
+  setForbiddenMode: (enabled: boolean) => void;
 }
 
 function clampTransparency(value: number | undefined): number {
@@ -374,9 +375,51 @@ export function createHomepageWallpaper(
     }
   }
 
+  function setForbiddenMode(enabled: boolean): void {
+    const transparencyIcon = transparencyBtn.querySelector("span");
+    const cycleIcon = cycleButton.querySelector("span");
+
+    if (enabled) {
+      transparencyBtn.classList.remove("bg-[#18181b]/80", "hover:bg-[#222227]/95", "border-[#2e2e34]", "hover:border-[#42424b]", "text-[#e2bfb4]");
+      transparencyBtn.classList.add("bg-[#1b1026]/85", "hover:bg-[#2a173d]/95", "border-[#a855f7]/35", "hover:border-[#c084fc]/60", "text-[#d8b4fe]");
+      transparencyIcon?.classList.remove("text-[#f85e2a]");
+      transparencyIcon?.classList.add("text-[#c084fc]");
+
+      cycleButton.classList.remove("bg-[#18181b]/80", "hover:bg-[#222227]/95", "border-[#2e2e34]", "hover:border-[#42424b]", "text-[#e2bfb4]");
+      cycleButton.classList.add("bg-[#1b1026]/85", "hover:bg-[#2a173d]/95", "border-[#a855f7]/35", "hover:border-[#c084fc]/60", "text-[#d8b4fe]");
+      cycleIcon?.classList.remove("text-[#f85e2a]");
+      cycleIcon?.classList.add("text-[#c084fc]");
+
+      transparencyPopover.classList.remove("bg-[#18181b]/95", "border-[#2e2e34]");
+      transparencyPopover.classList.add("bg-[#1b1026]/95", "border-[#a855f7]/40");
+      popoverVal.classList.remove("text-[#ffb59e]");
+      popoverVal.classList.add("text-[#d8b4fe]");
+      popoverSlider.classList.remove("accent-[#f85e2a]");
+      popoverSlider.classList.add("accent-[#a855f7]");
+    } else {
+      transparencyBtn.classList.remove("bg-[#1b1026]/85", "hover:bg-[#2a173d]/95", "border-[#a855f7]/35", "hover:border-[#c084fc]/60", "text-[#d8b4fe]");
+      transparencyBtn.classList.add("bg-[#18181b]/80", "hover:bg-[#222227]/95", "border-[#2e2e34]", "hover:border-[#42424b]", "text-[#e2bfb4]");
+      transparencyIcon?.classList.remove("text-[#c084fc]");
+      transparencyIcon?.classList.add("text-[#f85e2a]");
+
+      cycleButton.classList.remove("bg-[#1b1026]/85", "hover:bg-[#2a173d]/95", "border-[#a855f7]/35", "hover:border-[#c084fc]/60", "text-[#d8b4fe]");
+      cycleButton.classList.add("bg-[#18181b]/80", "hover:bg-[#222227]/95", "border-[#2e2e34]", "hover:border-[#42424b]", "text-[#e2bfb4]");
+      cycleIcon?.classList.remove("text-[#c084fc]");
+      cycleIcon?.classList.add("text-[#f85e2a]");
+
+      transparencyPopover.classList.remove("bg-[#1b1026]/95", "border-[#a855f7]/40");
+      transparencyPopover.classList.add("bg-[#18181b]/95", "border-[#2e2e34]");
+      popoverVal.classList.remove("text-[#d8b4fe]");
+      popoverVal.classList.add("text-[#ffb59e]");
+      popoverSlider.classList.remove("accent-[#a855f7]");
+      popoverSlider.classList.add("accent-[#f85e2a]");
+    }
+  }
+
   return {
     layerElement,
     controlsElement,
     applySettings,
+    setForbiddenMode,
   };
 }

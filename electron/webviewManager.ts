@@ -48,10 +48,12 @@ import {
 
 const MIN_SPLIT_RATIO = 0.3;
 const MAX_SPLIT_RATIO = 0.7;
+export const FORBIDDEN_PARTITION = "forbidden-mode";
 
 interface TabEntry {
   tabId: string;
   isSplit: boolean;
+  isForbidden?: boolean;
   single?: WebContentsView;
   left?: WebContentsView;
   right?: WebContentsView;
@@ -258,7 +260,8 @@ function getMediaObserverScript(): string {
 function createBrowserView(
   initialTabId: string,
   initialPane: "single" | "left" | "right",
-  initialZoom: number
+  initialZoom: number,
+  isForbidden = false
 ): WebContentsView {
   const view = new WebContentsView({
     webPreferences: {
@@ -266,7 +269,8 @@ function createBrowserView(
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      spellcheck: true,
+      spellcheck: !isForbidden,
+      ...(isForbidden ? { partition: FORBIDDEN_PARTITION } : {}),
     },
   });
 
@@ -274,7 +278,9 @@ function createBrowserView(
   wc.setMaxListeners(30);
   setViewMeta(view, initialTabId, initialPane);
   setupMediaEvents(wc, initialTabId);
-  trackExtensionTab(wc, getMainWindow());
+  if (!isForbidden) {
+    trackExtensionTab(wc, getMainWindow());
+  }
 
   wc.setZoomFactor(initialZoom);
 
@@ -306,6 +312,7 @@ function createBrowserView(
             contextIsolation: true,
             sandbox: true,
             nodeIntegration: false,
+            ...(isForbidden ? { partition: FORBIDDEN_PARTITION } : {}),
           },
         },
       };
@@ -834,7 +841,8 @@ export function spawnSingleView(
   url: string,
   bounds: SplitBounds,
   tabId = "single_view",
-  zoom?: number | null
+  zoom?: number | null,
+  isForbidden = false
 ): void {
   currentBounds = bounds;
   webviewsHidden = false;
@@ -859,10 +867,11 @@ export function spawnSingleView(
   }
 
   const z = zoom ?? getDefaultZoom();
-  const single = createBrowserView(tabId, "single", z);
+  const single = createBrowserView(tabId, "single", z, isForbidden);
   tabs.set(tabId, {
     tabId,
     isSplit: false,
+    isForbidden,
     single,
     splitRatio: 0.5,
     zoomSingle: z,
@@ -880,7 +889,8 @@ export function spawnSplit(
   bounds: SplitBounds,
   tabId = "split_view",
   leftZoom?: number | null,
-  rightZoom?: number | null
+  rightZoom?: number | null,
+  isForbidden = false
 ): void {
   currentBounds = bounds;
   webviewsHidden = false;
@@ -896,12 +906,13 @@ export function spawnSplit(
   const lz = leftZoom ?? getDefaultZoom();
   const rz = rightZoom ?? getDefaultZoom();
   const ratio = splitRatios.get(tabId) ?? bounds.split_ratio ?? 0.5;
-  const left = createBrowserView(tabId, "left", lz);
-  const right = createBrowserView(tabId, "right", rz);
+  const left = createBrowserView(tabId, "left", lz, isForbidden);
+  const right = createBrowserView(tabId, "right", rz, isForbidden);
 
   tabs.set(tabId, {
     tabId,
     isSplit: true,
+    isForbidden,
     left,
     right,
     splitRatio: ratio,
@@ -1157,6 +1168,25 @@ export function closeTab(tabId: string): void {
   if (hadMedia) {
     if (lastMediaTabId === tabId) lastMediaTabId = null;
     emitChosenMediaState();
+  }
+}
+
+export function closeForbiddenTabs(): void {
+  const forbiddenIds: string[] = [];
+  for (const [id, entry] of tabs.entries()) {
+    if (entry.isForbidden) {
+      forbiddenIds.push(id);
+    }
+  }
+  for (const id of forbiddenIds) {
+    closeTab(id);
+  }
+}
+
+export function closeAllTabs(): void {
+  const allIds = Array.from(tabs.keys());
+  for (const id of allIds) {
+    closeTab(id);
   }
 }
 

@@ -33,6 +33,7 @@ export interface TitlebarElement extends HTMLElement {
   closeFindPopover?: () => void;
   toggleFindPopover?: () => void;
   setFindResult?: (activeMatchOrdinal: number, matches: number) => void;
+  setForbiddenMode?: (enabled: boolean) => void;
 }
 
 export function createTitlebar(
@@ -45,7 +46,8 @@ export function createTitlebar(
   onOpenSettings?: () => void,
   autocompleteContext?: AutocompleteContext,
   onFind?: (text: string, options?: { forward?: boolean; findNext?: boolean }) => void,
-  onFindClose?: () => void
+  onFindClose?: () => void,
+  onForbiddenToggle?: () => void
 ) {
   const container = document.createElement("header");
   container.className =
@@ -214,6 +216,17 @@ export function createTitlebar(
         >
           <span id="shield-icon" class="material-symbols-outlined text-[18px]">shield</span>
           <span id="shield-count-badge" class="text-[10px] font-mono font-semibold text-[#f85e2a] leading-none hidden">0</span>
+        </button>
+
+        <!-- Forbidden Mode Button (Private / Incognito) -->
+        <button
+          id="omnibar-forbidden-btn"
+          type="button"
+          aria-label="Forbidden Mode"
+          title="Forbidden Mode - Private browsing (no history, no tracking)"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#c084fc] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
+        >
+          <span id="forbidden-icon" class="material-symbols-outlined text-[18px]">visibility_off</span>
         </button>
       </div>
     </div>
@@ -734,6 +747,74 @@ export function createTitlebar(
   el.closeFindPopover = closeFindPopover;
   el.toggleFindPopover = toggleFindPopover;
   el.setFindResult = setFindResult;
+
+  const forbiddenBtn = container.querySelector("#omnibar-forbidden-btn") as HTMLButtonElement | null;
+
+  forbiddenBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onForbiddenToggle?.();
+  });
+
+  el.setForbiddenMode = (enabled: boolean) => {
+    if (forbiddenBtn) {
+      if (enabled) {
+        forbiddenBtn.classList.remove("text-[#9c9a98]", "hover:text-[#c084fc]", "hover:bg-[#28282b]");
+        forbiddenBtn.classList.add(
+          "text-[#d8b4fe]",
+          "bg-[#a855f7]/25",
+          "ring-1",
+          "ring-[#a855f7]/50",
+          "hover:bg-[#a855f7]/35",
+          "hover:text-white"
+        );
+        forbiddenBtn.title = "Forbidden Mode (Active) — Click to exit and wipe session";
+      } else {
+        forbiddenBtn.classList.remove(
+          "text-[#d8b4fe]",
+          "bg-[#a855f7]/25",
+          "ring-1",
+          "ring-[#a855f7]/50",
+          "hover:bg-[#a855f7]/35",
+          "hover:text-white"
+        );
+        forbiddenBtn.classList.add("text-[#9c9a98]", "hover:text-[#c084fc]", "hover:bg-[#28282b]");
+        forbiddenBtn.title = "Forbidden Mode - Private browsing (no history, no tracking)";
+      }
+    }
+
+    if (box) {
+      if (enabled) {
+        box.classList.remove("border-transparent", "focus-within:border-[#f85e2a]", "focus-within:ring-[#f85e2a]");
+        box.classList.add(
+          "border-[#a855f7]/35",
+          "bg-[#1c1326]",
+          "focus-within:border-[#c084fc]",
+          "focus-within:ring-[#a855f7]"
+        );
+      } else {
+        box.classList.remove(
+          "border-[#a855f7]/35",
+          "bg-[#1c1326]",
+          "focus-within:border-[#c084fc]",
+          "focus-within:ring-[#a855f7]"
+        );
+        box.classList.add("border-transparent", "focus-within:border-[#f85e2a]", "focus-within:ring-[#f85e2a]");
+      }
+    }
+
+    if (input) {
+      input.placeholder = enabled
+        ? "Forbidden Mode — Search or enter URL..."
+        : "Search or enter address...";
+      if (enabled) {
+        input.classList.remove("selection:bg-[#f85e2a]");
+        input.classList.add("selection:bg-[#a855f7]");
+      } else {
+        input.classList.remove("selection:bg-[#a855f7]");
+        input.classList.add("selection:bg-[#f85e2a]");
+      }
+    }
+  };
 
   return el;
 }

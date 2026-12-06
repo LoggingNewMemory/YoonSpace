@@ -449,11 +449,13 @@ export async function initShieldEngine(): Promise<void> {
   }
 }
 
-function attachWebRequestHook(): void {
-  if (webRequestAttached) return;
-  webRequestAttached = true;
+const attachedSessions = new WeakSet<Electron.Session>();
 
-  session.defaultSession.webRequest.onBeforeRequest({ urls: ["*://*/*"] }, (details, callback) => {
+export function attachShieldToSession(ses: Electron.Session): void {
+  if (attachedSessions.has(ses)) return;
+  attachedSessions.add(ses);
+
+  ses.webRequest.onBeforeRequest({ urls: ["*://*/*"] }, (details, callback) => {
     const s = getSettings();
     if (!s.enabled || !nativeReady || !nativeAddon) {
       callback({ cancel: false });
@@ -520,6 +522,12 @@ function attachWebRequestHook(): void {
 
     callback({ cancel: false });
   });
+}
+
+function attachWebRequestHook(): void {
+  if (webRequestAttached) return;
+  webRequestAttached = true;
+  attachShieldToSession(session.defaultSession);
 }
 
 export function getShieldStats(): ShieldStats {
