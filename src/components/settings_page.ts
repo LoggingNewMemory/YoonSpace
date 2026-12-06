@@ -188,6 +188,21 @@ export function createSettingsPage(
 
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="max-w-xl">
+              <div class="text-sm font-semibold text-[#e5e2e1]">Nekopara Entry Animation</div>
+              <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+                Cats are cute, the developer love cats very much. So maybe you do
+              </p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input type="checkbox" id="settings-nekopara-forbidden-anim" class="sr-only peer" />
+              <div class="w-11 h-6 bg-[#2a2a30] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#f472b6]"></div>
+            </label>
+          </div>
+
+          <div class="h-px bg-[#26262b] w-full"></div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="max-w-xl">
               <div class="text-sm font-semibold text-[#e5e2e1]">Empty Domain</div>
               <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
                 You will start without your signed accounts
@@ -817,6 +832,7 @@ export function createSettingsPage(
   // History Settings Elements
   const historyEnabledInput = container.querySelector("#settings-history-enabled") as HTMLInputElement | null;
   const disableForbiddenAnimInput = container.querySelector("#settings-disable-forbidden-anim") as HTMLInputElement | null;
+  const nekoparaForbiddenAnimInput = container.querySelector("#settings-nekopara-forbidden-anim") as HTMLInputElement | null;
   const emptyDomainInput = container.querySelector("#settings-empty-domain") as HTMLInputElement | null;
   const historyRetentionDropdown = container.querySelector("#settings-history-retention-dropdown") as HTMLElement | null;
   const historyRetentionBtn = container.querySelector("#settings-history-retention-btn") as HTMLButtonElement | null;
@@ -1104,6 +1120,9 @@ export function createSettingsPage(
     if (disableForbiddenAnimInput) {
       disableForbiddenAnimInput.checked = Boolean(config.disable_forbidden_animation);
     }
+    if (nekoparaForbiddenAnimInput) {
+      nekoparaForbiddenAnimInput.checked = Boolean(config.nekopara_forbidden_animation);
+    }
     if (emptyDomainInput) {
       emptyDomainInput.checked = config.empty_domain ?? true;
     }
@@ -1385,6 +1404,12 @@ export function createSettingsPage(
   // Forbidden Mode Settings
   disableForbiddenAnimInput?.addEventListener("change", async () => {
     config.disable_forbidden_animation = disableForbiddenAnimInput.checked;
+    await ipc.updateAppConfig(config);
+    onConfigUpdated(config);
+  });
+
+  nekoparaForbiddenAnimInput?.addEventListener("change", async () => {
+    config.nekopara_forbidden_animation = nekoparaForbiddenAnimInput.checked;
     await ipc.updateAppConfig(config);
     onConfigUpdated(config);
   });

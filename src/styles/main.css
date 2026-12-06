@@ -19,6 +19,7 @@
 @import "tailwindcss";
 @import "./fonts.css";
 @import "./forbidden.css";
+@import "./nekopara.css";
 
 @theme {
   --color-surface-lowest: #0e0e0e;

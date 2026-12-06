@@ -93,6 +93,7 @@ function defaultConfig(): AppConfig {
     default_zoom: 1.0,
     ui_scale: 100,
     disable_forbidden_animation: false,
+    nekopara_forbidden_animation: false,
     empty_domain: true,
   };
 }

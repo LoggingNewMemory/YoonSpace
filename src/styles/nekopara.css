@@ -1,0 +1,605 @@
+/*
+ * YoonSpace - A lightweight browser for Engineers
+ * Copyright (C) 2026 Kana Wesley Yamada
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/* ==========================================================================
+   Forbidden Mode — Nekopara / Patisserie Visual-Novel Transition
+   Note: Never mix standalone translate/rotate/scale with transform in the
+   same rule so LightningCSS always preserves composite transforms verbatim.
+   ========================================================================== */
+
+@property --nkp-hole {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.nkp-root {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: default;
+  user-select: none;
+  --nkp-bg-a: #241136;
+  --nkp-bg-b: #35194d;
+  --nkp-bg-edge: #140821;
+  --nkp-lace: #ffd6e8;
+  --nkp-pink: #f472b6;
+  --nkp-pink-deep: #9d174d;
+  --nkp-cream: #fff5fb;
+  --nkp-gold: #fde68a;
+  --nkp-glow: rgba(244, 114, 182, 0.58);
+}
+
+.nkp-exit {
+  --nkp-bg-a: #331c18;
+  --nkp-bg-b: #4a2821;
+  --nkp-bg-edge: #1d0f0d;
+  --nkp-lace: #ffe8d6;
+  --nkp-pink: #ff9a62;
+  --nkp-pink-deep: #9a3412;
+  --nkp-cream: #fff7ed;
+  --nkp-gold: #fde68a;
+  --nkp-glow: rgba(255, 154, 98, 0.58);
+}
+
+.nkp-fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* --- Exit circular iris wrapper --- */
+.nkp-iris {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: radial-gradient(circle farthest-corner at 50% 50%, transparent var(--nkp-hole), #000 calc(var(--nkp-hole) + 1.6%));
+  mask-image: radial-gradient(circle farthest-corner at 50% 50%, transparent var(--nkp-hole), #000 calc(var(--nkp-hole) + 1.6%));
+  animation: nkp-iris-open 520ms cubic-bezier(0.65, 0, 0.35, 1) 730ms forwards;
+}
+
+.nkp-iris-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--nkp-diag);
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  border: 4px solid var(--nkp-lace);
+  box-shadow: 0 0 24px var(--nkp-glow), inset 0 0 22px var(--nkp-glow);
+  transform: translate(-50%, -50%) scale(0);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+  animation: nkp-iris-ring 520ms cubic-bezier(0.65, 0, 0.35, 1) 730ms forwards;
+}
+
+.nkp-iris-ring-2 {
+  border-width: 2px;
+  border-style: dashed;
+  border-color: var(--nkp-gold);
+  box-shadow: 0 0 14px rgba(253, 230, 138, 0.65);
+  animation: nkp-iris-ring 540ms cubic-bezier(0.65, 0, 0.35, 1) 780ms forwards;
+}
+
+/* --- Patisserie Striped Lace Curtains --- */
+.nkp-curtain {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(50% + 1px);
+  background: radial-gradient(circle at 50% 45%, var(--nkp-bg-b) 0%, var(--nkp-bg-a) 56%, var(--nkp-bg-edge) 100%);
+  overflow: hidden;
+  will-change: transform;
+}
+
+.nkp-curtain-l {
+  left: 0;
+  transform: translateX(-106%);
+  box-shadow: 6px 0 32px rgba(0, 0, 0, 0.55);
+}
+
+.nkp-curtain-r {
+  right: 0;
+  transform: translateX(106%);
+  box-shadow: -6px 0 32px rgba(0, 0, 0, 0.55);
+}
+
+.nkp-enter .nkp-curtain-l {
+  animation: nkp-curtain-l-enter 1480ms cubic-bezier(0.45, 0, 0.25, 1) forwards;
+}
+
+.nkp-enter .nkp-curtain-r {
+  animation: nkp-curtain-r-enter 1480ms cubic-bezier(0.45, 0, 0.25, 1) forwards;
+}
+
+.nkp-exit .nkp-curtain-l {
+  animation: nkp-curtain-l-close 250ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.nkp-exit .nkp-curtain-r {
+  animation: nkp-curtain-r-close 250ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Subtle patisserie wallpaper vertical/diagonal ribbon stripes */
+.nkp-curtain-stripes {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -35deg,
+    transparent 0 28px,
+    rgba(255, 214, 232, 0.045) 28px 56px
+  );
+}
+
+.nkp-exit .nkp-curtain-stripes {
+  background: repeating-linear-gradient(
+    35deg,
+    transparent 0 28px,
+    rgba(255, 232, 214, 0.05) 28px 56px
+  );
+}
+
+/* Soft polka dots accent */
+.nkp-curtain-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 240, 248, 0.1) 1.5px, transparent 2px);
+  background-size: 30px 30px;
+}
+
+/* Scalloped inner curtain lace edge */
+.nkp-curtain-lace {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  opacity: 0.9;
+}
+
+.nkp-lace-r {
+  right: 0;
+  border-right: 2px solid var(--nkp-lace);
+  background-image: radial-gradient(circle at 100% 50%, var(--nkp-lace) 5px, transparent 5.6px);
+  background-size: 14px 24px;
+  background-repeat: repeat-y;
+}
+
+.nkp-lace-l {
+  left: 0;
+  border-left: 2px solid var(--nkp-lace);
+  background-image: radial-gradient(circle at 0% 50%, var(--nkp-lace) 5px, transparent 5.6px);
+  background-size: 14px 24px;
+  background-repeat: repeat-y;
+}
+
+/* --- Soft dreamy flash when curtains meet --- */
+.nkp-glow-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 245, 251, 0.85) 0%, var(--nkp-glow) 34%, transparent 70%);
+}
+
+.nkp-enter .nkp-glow-flash {
+  animation: nkp-flash 300ms ease-out 230ms;
+}
+
+.nkp-exit .nkp-glow-flash {
+  animation: nkp-flash 280ms ease-out 210ms, nkp-flash 260ms ease-out 690ms;
+}
+
+/* --- Walking Cat Pawprint Trail --- */
+.nkp-paws {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.nkp-enter .nkp-paws {
+  animation: nkp-fade-out 180ms ease-in 780ms forwards;
+}
+
+.nkp-paw {
+  position: absolute;
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(var(--pr)) scale(0);
+  animation: nkp-paw-pop 340ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.nkp-paw svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 8px var(--nkp-glow));
+}
+
+/* --- Center Neko Medallion & Visual-Novel Ribbon Nameplate --- */
+.nkp-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.nkp-crest {
+  width: min(46vmin, 350px);
+  aspect-ratio: 400 / 370;
+  opacity: 0;
+  transform: scale(0) rotate(-12deg);
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.48));
+}
+
+.nkp-enter .nkp-crest {
+  animation:
+    nkp-crest-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1) 185ms forwards,
+    nkp-crest-out 220ms cubic-bezier(0.55, 0, 1, 0.45) 810ms forwards;
+}
+
+.nkp-exit .nkp-crest {
+  animation:
+    nkp-crest-in 380ms cubic-bezier(0.34, 1.56, 0.64, 1) 155ms forwards,
+    nkp-crest-out 190ms ease-in 680ms forwards;
+}
+
+.nkp-crest-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.nkp-doily {
+  transform-box: view-box;
+  transform-origin: 200px 195px;
+  animation: nkp-spin 18s linear infinite;
+}
+
+.nkp-orbit {
+  transform-box: view-box;
+  transform-origin: 200px 195px;
+  animation: nkp-spin 12s linear infinite reverse;
+}
+
+.nkp-bell {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: nkp-bell-jingle 640ms ease-in-out 290ms both;
+}
+
+.nkp-emote {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: nkp-emote-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) 360ms forwards;
+}
+
+/* --- Swallowtail Visual-Novel Ribbon Nameplate --- */
+.nkp-ribbon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scaleX(0) translateY(8px);
+}
+
+.nkp-enter .nkp-ribbon {
+  animation:
+    nkp-ribbon-in 340ms cubic-bezier(0.34, 1.45, 0.64, 1) 300ms forwards,
+    nkp-ribbon-out 190ms ease-in 790ms forwards;
+}
+
+.nkp-exit .nkp-ribbon {
+  animation:
+    nkp-ribbon-in 320ms cubic-bezier(0.34, 1.45, 0.64, 1) 250ms forwards,
+    nkp-ribbon-out 180ms ease-in 670ms forwards;
+}
+
+.nkp-ribbon-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 30px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(64, 24, 88, 0.96) 0%, rgba(36, 13, 54, 0.98) 100%);
+  border: 2px solid var(--nkp-lace);
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.45),
+    0 0 22px var(--nkp-glow),
+    inset 0 0 0 3px rgba(253, 230, 138, 0.22);
+}
+
+.nkp-exit .nkp-ribbon-body {
+  background: linear-gradient(180deg, rgba(96, 42, 30, 0.96) 0%, rgba(56, 24, 18, 0.98) 100%);
+}
+
+.nkp-ribbon-tail {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 36px;
+  background: var(--nkp-pink-deep);
+  border: 1.5px solid var(--nkp-lace);
+  z-index: 1;
+}
+
+.nkp-tail-l {
+  left: -26px;
+  transform: translateY(-42%) rotate(-6deg);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 28% 50%);
+}
+
+.nkp-tail-r {
+  right: -26px;
+  transform: translateY(-42%) rotate(6deg);
+  clip-path: polygon(0 0, 100% 0, 72% 50%, 100% 100%, 0 100%);
+}
+
+.nkp-ribbon-paw {
+  width: 20px;
+  height: 20px;
+  color: var(--nkp-pink);
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 6px var(--nkp-glow));
+}
+
+.nkp-ribbon-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.nkp-ribbon-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  color: var(--nkp-cream);
+  white-space: nowrap;
+  text-shadow: 0 0 12px var(--nkp-glow);
+}
+
+.nkp-ribbon-sub {
+  font-family: "Google Sans Text", ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: var(--nkp-lace);
+  white-space: nowrap;
+  opacity: 0.92;
+}
+
+/* --- Scalloped Café Awning Top & Bottom Bars --- */
+.nkp-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 34px;
+  padding: 0 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #170a24;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.nkp-exit .nkp-bar {
+  background: #24120f;
+}
+
+.nkp-bar-txt {
+  font-family: "Google Sans Text", ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: var(--nkp-lace);
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.nkp-bar-center {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: "Google Sans Text", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.34em;
+  color: var(--nkp-gold);
+  white-space: nowrap;
+}
+
+.nkp-bar-paw {
+  width: 13px;
+  height: 13px;
+  color: var(--nkp-pink);
+}
+
+.nkp-bar-dots {
+  font-size: 10px;
+  color: var(--nkp-pink);
+  opacity: 0.9;
+}
+
+/* Repeating half-circle patisserie lace frills */
+.nkp-scallop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 10px;
+  pointer-events: none;
+}
+
+.nkp-scallop-top {
+  top: 100%;
+  background-image: radial-gradient(circle at 50% 0%, var(--nkp-lace) 8px, transparent 8.6px);
+  background-size: 24px 10px;
+  background-repeat: repeat-x;
+  opacity: 0.85;
+}
+
+.nkp-scallop-bot {
+  bottom: 100%;
+  background-image: radial-gradient(circle at 50% 100%, var(--nkp-lace) 8px, transparent 8.6px);
+  background-size: 24px 10px;
+  background-repeat: repeat-x;
+  opacity: 0.85;
+}
+
+.nkp-bar-top {
+  top: 0;
+  border-bottom: 1.5px solid var(--nkp-lace);
+  box-shadow: 0 3px 16px rgba(0, 0, 0, 0.45);
+  transform: translateY(-135%);
+  animation: nkp-bar-top 1500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.nkp-bar-bot {
+  bottom: 0;
+  border-top: 1.5px solid var(--nkp-lace);
+  box-shadow: 0 -3px 16px rgba(0, 0, 0, 0.45);
+  transform: translateY(135%);
+  animation: nkp-bar-bot 1500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.nkp-exit .nkp-bar-top,
+.nkp-exit .nkp-bar-bot {
+  animation-duration: 1360ms;
+}
+
+/* --- Keyframes --- */
+@keyframes nkp-curtain-l-enter {
+  0% { transform: translateX(-106%); }
+  17% { transform: translateX(0); }
+  58% { transform: translateX(0); }
+  100% { transform: translateX(-106%); }
+}
+
+@keyframes nkp-curtain-r-enter {
+  0% { transform: translateX(106%); }
+  17% { transform: translateX(0); }
+  58% { transform: translateX(0); }
+  100% { transform: translateX(106%); }
+}
+
+@keyframes nkp-curtain-l-close {
+  from { transform: translateX(-106%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes nkp-curtain-r-close {
+  from { transform: translateX(106%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes nkp-flash {
+  0% { opacity: 0; }
+  22% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+@keyframes nkp-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes nkp-paw-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--pr)) scale(0.2); }
+  65% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--pr)) scale(1.16); }
+  100% { opacity: 0.92; transform: translate(-50%, -50%) rotate(var(--pr)) scale(1); }
+}
+
+@keyframes nkp-crest-in {
+  0% { opacity: 0; transform: scale(0.2) rotate(-14deg); }
+  62% { opacity: 1; transform: scale(1.07) rotate(3deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes nkp-crest-out {
+  0% { opacity: 1; transform: scale(1) rotate(0deg); }
+  35% { opacity: 1; transform: scale(1.1) rotate(-3deg); }
+  100% { opacity: 0; transform: scale(0.55) rotate(8deg); }
+}
+
+@keyframes nkp-bell-jingle {
+  0% { transform: rotate(0deg); }
+  16% { transform: rotate(-20deg); }
+  34% { transform: rotate(18deg); }
+  52% { transform: rotate(-12deg); }
+  70% { transform: rotate(8deg); }
+  86% { transform: rotate(-3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes nkp-emote-pop {
+  0% { opacity: 0; transform: scale(0.2) translateY(14px) rotate(-16deg); }
+  65% { opacity: 1; transform: scale(1.18) translateY(-4px) rotate(6deg); }
+  100% { opacity: 1; transform: scale(1) translateY(0) rotate(0deg); }
+}
+
+@keyframes nkp-ribbon-in {
+  0% { opacity: 0; transform: scaleX(0) translateY(10px); }
+  70% { opacity: 1; transform: scaleX(1.04) translateY(0); }
+  100% { opacity: 1; transform: scaleX(1) translateY(0); }
+}
+
+@keyframes nkp-ribbon-out {
+  from { opacity: 1; transform: scaleX(1) translateY(0); }
+  to { opacity: 0; transform: scaleX(0.4) translateY(12px); }
+}
+
+@keyframes nkp-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes nkp-iris-open {
+  to { --nkp-hole: 106%; }
+}
+
+@keyframes nkp-iris-ring {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.06); }
+}
+
+@keyframes nkp-bar-top {
+  0% { transform: translateY(-135%); }
+  12%, 74% { transform: translateY(0); }
+  100% { transform: translateY(-135%); }
+}
+
+@keyframes nkp-bar-bot {
+  0% { transform: translateY(135%); }
+  12%, 74% { transform: translateY(0); }
+  100% { transform: translateY(135%); }
+}
