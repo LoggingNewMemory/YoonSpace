@@ -1,0 +1,556 @@
+/*
+ * YoonSpace - Browser UI Theme Tokens & Overrides
+ * Copyright (C) 2026 Kana Wesley Yamada
+ *
+ * When data-theme="default" (or unset), zero overrides activate so classic
+ * YoonSpace appearance stays pixel-identical.
+ */
+
+/* ==========================================================================
+   Theme Palettes
+   ========================================================================== */
+
+html[data-theme="nekopara"] {
+  --yt-bg-chrome: #13081e;
+  --yt-bg-chrome-a95: rgba(19, 8, 30, 0.95);
+  --yt-bg-chrome-alt: rgba(31, 15, 48, 0.95);
+  --yt-bg-base: #180c24;
+  --yt-bg-overlay: #14091f;
+  --yt-bg-card: #211132;
+  --yt-bg-card-a90: rgba(33, 17, 50, 0.9);
+  --yt-bg-card-a95: rgba(33, 17, 50, 0.95);
+  --yt-bg-card-a80: rgba(33, 17, 50, 0.8);
+  --yt-bg-elevated: #2b1640;
+  --yt-bg-hover: #381e52;
+  --yt-bg-input: #2d1843;
+  --yt-border: #3a1f54;
+  --yt-border-soft: rgba(58, 31, 84, 0.65);
+  --yt-border-strong: #532d75;
+  --yt-accent: #f472b6;
+  --yt-accent-2: #f9a8d4;
+  --yt-accent-3: #ffd6e8;
+  --yt-accent-rgb: 244, 114, 182;
+  --yt-accent-soft: #ffd6e8;
+  --yt-accent-muted: #e5b8d0;
+  --yt-accent-dim: #b586a2;
+  --yt-on-accent: #280718;
+  --yt-text: #fdf2f8;
+  --yt-scroll: #542d73;
+  --yt-scroll-hover: #703e96;
+  --yt-topbar-line: linear-gradient(90deg, #f472b6, #ffd6e8, #c084fc);
+  --yt-canvas-bg:
+    radial-gradient(circle at 50% 34%, rgba(244, 114, 182, 0.16) 0%, transparent 56%),
+    repeating-linear-gradient(-35deg, transparent 0 28px, rgba(255, 214, 232, 0.028) 28px 56px);
+}
+
+html[data-theme="blue_archive"] {
+  --yt-bg-chrome: #071122;
+  --yt-bg-chrome-a95: rgba(7, 17, 34, 0.95);
+  --yt-bg-chrome-alt: rgba(12, 26, 50, 0.95);
+  --yt-bg-base: #0a172d;
+  --yt-bg-overlay: #081326;
+  --yt-bg-card: #102240;
+  --yt-bg-card-a90: rgba(16, 34, 64, 0.9);
+  --yt-bg-card-a95: rgba(16, 34, 64, 0.95);
+  --yt-bg-card-a80: rgba(16, 34, 64, 0.8);
+  --yt-bg-elevated: #162e54;
+  --yt-bg-hover: #1e3d6e;
+  --yt-bg-input: #152b4f;
+  --yt-border: #1e3a66;
+  --yt-border-soft: rgba(30, 58, 102, 0.65);
+  --yt-border-strong: #2d558f;
+  --yt-accent: #38bdf8;
+  --yt-accent-2: #60a5fa;
+  --yt-accent-3: #f472b6;
+  --yt-accent-rgb: 56, 189, 248;
+  --yt-accent-soft: #bae6fd;
+  --yt-accent-muted: #9bc5e8;
+  --yt-accent-dim: #6f98bd;
+  --yt-on-accent: #041524;
+  --yt-text: #f0f9ff;
+  --yt-scroll: #284c80;
+  --yt-scroll-hover: #386ab0;
+  --yt-topbar-line: linear-gradient(90deg, #128afa, #38bdf8, #c084fc, #f472b6);
+  --yt-canvas-bg:
+    radial-gradient(circle at 50% 30%, rgba(56, 189, 248, 0.16) 0%, transparent 52%),
+    radial-gradient(circle at 82% 78%, rgba(244, 114, 182, 0.09) 0%, transparent 44%),
+    linear-gradient(to right, rgba(186, 230, 253, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(186, 230, 253, 0.045) 1px, transparent 1px);
+  --yt-canvas-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+}
+
+html[data-theme="arknights"] {
+  --yt-bg-chrome: #06070a;
+  --yt-bg-chrome-a95: rgba(6, 7, 10, 0.96);
+  --yt-bg-chrome-alt: rgba(13, 15, 20, 0.96);
+  --yt-bg-base: #090b0f;
+  --yt-bg-overlay: #07090c;
+  --yt-bg-card: #11141b;
+  --yt-bg-card-a90: rgba(17, 20, 27, 0.92);
+  --yt-bg-card-a95: rgba(17, 20, 27, 0.96);
+  --yt-bg-card-a80: rgba(17, 20, 27, 0.82);
+  --yt-bg-elevated: #181c25;
+  --yt-bg-hover: #222834;
+  --yt-bg-input: #171b24;
+  --yt-border: #232834;
+  --yt-border-soft: rgba(35, 40, 52, 0.72);
+  --yt-border-strong: #353d4e;
+  --yt-accent: #22d3ee;
+  --yt-accent-2: #67e8f9;
+  --yt-accent-3: #f59e0b;
+  --yt-accent-rgb: 34, 211, 238;
+  --yt-accent-soft: #a5f3fc;
+  --yt-accent-muted: #9eb3c2;
+  --yt-accent-dim: #6f8291;
+  --yt-on-accent: #041317;
+  --yt-text: #f1f5f9;
+  --yt-scroll: #2d3544;
+  --yt-scroll-hover: #3f4a5f;
+  --yt-topbar-line: linear-gradient(90deg, #22d3ee 0%, #ffffff 48%, #22d3ee 100%);
+  --yt-canvas-bg:
+    radial-gradient(circle at 50% 35%, rgba(34, 211, 238, 0.12) 0%, transparent 52%),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 18px);
+}
+
+html[data-theme="arknights_endfield"] {
+  --yt-bg-chrome: #090a0b;
+  --yt-bg-chrome-a95: rgba(9, 10, 11, 0.96);
+  --yt-bg-chrome-alt: rgba(17, 18, 20, 0.96);
+  --yt-bg-base: #0d0e10;
+  --yt-bg-overlay: #0a0b0c;
+  --yt-bg-card: #151619;
+  --yt-bg-card-a90: rgba(21, 22, 25, 0.92);
+  --yt-bg-card-a95: rgba(21, 22, 25, 0.96);
+  --yt-bg-card-a80: rgba(21, 22, 25, 0.82);
+  --yt-bg-elevated: #1e2024;
+  --yt-bg-hover: #282b30;
+  --yt-bg-input: #1d1f23;
+  --yt-border: #2a2c30;
+  --yt-border-soft: rgba(42, 44, 48, 0.72);
+  --yt-border-strong: #3e4147;
+  --yt-accent: #eaff00;
+  --yt-accent-2: #f4ff66;
+  --yt-accent-3: #f1f1eb;
+  --yt-accent-rgb: 234, 255, 0;
+  --yt-accent-soft: #f5ff8a;
+  --yt-accent-muted: #c8c9be;
+  --yt-accent-dim: #8c8e84;
+  --yt-on-accent: #0c0d0e;
+  --yt-text: #f1f1eb;
+  --yt-scroll: #3b3d34;
+  --yt-scroll-hover: #5c6042;
+  --yt-topbar-line: repeating-linear-gradient(-45deg, #eaff00 0 10px, #141518 10px 20px);
+  --yt-canvas-bg:
+    radial-gradient(circle at 50% 34%, rgba(234, 255, 0, 0.08) 0%, transparent 50%),
+    linear-gradient(to right, rgba(241, 241, 235, 0.036) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(241, 241, 235, 0.036) 1px, transparent 1px);
+  --yt-canvas-size: 100% 100%, 56px 56px, 56px 56px;
+}
+
+html[data-theme="zzz"] {
+  --yt-bg-chrome: #060608;
+  --yt-bg-chrome-a95: rgba(6, 6, 8, 0.96);
+  --yt-bg-chrome-alt: rgba(14, 14, 19, 0.96);
+  --yt-bg-base: #09090d;
+  --yt-bg-overlay: #07070a;
+  --yt-bg-card: #121218;
+  --yt-bg-card-a90: rgba(18, 18, 24, 0.92);
+  --yt-bg-card-a95: rgba(18, 18, 24, 0.96);
+  --yt-bg-card-a80: rgba(18, 18, 24, 0.82);
+  --yt-bg-elevated: #1b1b24;
+  --yt-bg-hover: #252532;
+  --yt-bg-input: #191922;
+  --yt-border: #262633;
+  --yt-border-soft: rgba(38, 38, 51, 0.72);
+  --yt-border-strong: #39394b;
+  --yt-accent: #d4ff00;
+  --yt-accent-2: #ff5a1f;
+  --yt-accent-3: #ff2bd6;
+  --yt-accent-rgb: 212, 255, 0;
+  --yt-accent-soft: #e9ff70;
+  --yt-accent-muted: #c6c8b6;
+  --yt-accent-dim: #8a8d7e;
+  --yt-on-accent: #09090b;
+  --yt-text: #f4f4f5;
+  --yt-scroll: #373748;
+  --yt-scroll-hover: #52526a;
+  --yt-topbar-line: linear-gradient(90deg, #d4ff00 0%, #ff5a1f 52%, #ff2bd6 100%);
+  --yt-canvas-bg:
+    radial-gradient(circle at 28% 32%, rgba(212, 255, 0, 0.085) 0%, transparent 46%),
+    radial-gradient(circle at 76% 68%, rgba(255, 43, 214, 0.075) 0%, transparent 44%),
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.22) 0 2px, transparent 2px 4px);
+}
+
+html[data-theme="genshin_impact"] {
+  --yt-bg-chrome: #070b1a;
+  --yt-bg-chrome-a95: rgba(7, 11, 26, 0.95);
+  --yt-bg-chrome-alt: rgba(14, 20, 44, 0.95);
+  --yt-bg-base: #0b1026;
+  --yt-bg-overlay: #080c1e;
+  --yt-bg-card: #121936;
+  --yt-bg-card-a90: rgba(18, 25, 54, 0.92);
+  --yt-bg-card-a95: rgba(18, 25, 54, 0.96);
+  --yt-bg-card-a80: rgba(18, 25, 54, 0.82);
+  --yt-bg-elevated: #1a2347;
+  --yt-bg-hover: #24305e;
+  --yt-bg-input: #182142;
+  --yt-border: #25305a;
+  --yt-border-soft: rgba(37, 48, 90, 0.68);
+  --yt-border-strong: #3b4a7d;
+  --yt-accent: #fbbf24;
+  --yt-accent-2: #fde68a;
+  --yt-accent-3: #d8b4fe;
+  --yt-accent-rgb: 251, 191, 36;
+  --yt-accent-soft: #fde68a;
+  --yt-accent-muted: #e3cfa0;
+  --yt-accent-dim: #a89974;
+  --yt-on-accent: #1c1303;
+  --yt-text: #fffdf5;
+  --yt-scroll: #364170;
+  --yt-scroll-hover: #4d5b96;
+  --yt-topbar-line: linear-gradient(90deg, transparent, #f5d380 28%, #fde68a 50%, #f5d380 72%, transparent);
+  --yt-canvas-bg:
+    radial-gradient(circle at 50% 30%, rgba(251, 191, 36, 0.14) 0%, transparent 50%),
+    radial-gradient(circle at 74% 72%, rgba(168, 85, 247, 0.1) 0%, transparent 46%),
+    radial-gradient(circle at 20% 24%, rgba(254, 243, 199, 0.28) 1px, transparent 1.5px),
+    radial-gradient(circle at 78% 18%, rgba(254, 243, 199, 0.24) 1px, transparent 1.5px);
+  --yt-canvas-size: 100% 100%, 100% 100%, 180px 180px, 240px 240px;
+}
+
+html[data-theme="honkai_star_rail"] {
+  --yt-bg-chrome: #050814;
+  --yt-bg-chrome-a95: rgba(5, 8, 20, 0.96);
+  --yt-bg-chrome-alt: rgba(11, 16, 38, 0.96);
+  --yt-bg-base: #070c1e;
+  --yt-bg-overlay: #060918;
+  --yt-bg-card: #0f1632;
+  --yt-bg-card-a90: rgba(15, 22, 50, 0.92);
+  --yt-bg-card-a95: rgba(15, 22, 50, 0.96);
+  --yt-bg-card-a80: rgba(15, 22, 50, 0.82);
+  --yt-bg-elevated: #172044;
+  --yt-bg-hover: #212e5c;
+  --yt-bg-input: #151e3f;
+  --yt-border: #232f5c;
+  --yt-border-soft: rgba(35, 47, 92, 0.7);
+  --yt-border-strong: #3a4a82;
+  --yt-accent: #f3d082;
+  --yt-accent-2: #38bdf8;
+  --yt-accent-3: #e879f9;
+  --yt-accent-rgb: 243, 208, 130;
+  --yt-accent-soft: #fae4b0;
+  --yt-accent-muted: #c2cce4;
+  --yt-accent-dim: #8492b5;
+  --yt-on-accent: #14100a;
+  --yt-text: #f4f7ff;
+  --yt-scroll: #2f3d70;
+  --yt-scroll-hover: #445799;
+  --yt-topbar-line: linear-gradient(90deg, #38bdf8 0%, #f3d082 50%, #e879f9 100%);
+  --yt-canvas-bg:
+    radial-gradient(circle at 30% 28%, rgba(56, 189, 248, 0.14) 0%, transparent 48%),
+    radial-gradient(circle at 72% 66%, rgba(232, 121, 249, 0.11) 0%, transparent 48%),
+    radial-gradient(circle at 50% 42%, rgba(243, 208, 130, 0.09) 0%, transparent 42%);
+}
+
+html[data-theme="umamusume"] {
+  --yt-bg-chrome: #07150f;
+  --yt-bg-chrome-a95: rgba(7, 21, 15, 0.95);
+  --yt-bg-chrome-alt: rgba(12, 33, 24, 0.95);
+  --yt-bg-base: #0a1e15;
+  --yt-bg-overlay: #081811;
+  --yt-bg-card: #102a1f;
+  --yt-bg-card-a90: rgba(16, 42, 31, 0.92);
+  --yt-bg-card-a95: rgba(16, 42, 31, 0.96);
+  --yt-bg-card-a80: rgba(16, 42, 31, 0.82);
+  --yt-bg-elevated: #173a2b;
+  --yt-bg-hover: #204d3a;
+  --yt-bg-input: #153527;
+  --yt-border: #204b38;
+  --yt-border-soft: rgba(32, 75, 56, 0.7);
+  --yt-border-strong: #2f6b51;
+  --yt-accent: #4ade80;
+  --yt-accent-2: #facc15;
+  --yt-accent-3: #ec4899;
+  --yt-accent-rgb: 74, 222, 128;
+  --yt-accent-soft: #bbf7d0;
+  --yt-accent-muted: #b3dec4;
+  --yt-accent-dim: #79a88d;
+  --yt-on-accent: #052010;
+  --yt-text: #f0fdf4;
+  --yt-scroll: #285d46;
+  --yt-scroll-hover: #387f60;
+  --yt-topbar-line: linear-gradient(90deg, #f43f5e, #facc15, #4ade80, #38bdf8, #c084fc);
+  --yt-canvas-bg:
+    radial-gradient(circle at 50% 30%, rgba(74, 222, 128, 0.14) 0%, transparent 52%),
+    radial-gradient(circle at 80% 74%, rgba(236, 72, 153, 0.085) 0%, transparent 44%),
+    repeating-linear-gradient(-18deg, rgba(74, 222, 128, 0.036) 0 42px, transparent 42px 84px);
+}
+
+/* ==========================================================================
+   Active Theme Chrome & Utility Remapping (unlayered wins over Tailwind v4)
+   ========================================================================== */
+
+html[data-theme]:not([data-theme="default"]),
+html[data-theme]:not([data-theme="default"]) body {
+  background-color: var(--yt-bg-base);
+  color: var(--yt-text);
+}
+
+/* Signature micro accent hairline at the very top of the titlebar */
+html[data-theme]:not([data-theme="default"]) header.fixed.top-0::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--yt-topbar-line);
+  pointer-events: none;
+  z-index: 60;
+}
+
+/* Subtle ambient themed welcome background (sits beneath wallpapers & forbidden home) */
+html[data-theme]:not([data-theme="default"]):not([data-forbidden="true"]) #main-canvas {
+  background-image: var(--yt-canvas-bg);
+  background-size: var(--yt-canvas-size, auto);
+}
+
+/* Custom scrollbars */
+html[data-theme]:not([data-theme="default"]) .custom-scrollbar {
+  scrollbar-color: var(--yt-scroll) transparent;
+}
+html[data-theme]:not([data-theme="default"]) .custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--yt-scroll);
+}
+html[data-theme]:not([data-theme="default"]) .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--yt-scroll-hover);
+}
+
+/* Surfaces */
+html[data-theme]:not([data-theme="default"]) .bg-\[\#0e0e0e\] {
+  background-color: var(--yt-bg-chrome);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#0e0e0e\]\/95 {
+  background-color: var(--yt-bg-chrome-a95);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#1b1b1c\]\/95 {
+  background-color: var(--yt-bg-chrome-alt);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#131313\] {
+  background-color: var(--yt-bg-base);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#0d0d0f\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#141416\] {
+  background-color: var(--yt-bg-overlay);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#141416\]\/90 {
+  background-color: var(--yt-bg-card-a90);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#141416\]\/85,
+html[data-theme]:not([data-theme="default"]) .bg-\[\#141416\]\/60 {
+  background-color: var(--yt-bg-card-a80);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#151519\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#18181b\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#1a1a1c\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#1a1a1e\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#1c1c20\] {
+  background-color: var(--yt-bg-card);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#18181b\]\/95 {
+  background-color: var(--yt-bg-card-a95);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#18181b\]\/90 {
+  background-color: var(--yt-bg-card-a90);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#18181b\]\/80 {
+  background-color: var(--yt-bg-card-a80);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#202020\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#202026\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#222222\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#222224\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#222227\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#222228\] {
+  background-color: var(--yt-bg-elevated);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#202020\]\/70 {
+  background-color: var(--yt-bg-card-a80);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#2a2a2a\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#2a2a30\] {
+  background-color: var(--yt-bg-input);
+}
+
+/* Hover Surfaces */
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#202020\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#202022\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#222227\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#26262c\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#28282b\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#28282e\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#2a2a2a\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#2a2a30\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#2a2a32\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#2c2c30\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#2c2c32\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#2c2c34\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#2e2e36\]:hover,
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#383838\]:hover {
+  background-color: var(--yt-bg-hover);
+}
+
+/* Structural Borders & Dividers */
+html[data-theme]:not([data-theme="default"]) .border-\[\#202020\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#242428\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#26262b\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#28282e\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#2a2a32\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#2b2b2e\] {
+  border-color: var(--yt-border);
+}
+html[data-theme]:not([data-theme="default"]) .border-\[\#202020\]\/60 {
+  border-color: var(--yt-border-soft);
+}
+html[data-theme]:not([data-theme="default"]) .border-\[\#2c2c34\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#2e2e34\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#32323c\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#34343d\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#34343f\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#353535\],
+html[data-theme]:not([data-theme="default"]) .border-\[\#383842\] {
+  border-color: var(--yt-border-strong);
+}
+html[data-theme]:not([data-theme="default"]) .border-\[\#353535\]\/50 {
+  border-color: var(--yt-border);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#26262b\],
+html[data-theme]:not([data-theme="default"]) .bg-\[\#353535\] {
+  background-color: var(--yt-border);
+}
+
+/* Primary & Soft Typography */
+html[data-theme]:not([data-theme="default"]) .text-\[\#e5e2e1\] {
+  color: var(--yt-text);
+}
+html[data-theme]:not([data-theme="default"]) .text-\[\#ffb59e\],
+html[data-theme]:not([data-theme="default"]) .text-\[\#FFDBD0\],
+html[data-theme]:not([data-theme="default"]) .hover\:text-\[\#ffb59e\]:hover,
+html[data-theme]:not([data-theme="default"]) .group:hover .group-hover\:text-\[\#ffb59e\] {
+  color: var(--yt-accent-soft);
+}
+html[data-theme]:not([data-theme="default"]) .text-\[\#e2bfb4\] {
+  color: var(--yt-accent-muted);
+}
+html[data-theme]:not([data-theme="default"]) .text-\[\#aa8a80\] {
+  color: var(--yt-accent-dim);
+}
+html[data-theme]:not([data-theme="default"]) .placeholder-\[\#aa8a80\]::placeholder {
+  color: var(--yt-accent-dim);
+}
+html[data-theme]:not([data-theme="default"]) .text-\[\#521300\],
+html[data-theme]:not([data-theme="default"]) .hover\:text-\[\#521300\]:hover,
+html[data-theme]:not([data-theme="default"]) .group:hover .group-hover\:text-\[\#521300\] {
+  color: var(--yt-on-accent);
+}
+
+/* Primary Accents (#f85e2a / #e95420) */
+html[data-theme]:not([data-theme="default"]) .bg-\[\#f85e2a\],
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#f85e2a\]:hover,
+html[data-theme]:not([data-theme="default"]) .group:hover .group-hover\:bg-\[\#f85e2a\],
+html[data-theme]:not([data-theme="default"]) .peer:checked ~ .peer-checked\:bg-\[\#f85e2a\],
+html[data-theme]:not([data-theme="default"]) .peer:checked ~ .peer-checked\:bg-\[\#e95420\] {
+  background-color: var(--yt-accent);
+}
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#e95420\]:not(#btn-win-close):hover {
+  background-color: var(--yt-accent);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#f85e2a\]\/10 {
+  background-color: rgba(var(--yt-accent-rgb), 0.1);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#f85e2a\]\/15 {
+  background-color: rgba(var(--yt-accent-rgb), 0.15);
+}
+html[data-theme]:not([data-theme="default"]) .bg-\[\#f85e2a\]\/20,
+html[data-theme]:not([data-theme="default"]) .bg-\[\#e95420\]\/20 {
+  background-color: rgba(var(--yt-accent-rgb), 0.2);
+}
+html[data-theme]:not([data-theme="default"]) .hover\:bg-\[\#f85e2a\]\/25:hover {
+  background-color: rgba(var(--yt-accent-rgb), 0.25);
+}
+
+html[data-theme]:not([data-theme="default"]) .text-\[\#f85e2a\],
+html[data-theme]:not([data-theme="default"]) .text-\[\#e95420\],
+html[data-theme]:not([data-theme="default"]) .hover\:text-\[\#f85e2a\]:hover {
+  color: var(--yt-accent);
+}
+html[data-theme]:not([data-theme="default"]) .text-\[\#f85e2a\]\/60 {
+  color: rgba(var(--yt-accent-rgb), 0.65);
+}
+
+html[data-theme]:not([data-theme="default"]) .border-\[\#f85e2a\],
+html[data-theme]:not([data-theme="default"]) .focus\:border-\[\#f85e2a\]:focus,
+html[data-theme]:not([data-theme="default"]) .focus-within\:border-\[\#f85e2a\]:focus-within,
+html[data-theme]:not([data-theme="default"]) .peer:checked ~ .peer-checked\:border-\[\#e95420\],
+html[data-theme]:not([data-theme="default"]) .hover\:border-\[\#e95420\]:not(#btn-win-close):hover {
+  border-color: var(--yt-accent);
+}
+html[data-theme]:not([data-theme="default"]) .border-\[\#f85e2a\]\/25 {
+  border-color: rgba(var(--yt-accent-rgb), 0.25);
+}
+html[data-theme]:not([data-theme="default"]) .border-\[\#f85e2a\]\/30,
+html[data-theme]:not([data-theme="default"]) .border-\[\#e95420\]\/30 {
+  border-color: rgba(var(--yt-accent-rgb), 0.3);
+}
+html[data-theme]:not([data-theme="default"]) .border-\[\#f85e2a\]\/40 {
+  border-color: rgba(var(--yt-accent-rgb), 0.4);
+}
+html[data-theme]:not([data-theme="default"]) .border-\[\#f85e2a\]\/50,
+html[data-theme]:not([data-theme="default"]) .hover\:border-\[\#f85e2a\]\/50:hover {
+  border-color: rgba(var(--yt-accent-rgb), 0.5);
+}
+html[data-theme]:not([data-theme="default"]) .hover\:border-\[\#f85e2a\]\/55:hover {
+  border-color: rgba(var(--yt-accent-rgb), 0.55);
+}
+html[data-theme]:not([data-theme="default"]) .border-\[\#f85e2a\]\/60 {
+  border-color: rgba(var(--yt-accent-rgb), 0.6);
+}
+
+html[data-theme]:not([data-theme="default"]) .ring-\[\#f85e2a\],
+html[data-theme]:not([data-theme="default"]) .focus\:ring-\[\#f85e2a\]:focus,
+html[data-theme]:not([data-theme="default"]) .focus-within\:ring-\[\#f85e2a\]:focus-within {
+  --tw-ring-color: var(--yt-accent);
+}
+html[data-theme]:not([data-theme="default"]) .accent-\[\#f85e2a\] {
+  accent-color: var(--yt-accent);
+}
+html[data-theme]:not([data-theme="default"]) .selection\:bg-\[\#f85e2a\]::selection {
+  background-color: var(--yt-accent);
+  color: var(--yt-on-accent);
+}
+
+/* Loading Progress Bar Gradient & Dock Active Tab Glow */
+html[data-theme]:not([data-theme="default"]) .from-\[\#f85e2a\] {
+  --tw-gradient-from: var(--yt-accent);
+}
+html[data-theme]:not([data-theme="default"]) .via-\[\#ff7843\] {
+  --tw-gradient-via: var(--yt-accent-2);
+}
+html[data-theme]:not([data-theme="default"]) .to-\[\#ff9870\] {
+  --tw-gradient-to: var(--yt-accent-3);
+}
+html[data-theme]:not([data-theme="default"]) .to-\[\#f85e2a\] {
+  --tw-gradient-to: var(--yt-accent);
+}
+html[data-theme]:not([data-theme="default"]) .dock-tab-pill.border-\[\#f85e2a\] {
+  box-shadow: 0 0 14px rgba(var(--yt-accent-rgb), 0.32);
+}
+
+/* Ensure Forbidden Mode keeps its distinctive purple omnibar glow when active */
+html[data-forbidden="true"] #global-omnibar-box {
+  background-color: #1c1326;
+  border-color: rgba(168, 85, 247, 0.35);
+}
+html[data-forbidden="true"] #global-omnibar-box:focus-within {
+  border-color: #c084fc;
+  --tw-ring-color: #a855f7;
+}

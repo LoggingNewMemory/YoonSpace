@@ -82,6 +82,11 @@ import {
   createForbiddenAnimationsPage,
   type ForbiddenAnimationsPageController,
 } from "./components/forbidden_animations_page";
+import {
+  createThemesPage,
+  type ThemesPageController,
+} from "./components/themes_page";
+import { applyYoonSpaceTheme } from "./components/themes_registry";
 import { createHomepageWallpaper, type HomepageWallpaperController } from "./components/wallpaper";
 import type { HistoryItem } from "./types";
 
@@ -100,6 +105,7 @@ let isHistoryOpen = false;
 let isSitePermissionsOpen = false;
 let isExtensionsOpen = false;
 let isForbiddenAnimationsOpen = false;
+let isThemesOpen = false;
 let isPerformanceOpen = false;
 let mediaController: MediaController;
 let bookmarksController: BookmarksController;
@@ -107,6 +113,7 @@ let historyPage: HistoryPageController;
 let sitePermissionsPage: SitePermissionsPageController;
 let extensionsPage: ExtensionsPageController;
 let forbiddenAnimationsPage: ForbiddenAnimationsPageController;
+let themesPage: ThemesPageController;
 let cachedRecentHistory: HistoryItem[] = [];
 let performanceController: PerformanceController;
 let isSpawning = false;
@@ -343,6 +350,10 @@ function closeOverlayPages() {
     forbiddenAnimationsPage?.hide(undefined, true);
     isForbiddenAnimationsOpen = false;
   }
+  if (isThemesOpen) {
+    themesPage?.hide(undefined, true);
+    isThemesOpen = false;
+  }
 }
 
 function resetWelcomeInput() {
@@ -391,6 +402,7 @@ async function setForbiddenMode(enabled: boolean) {
         webBar.hide();
         updateShieldForTab(null);
         titlebar?.setForbiddenMode?.(enabled);
+        document.documentElement.dataset.forbidden = enabled ? "true" : "false";
 
         const wpLayer = wallpaperController?.layerElement;
         const wpControls = wallpaperController?.controlsElement;
@@ -914,6 +926,9 @@ async function handleHomeClick() {
   } else if (isForbiddenAnimationsOpen) {
     isForbiddenAnimationsOpen = false;
     forbiddenAnimationsPage?.hide(showMainCanvas);
+  } else if (isThemesOpen) {
+    isThemesOpen = false;
+    themesPage?.hide(showMainCanvas);
   } else {
     showMainCanvas();
   }
@@ -1119,6 +1134,7 @@ async function init() {
   app.innerHTML = "";
 
   currentConfig = await ipc.getAppConfig();
+  applyYoonSpaceTheme(currentConfig.theme);
 
   const handleBack = () => {
     if (isSettingsOpen) {
@@ -1175,6 +1191,8 @@ async function init() {
     performanceController?.setLeftOffset(dockWidth);
     webBar.setLeftOffset(dockWidth + leftOffset);
     webBar.setRightOffset(rightOffset);
+    themesPage?.setLeftOffset(dockWidth + leftOffset);
+    forbiddenAnimationsPage?.setLeftOffset(dockWidth + leftOffset);
     mainWrapper.style.paddingLeft = `${dockWidth + leftOffset}px`;
     mainWrapper.style.paddingRight = `${rightOffset}px`;
     if (isViewOpen) {
@@ -1362,6 +1380,14 @@ async function init() {
           extensionsPage?.hide(undefined, true);
           isExtensionsOpen = false;
         }
+        if (isThemesOpen) {
+          themesPage?.hide(undefined, true);
+          isThemesOpen = false;
+        }
+        if (isForbiddenAnimationsOpen) {
+          forbiddenAnimationsPage?.hide(undefined, true);
+          isForbiddenAnimationsOpen = false;
+        }
         handleHomeClick();
       } else if (tabId === "bookmarks") {
         handleBookmarkToggle();
@@ -1534,6 +1560,14 @@ async function init() {
       settingsPage?.hide(() => {
         forbiddenAnimationsPage?.show();
       }, true);
+    },
+    () => {
+      if (isThemesOpen) return;
+      isThemesOpen = true;
+      isSettingsOpen = false;
+      settingsPage?.hide(() => {
+        themesPage?.show();
+      }, true);
     }
   );
   mainWrapper.appendChild(settingsPage.element);
@@ -1563,6 +1597,22 @@ async function init() {
     }
   );
   app.appendChild(forbiddenAnimationsPage.element);
+
+  themesPage = createThemesPage(
+    currentConfig,
+    (updatedConfig) => {
+      currentConfig = updatedConfig;
+    },
+    () => {
+      if (!isThemesOpen) return;
+      isThemesOpen = false;
+      themesPage?.hide(() => {
+        isSettingsOpen = true;
+        settingsPage?.show();
+      }, true);
+    }
+  );
+  app.appendChild(themesPage.element);
 
   const triggerShortcut = (rawKey: string) => {
     const key = rawKey.toLowerCase();

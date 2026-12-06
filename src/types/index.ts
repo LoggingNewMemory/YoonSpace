@@ -98,6 +98,8 @@ export type ForbiddenAnimationStyle =
   | "honkai_star_rail"
   | "umamusume";
 
+export type YoonSpaceTheme = Exclude<ForbiddenAnimationStyle, "random">;
+
 export interface AppConfig {
   active_search_engine: string;
   search_engines: SearchEngine[];
@@ -109,6 +111,7 @@ export interface AppConfig {
   media_volume?: number;
   default_zoom?: number;
   ui_scale?: number;
+  theme?: YoonSpaceTheme;
   disable_forbidden_animation?: boolean;
   forbidden_animation?: ForbiddenAnimationStyle;
   nekopara_forbidden_animation?: boolean;

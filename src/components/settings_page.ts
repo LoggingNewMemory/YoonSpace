@@ -20,6 +20,7 @@ import {
   FORBIDDEN_ANIMATIONS,
   resolveForbiddenAnimationStyle,
 } from "./forbidden_animations_registry";
+import { getYoonSpaceThemeOption } from "./themes_registry";
 import {
   type AppConfig,
   type CacheClearScope,
@@ -45,7 +46,8 @@ export function createSettingsPage(
   onOpenHistory?: () => void,
   onOpenSitePermissions?: () => void,
   onOpenExtensions?: () => void,
-  onOpenForbiddenAnimations?: () => void
+  onOpenForbiddenAnimations?: () => void,
+  onOpenThemes?: () => void
 ): SettingsPageController {
   const container = document.createElement("div");
   container.id = "settings-page";
@@ -114,52 +116,73 @@ export function createSettingsPage(
           </div>
         </div>
 
-        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-          <div class="max-w-xl">
-            <div class="text-sm font-semibold text-[#e5e2e1]">YoonSpace UI Scale</div>
-            <p class="text-xs text-[#a09e9d] mt-1">
-              Scale the browser toolbar, sidebar, and interface elements (default is 100%).
-            </p>
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col gap-5 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="max-w-xl">
+              <div class="text-sm font-semibold text-[#e5e2e1]">YoonSpace UI Scale</div>
+              <p class="text-xs text-[#a09e9d] mt-1">
+                Scale the browser toolbar, sidebar, and interface elements (default is 100%).
+              </p>
+            </div>
+
+            <div class="relative shrink-0" id="settings-ui-scale-dropdown">
+              <button
+                type="button"
+                id="settings-ui-scale-btn"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                class="min-w-[140px] px-3 py-2 rounded-xl bg-[#222227] hover:bg-[#2a2a30] border border-[#34343d] hover:border-[#464652] text-xs font-semibold text-[#e5e2e1] flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              >
+                <span id="settings-ui-scale-label">100% (Default)</span>
+                <span class="material-symbols-outlined text-base text-[#a09e9d]">expand_more</span>
+              </button>
+              <div
+                id="settings-ui-scale-menu"
+                role="listbox"
+                class="hidden absolute right-0 mt-1.5 w-44 py-1 rounded-xl bg-[#222227] border border-[#383842] shadow-2xl z-30 overflow-hidden"
+              >
+                <button type="button" data-scale="75" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>75%</span>
+                </button>
+                <button type="button" data-scale="80" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>80%</span>
+                </button>
+                <button type="button" data-scale="90" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>90%</span>
+                </button>
+                <button type="button" data-scale="100" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>100% (Default)</span>
+                </button>
+                <button type="button" data-scale="110" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>110%</span>
+                </button>
+                <button type="button" data-scale="125" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>125%</span>
+                </button>
+                <button type="button" data-scale="150" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
+                  <span>150%</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div class="relative shrink-0" id="settings-ui-scale-dropdown">
+          <div class="h-px bg-[#26262b] w-full"></div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="max-w-xl">
+              <div class="text-sm font-semibold text-[#e5e2e1]">YoonSpace Theme</div>
+              <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+                Choose the color palette and atmosphere for YoonSpace (<span id="settings-theme-label" class="text-[#ffb59e] font-semibold">Default (YoonSpace)</span>).
+              </p>
+            </div>
             <button
               type="button"
-              id="settings-ui-scale-btn"
-              aria-haspopup="listbox"
-              aria-expanded="false"
-              class="min-w-[140px] px-3 py-2 rounded-xl bg-[#222227] hover:bg-[#2a2a30] border border-[#34343d] hover:border-[#464652] text-xs font-semibold text-[#e5e2e1] flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              id="btn-settings-themes"
+              class="px-4 py-2 rounded-xl bg-[#222227] hover:bg-[#2a2a32] border border-[#34343d] hover:border-[#f85e2a]/55 text-xs font-semibold text-[#e5e2e1] flex items-center gap-2 cursor-pointer transition-all shrink-0"
             >
-              <span id="settings-ui-scale-label">100% (Default)</span>
-              <span class="material-symbols-outlined text-base text-[#a09e9d]">expand_more</span>
+              <span class="material-symbols-outlined text-base text-[#f85e2a]">palette</span>
+              <span>Select Theme</span>
             </button>
-            <div
-              id="settings-ui-scale-menu"
-              role="listbox"
-              class="hidden absolute right-0 mt-1.5 w-44 py-1 rounded-xl bg-[#222227] border border-[#383842] shadow-2xl z-30 overflow-hidden"
-            >
-              <button type="button" data-scale="75" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
-                <span>75%</span>
-              </button>
-              <button type="button" data-scale="80" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
-                <span>80%</span>
-              </button>
-              <button type="button" data-scale="90" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
-                <span>90%</span>
-              </button>
-              <button type="button" data-scale="100" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
-                <span>100% (Default)</span>
-              </button>
-              <button type="button" data-scale="110" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
-                <span>110%</span>
-              </button>
-              <button type="button" data-scale="125" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
-                <span>125%</span>
-              </button>
-              <button type="button" data-scale="150" class="ui-scale-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors">
-                <span>150%</span>
-              </button>
-            </div>
           </div>
         </div>
       </section>
@@ -843,6 +866,8 @@ export function createSettingsPage(
   const disableForbiddenAnimInput = container.querySelector("#settings-disable-forbidden-anim") as HTMLInputElement | null;
   const forbiddenAnimLabel = container.querySelector("#settings-forbidden-anim-label") as HTMLElement | null;
   const btnForbiddenAnimations = container.querySelector("#btn-settings-forbidden-animations") as HTMLButtonElement | null;
+  const themeLabel = container.querySelector("#settings-theme-label") as HTMLElement | null;
+  const btnThemes = container.querySelector("#btn-settings-themes") as HTMLButtonElement | null;
   const emptyDomainInput = container.querySelector("#settings-empty-domain") as HTMLInputElement | null;
   const historyRetentionDropdown = container.querySelector("#settings-history-retention-dropdown") as HTMLElement | null;
   const historyRetentionBtn = container.querySelector("#settings-history-retention-btn") as HTMLButtonElement | null;
@@ -972,6 +997,13 @@ export function createSettingsPage(
     },
   });
   renderUiScale(config.ui_scale ?? 100);
+
+  function renderThemeSetting() {
+    if (themeLabel) {
+      themeLabel.textContent = getYoonSpaceThemeOption(config.theme).name;
+    }
+  }
+  renderThemeSetting();
 
   const renderWallpaperOrder = setupDropdown<WallpaperOrder>({
     dropdown: wallpaperOrderDropdown,
@@ -1424,6 +1456,10 @@ export function createSettingsPage(
     onOpenForbiddenAnimations?.();
   });
 
+  btnThemes?.addEventListener("click", () => {
+    onOpenThemes?.();
+  });
+
   emptyDomainInput?.addEventListener("change", async () => {
     config.empty_domain = emptyDomainInput.checked;
     await ipc.updateAppConfig(config);
@@ -1477,6 +1513,7 @@ export function createSettingsPage(
     renderSearchEngines();
     renderDownloadSettings();
     renderHistorySettings();
+    renderThemeSetting();
     if (cachedIsDefaultBrowser !== null) {
       applyDefaultBrowserUI(cachedIsDefaultBrowser);
     }
@@ -1685,6 +1722,7 @@ export function createSettingsPage(
     renderSearchEngines();
     renderDownloadSettings();
     renderHistorySettings();
+    renderThemeSetting();
     if (cachedIsDefaultBrowser !== null) {
       applyDefaultBrowserUI(cachedIsDefaultBrowser);
     }

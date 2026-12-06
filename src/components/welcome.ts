@@ -50,7 +50,7 @@ export function createWelcomeScreen(
       <!-- Left-aligned Title & Subtitle -->
       <div class="flex flex-col items-start justify-center">
         <h1 class="text-3xl md:text-4xl font-bold tracking-tight text-[#e5e2e1]">
-          Welcome to <span style="color: #e95420;">YoonSpace</span>
+          Welcome to <span style="color: var(--yt-accent, #e95420);">YoonSpace</span>
         </h1>
         <p class="text-sm text-[#e2bfb4] mt-1 tracking-wide flex items-center">
           <span>A browser for&nbsp;</span>
