@@ -39,7 +39,8 @@ export function createSettingsPage(
   onConfigUpdated: (newConfig: AppConfig) => void,
   onBack: () => void,
   onOpenHistory?: () => void,
-  onOpenSitePermissions?: () => void
+  onOpenSitePermissions?: () => void,
+  onOpenExtensions?: () => void
 ): SettingsPageController {
   const container = document.createElement("div");
   container.id = "settings-page";
@@ -645,50 +646,22 @@ export function createSettingsPage(
           <span>Chrome Extensions</span>
         </div>
 
-        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="max-w-xl">
-              <div class="text-sm font-semibold text-[#e5e2e1]">Install Extension</div>
-              <p class="text-xs text-[#a09e9d] mt-1">
-                Paste a Chrome Web Store URL or Extension ID (e.g. Dark Reader) or load an unpacked extension folder.
-              </p>
-            </div>
-            <button
-              type="button"
-              id="btn-settings-load-unpacked"
-              class="px-3 py-1.5 rounded-xl bg-[#25252b] hover:bg-[#32323a] text-[#e2bfb4] hover:text-[#e5e2e1] border border-[#34343e] text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0"
-            >
-              <span class="material-symbols-outlined text-base">folder_open</span>
-              <span>Load Unpacked</span>
-            </button>
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+          <div class="max-w-xl">
+            <div class="text-sm font-semibold text-[#e5e2e1]">Manage Chrome Extensions</div>
+            <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+              Install extensions from the Chrome Web Store, load unpacked extension folders, and configure pinned or enabled extensions.
+            </p>
           </div>
-
-          <form id="settings-ext-install-form" class="flex items-center gap-2">
-            <input
-              type="text"
-              id="settings-ext-url-input"
-              placeholder="https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh"
-              autocomplete="off"
-              spellcheck="false"
-              class="flex-1 px-3 py-2 rounded-xl bg-[#121214] border border-[#353535] focus:border-[#f85e2a] focus:ring-1 focus:ring-[#f85e2a] text-xs text-[#e5e2e1] placeholder-[#78655e] outline-none transition-colors"
-            />
-            <button
-              type="submit"
-              id="btn-settings-ext-install"
-              class="px-4 py-2 rounded-xl bg-[#f85e2a] hover:bg-[#ff7d47] text-[#521300] hover:text-black font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0"
-            >
-              <span class="material-symbols-outlined text-base">download</span>
-              <span>Install</span>
-            </button>
-          </form>
-
-          <p id="settings-ext-status" class="hidden text-xs font-medium"></p>
-
-          <div class="w-full h-px bg-[#232328]"></div>
-
-          <div id="settings-ext-list" class="flex flex-col gap-2.5">
-            <div class="text-xs text-[#78655e] py-2">No extensions installed yet.</div>
-          </div>
+          <button
+            type="button"
+            id="btn-settings-view-extensions"
+            title="View Extensions"
+            class="px-3.5 py-2 rounded-xl bg-[#202025] hover:bg-[#2c2c34] text-[#e5e2e1] border border-[#32323c] hover:border-[#484856] text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm shrink-0"
+          >
+            <span class="material-symbols-outlined text-sm text-[#f85e2a]">extension</span>
+            <span>View Extensions</span>
+          </button>
         </div>
       </section>
 
@@ -1585,10 +1558,15 @@ export function createSettingsPage(
     }
   });
 
-  // ---------- Site Permissions ----------
+  // ---------- Site Permissions & Extensions ----------
   const btnViewPermissions = container.querySelector("#btn-settings-view-permissions") as HTMLButtonElement | null;
   btnViewPermissions?.addEventListener("click", () => {
     onOpenSitePermissions?.();
+  });
+
+  const btnViewExtensions = container.querySelector("#btn-settings-view-extensions") as HTMLButtonElement | null;
+  btnViewExtensions?.addEventListener("click", () => {
+    onOpenExtensions?.();
   });
 
   function cancelTimers() {

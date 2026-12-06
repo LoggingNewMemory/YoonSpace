@@ -69,6 +69,10 @@ import {
   createSitePermissionsPage,
   type SitePermissionsPageController,
 } from "./components/site_permissions";
+import {
+  createExtensionsPage,
+  type ExtensionsPageController,
+} from "./components/extensions_page";
 import { createHomepageWallpaper } from "./components/wallpaper";
 import type { HistoryItem } from "./types";
 
@@ -85,11 +89,13 @@ let isMediaOpen = false;
 let isBookmarkOpen = false;
 let isHistoryOpen = false;
 let isSitePermissionsOpen = false;
+let isExtensionsOpen = false;
 let isPerformanceOpen = false;
 let mediaController: MediaController;
 let bookmarksController: BookmarksController;
 let historyPage: HistoryPageController;
 let sitePermissionsPage: SitePermissionsPageController;
+let extensionsPage: ExtensionsPageController;
 let cachedRecentHistory: HistoryItem[] = [];
 let performanceController: PerformanceController;
 let isSpawning = false;
@@ -1353,9 +1359,27 @@ async function init() {
     },
     handleBackFromSettings,
     () => void handleOpenHistory(true),
-    () => void handleOpenSitePermissions(true)
+    () => void handleOpenSitePermissions(true),
+    () => {
+      if (isExtensionsOpen) return;
+      isExtensionsOpen = true;
+      isSettingsOpen = false;
+      settingsPage?.hide(() => {
+        extensionsPage?.show();
+      }, true);
+    }
   );
   mainWrapper.appendChild(settingsPage.element);
+
+  extensionsPage = createExtensionsPage(() => {
+    if (!isExtensionsOpen) return;
+    isExtensionsOpen = false;
+    extensionsPage?.hide(() => {
+      isSettingsOpen = true;
+      settingsPage?.show();
+    }, true);
+  });
+  app.appendChild(extensionsPage.element);
 
   const triggerShortcut = (rawKey: string) => {
     const key = rawKey.toLowerCase();
