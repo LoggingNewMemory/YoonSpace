@@ -209,7 +209,7 @@ export function createTitlebar(
         <button
           id="omnibar-shield-btn"
           type="button"
-          title="YoonSpace Shields (Brave adblock-rust) - Shields UP"
+          title="YoonShield (Brave adblock-rust) - Shields UP"
           class="min-w-7 h-7 px-1 rounded-lg flex items-center justify-center gap-1 text-[#f85e2a] hover:text-[#ff7e4f] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
         >
           <span id="shield-icon" class="material-symbols-outlined text-[18px]">shield</span>
@@ -242,15 +242,15 @@ export function createTitlebar(
       <div class="flex items-center justify-between px-4 py-3 border-b border-[#2e2e30] bg-[#1a1a1c]">
         <div class="flex items-center gap-2.5">
           <div class="flex items-center gap-2">
-            <h2 class="font-label-code-md text-sm font-semibold text-white tracking-tight">YoonSpace Shields</h2>
+            <h2 class="font-label-code-md text-sm font-semibold text-white tracking-tight">YoonShield</h2>
             <span id="shield-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#e95420]/20 text-[#e95420] border border-[#e95420]/30">SHIELDS UP</span>
           </div>
         </div>
         <button
           id="btn-close-shields"
           type="button"
-          aria-label="Close Shields"
-          title="Close Shields"
+          aria-label="Close YoonShield"
+          title="Close YoonShield"
           class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none"
         >
           <span class="material-symbols-outlined text-[18px]">close</span>
@@ -262,7 +262,7 @@ export function createTitlebar(
         <!-- Toggle Card -->
         <div class="p-3.5 rounded-xl bg-[#202022] border border-[#2e2e32] shadow-sm">
           <label class="flex items-center justify-between cursor-pointer select-none group">
-            <span class="text-xs font-semibold text-neutral-200 font-mono group-hover:text-white transition-colors">Enable YoonSpace Shields</span>
+            <span class="text-xs font-semibold text-neutral-200 font-mono group-hover:text-white transition-colors">Enable YoonShield</span>
             <div class="relative inline-flex items-center cursor-pointer shrink-0">
               <input id="shield-toggle-input" checked="" class="sr-only peer" type="checkbox">
               <div class="w-11 h-6 bg-[#3a3a3e] peer-checked:bg-[#e95420] rounded-full transition-colors duration-200 ease-in-out"></div>
