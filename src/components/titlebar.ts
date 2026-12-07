@@ -113,43 +113,41 @@ export function createTitlebar(
     </div>
 
     <!-- Navigation / Omnibar Row -->
-    <div class="h-12 px-4 flex items-center justify-center bg-[#1b1b1c]/95 border-t border-[#202020]/60 relative">
+    <div class="h-12 px-2.5 flex items-center justify-between gap-2.5 bg-[#1b1b1c]/95 border-t border-[#202020]/60 relative">
       <!-- Left Edge: Navigation Controls (Back, Forward, Reload) -->
-      <div class="absolute left-2 flex items-center gap-1.5 z-10">
-        <div class="flex items-center gap-0.5">
-          <button
-            id="nav-btn-back"
-            type="button"
-            title="Back (Alt+Left)"
-            aria-label="Back"
-            class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
-          >
-            <span class="material-symbols-outlined text-[18px]">arrow_back</span>
-          </button>
-          <button
-            id="nav-btn-forward"
-            type="button"
-            title="Forward (Alt+Right)"
-            aria-label="Forward"
-            class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
-          >
-            <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
-          </button>
-          <button
-            id="nav-btn-reload"
-            type="button"
-            title="Reload (Ctrl+R / F5)"
-            aria-label="Reload"
-            class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
-          >
-            <span class="material-symbols-outlined text-[18px]">refresh</span>
-          </button>
-        </div>
+      <div class="flex items-center gap-0.5 shrink-0 z-10">
+        <button
+          id="nav-btn-back"
+          type="button"
+          title="Back (Alt+Left)"
+          aria-label="Back"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer shrink-0"
+        >
+          <span class="material-symbols-outlined text-[18px]">arrow_back</span>
+        </button>
+        <button
+          id="nav-btn-forward"
+          type="button"
+          title="Forward (Alt+Right)"
+          aria-label="Forward"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer shrink-0"
+        >
+          <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+        </button>
+        <button
+          id="nav-btn-reload"
+          type="button"
+          title="Reload (Ctrl+R / F5)"
+          aria-label="Reload"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer shrink-0"
+        >
+          <span class="material-symbols-outlined text-[18px]">refresh</span>
+        </button>
       </div>
 
-      <!-- Centered Address / Omnibar Form -->
-      <form id="global-omnibar-form" class="w-full max-w-2xl mx-auto flex items-center">
-        <div id="global-omnibar-box" class="w-full h-8 px-3 bg-[#202020] rounded-lg flex items-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.6)] border border-transparent focus-within:border-[#f85e2a] focus-within:ring-1 focus-within:ring-[#f85e2a] transition-all cursor-text group">
+      <!-- Centered Address / Omnibar Form (shrinks cleanly when window is tiled/narrow) -->
+      <form id="global-omnibar-form" class="flex-1 min-w-0 max-w-2xl mx-auto flex items-center">
+        <div id="global-omnibar-box" class="w-full min-w-0 h-8 px-3 bg-[#202020] rounded-lg flex items-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.6)] border border-transparent focus-within:border-[#f85e2a] focus-within:ring-1 focus-within:ring-[#f85e2a] transition-all cursor-text group">
           <button
             id="omnibar-site-info-btn"
             type="button"
@@ -161,7 +159,7 @@ export function createTitlebar(
           </button>
           <input
             id="global-omnibar-input"
-            class="w-full bg-transparent border-0 outline-none text-xs text-[#e5e2e1] placeholder-[#ADABAA] focus:ring-0 selection:bg-[#f85e2a] selection:text-white"
+            class="min-w-0 flex-1 bg-transparent border-0 outline-none text-xs text-[#e5e2e1] placeholder-[#ADABAA] focus:ring-0 selection:bg-[#f85e2a] selection:text-white"
             placeholder="Search or enter address..."
             type="text"
             autocomplete="off"
@@ -179,10 +177,10 @@ export function createTitlebar(
         </div>
       </form>
 
-      <!-- Right Edge: Quick Actions (Extensions, Downloads & Shields) -->
-      <div class="absolute right-2.5 flex items-center gap-1.5 z-10 no-drag">
+      <!-- Right Edge: Quick Actions (Extensions, Downloads, Find, Shields & Forbidden) -->
+      <div class="flex items-center gap-1.5 shrink-0 z-10 no-drag">
         <!-- Installed Extensions Tray -->
-        <div id="titlebar-extensions-tray" class="flex items-center gap-1 no-drag"></div>
+        <div id="titlebar-extensions-tray" class="flex items-center gap-1 no-drag shrink-0"></div>
 
         <!-- Downloads Button -->
         <button
@@ -212,7 +210,7 @@ export function createTitlebar(
           id="omnibar-shield-btn"
           type="button"
           title="YoonSpace Shields (Brave adblock-rust) - Shields UP"
-          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#f85e2a] hover:text-[#ff7e4f] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
+          class="min-w-7 h-7 px-1 rounded-lg flex items-center justify-center gap-1 text-[#f85e2a] hover:text-[#ff7e4f] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
         >
           <span id="shield-icon" class="material-symbols-outlined text-[18px]">shield</span>
           <span id="shield-count-badge" class="text-[10px] font-mono font-semibold text-[#f85e2a] leading-none hidden">0</span>
