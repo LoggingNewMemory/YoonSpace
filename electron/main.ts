@@ -737,7 +737,7 @@ function createMainWindow(): void {
       const target = getActiveWebContents() || uiView.webContents;
       if (target.isDevToolsOpened()) target.closeDevTools();
       else target.openDevTools({ mode: "detach" });
-    } else if ((input.control || input.meta) && !input.alt && !input.shift && input.key.toLowerCase() === "h") {
+    } else if (input.control && !input.alt && !input.shift && input.key.toLowerCase() === "h") {
       ev.preventDefault();
       emitToUI("webview-shortcut", { key: "h" });
     }

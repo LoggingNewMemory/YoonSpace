@@ -1647,7 +1647,7 @@ async function init() {
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
     // 0. Settings (Ctrl+,), Bookmarks (Ctrl+D), History (Ctrl+H), Omnibar (Ctrl+L), New Tab (Ctrl+T), Close Tab (Ctrl+W)
-    if ((e.ctrlKey || e.metaKey) && (key === "," || key === "d" || key === "h" || key === "l" || key === "t" || (key === "w" && isViewOpen && activeTab))) {
+    if (e.ctrlKey && (key === "," || key === "d" || key === "h" || key === "l" || key === "t" || (key === "w" && isViewOpen && activeTab))) {
       e.preventDefault();
       triggerShortcut(key);
     }
@@ -1673,8 +1673,8 @@ async function init() {
         handleBackFromSettings();
       }
     }
-    // 1. Reload (Ctrl+R / Cmd+R / F5)
-    else if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && (e.key === "r" || e.key === "R"))) {
+    // 1. Reload (Ctrl+R / F5)
+    else if (e.key === "F5" || (e.ctrlKey && (e.key === "r" || e.key === "R"))) {
       if (isSettingsOpen) {
         e.preventDefault();
         settingsPage.refreshCacheSize().catch(console.error);
@@ -1687,8 +1687,8 @@ async function init() {
         window.location.reload();
       }
     }
-    // 2. Back (Alt+Left / Alt+ArrowLeft / Cmd+[)
-    else if (((e.altKey && (e.key === "ArrowLeft" || e.key === "Left")) || (e.metaKey && e.key === "["))) {
+    // 2. Back (Alt+Left / Alt+ArrowLeft)
+    else if (e.altKey && (e.key === "ArrowLeft" || e.key === "Left")) {
       if (isSettingsOpen) {
         e.preventDefault();
         handleBackFromSettings();
@@ -1697,34 +1697,34 @@ async function init() {
         handleBack();
       }
     }
-    // 3. Forward (Alt+Right / Alt+ArrowRight / Cmd+])
-    else if (((e.altKey && (e.key === "ArrowRight" || e.key === "Right")) || (e.metaKey && e.key === "]")) && isViewOpen && activeTab && !isSettingsOpen) {
+    // 3. Forward (Alt+Right / Alt+ArrowRight)
+    else if (e.altKey && (e.key === "ArrowRight" || e.key === "Right") && isViewOpen && activeTab && !isSettingsOpen) {
       e.preventDefault();
       handleForward();
     }
-    // 4. Zoom In (Ctrl + Plus / Ctrl + Equal / Cmd + Plus / Cmd + Equal)
-    else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) {
+    // 4. Zoom In (Ctrl + Plus / Ctrl + Equal)
+    else if (e.ctrlKey && (e.key === "+" || e.key === "=")) {
       if (isViewOpen && activeTab && !isSettingsOpen) {
         e.preventDefault();
         void applyZoom("in");
       }
     }
-    // 5. Zoom Out (Ctrl + Minus / Cmd + Minus)
-    else if ((e.ctrlKey || e.metaKey) && (e.key === "-" || e.key === "_")) {
+    // 5. Zoom Out (Ctrl + Minus)
+    else if (e.ctrlKey && (e.key === "-" || e.key === "_")) {
       if (isViewOpen && activeTab && !isSettingsOpen) {
         e.preventDefault();
         void applyZoom("out");
       }
     }
-    // 6. Zoom Reset (Ctrl + 0 / Cmd + 0)
-    else if ((e.ctrlKey || e.metaKey) && e.key === "0") {
+    // 6. Zoom Reset (Ctrl + 0)
+    else if (e.ctrlKey && e.key === "0") {
       if (isViewOpen && activeTab && !isSettingsOpen) {
         e.preventDefault();
         void applyZoom("reset");
       }
     }
-    // 7. Open Find in Page Popover (Ctrl + F / Cmd + F)
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+    // 7. Open Find in Page Popover (Ctrl + F)
+    else if (e.ctrlKey && e.key.toLowerCase() === "f") {
       if (!isSettingsOpen) {
         e.preventDefault();
         titlebar.openFindPopover?.();
@@ -1736,7 +1736,7 @@ async function init() {
   window.addEventListener(
     "wheel",
     (e) => {
-      if ((e.ctrlKey || e.metaKey) && isViewOpen && activeTab && !isSettingsOpen) {
+      if (e.ctrlKey && isViewOpen && activeTab && !isSettingsOpen) {
         e.preventDefault();
         if (e.deltaY < 0) {
           void applyZoom("in");

@@ -78,7 +78,7 @@ function getShieldCosmeticsSync(pageUrl: string): ShieldCosmeticsSync {
 window.addEventListener(
   "wheel",
   (e) => {
-    if (e.ctrlKey || e.metaKey) {
+    if (e.ctrlKey) {
       e.preventDefault();
       if (e.deltaY !== 0) {
         ipcRenderer.send("yoonspace:zoom:wheel", e.deltaY);

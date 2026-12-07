@@ -1,6 +1,6 @@
 <img width="1920" height="1080" alt="Banner" src="https://github.com/user-attachments/assets/ff4b5684-18e7-4315-a917-f09cbda30255" />
 
-A lightweight Chromium-based browser for engineers, built with Electron (`BaseWindow` + `WebContentsView`), TypeScript, Tailwind CSS, and a native Rust `adblock-rust` shield engine.
+A lightweight Chromium-based browser for engineers, built with Electron (`BaseWindow` + `WebContentsView`), TypeScript, Tailwind CSS, and a native Rust N-API core (`adblock-rust` shield, indexed history engine, parallel cache scanner, and async Linux `/proc` telemetry).
 
 > **Disclaimer:** YoonSpace is currently in **Nightly (Experimental)** (`vNightly`). Expect bugs, incomplete features, and breaking changes.
 
@@ -10,27 +10,41 @@ License: [GPL-3.0](LICENSE)
 
 ## Features
 
-- **Chromium Engine (`BaseWindow` + `WebContentsView`)**: Hardware-accelerated Blink + V8 rendering with Wayland/X11 Ozone auto-detection (`--ozone-platform-hint=auto`).
-- **Side-by-Side Split View**:
+- **Chromium Engine (`BaseWindow` + `WebContentsView`)**:
+  - Hardware-accelerated Blink + V8 rendering with Wayland/X11 Ozone auto-detection (`--ozone-platform-hint=auto`) and HTML5 / `F11` fullscreen support.
+- **Side-by-Side Split View & Pop-Out Windows**:
   - Open two pages in a single tab with independent navigation, zoom, and reload controls.
   - Draggable middle splitter clamped between `30/70` and `70/30` (double-click to reset to `50/50`).
   - Click either pane (or its header) to focus the omnibar and active Chrome extensions (e.g. Dark Reader) on that pane.
-  - Save and launch custom Split Presets from the start page, or drag tabs to snap left/right.
+  - Save and launch custom Split Presets from the start page, drag tabs to snap left/right, or drag a tab outside the main window to detach it into a standalone pop-out window (with multi-monitor placement).
+- **Forbidden Mode (Private Browsing)**:
+  - Isolated in-memory session (`forbidden-mode` partition when **Empty Domain** is enabled) with YoonShield attached, ephemeral downloads, temporary site permissions, spellchecker disabled, `X-Client-Data` stripped, cross-origin `Referer` downgraded to origin-only, and zero local history or autocomplete shortcut recording.
+  - Automatically closes tabs and wipes session data when entering or exiting.
+  - Lazy-loaded entry/exit transition animations configurable under **Settings -> Forbidden Mode -> Animation Selection** (`Random` with matched enter/exit pairs, `Default`, `Nekopara`, `Blue Archive`, `Arknights`, `Arknights: Endfield`, `Zenless Zone Zero`, `Genshin Impact`, `Honkai: Star Rail`, and `Umamusume: Pretty Derby`), or disable animations completely.
 - **YoonShield (Native `adblock-rust` Engine)**:
   - Compiled Rust N-API addon (`native/yoonshield.node`) powered by Brave's `adblock-rust`.
   - Uses filter lists and surrogate redirect resources in `resources/shield/` (`brave-main-list.txt`, `easyprivacy.txt`, `coin-miners.txt`, `brave-unbreak.txt`, `brave-resources.json`).
-  - Injects network blocking, surrogate redirects, cosmetic CSS hiding, and scriptlets at `document_start`, with per-tab block breakdowns, HTTPS upgrade, and optional fingerprinting protection (`aggressive_sandbox`).
-- **YoonPerformance**:
-  - Real-time Linux process RAM telemetry (true `Pss` via `/proc/<pid>/smaps_rollup`), CPU usage (`/proc/stat`), frequency/governor/EPP (`/sys/devices/system/cpu/`), and battery status.
+  - Network blocking, surrogate redirects, cosmetic CSS hiding, and scriptlets at `document_start`, with per-tab block breakdowns, HTTPS upgrade, and optional fingerprinting protection (`aggressive_sandbox`).
+- **Secure DNS (DNS over HTTPS)**:
+  - Backed by Electron's native Chromium host resolver (`app.configureHostResolver`) under **Settings -> Secure DNS**.
+  - Supports **Off (System DNS)**, **OS Default (Automatic)**, and **Custom Provider (DoH Only)** modes with built-in RFC 8484 presets (`Cloudflare`, `Quad9`, `Google`, `NextDNS`, `OpenDNS`, `CleanBrowsing`, `Wikimedia`, `AdGuard DNS`, `Mullvad DNS`), custom space-separated `https://` URI templates, and a live **Test DNS** latency probe.
+- **Smart Omnibar & Autocomplete**:
+  - Inline type-ahead URL completion, bookmarks/open-tabs/history matching, and live search suggestions (`Google`, `DuckDuckGo`, `Brave Search`).
+  - Local recursive-descent arithmetic evaluator (`= <answer>` with one-click copy; skips remote suggest calls for math queries), fuzzy subsequence matching, and prefix shortcut learning (disabled in Forbidden Mode).
+- **YoonPerformance & Native Rust Telemetry**:
+  - Async Rust Linux process RAM telemetry (true `Pss` via `/proc/<pid>/smaps_rollup`), CPU usage (`/proc/stat`), frequency/governor/EPP (`/sys/devices/system/cpu/`), and battery status.
   - System power profile switching via `powerprofilesctl` (`power-saver`, `balanced`, `performance`).
+- **YoonSpace Themes & Interface**:
+  - Full-screen theme picker under **Settings -> Interface -> YoonSpace Theme** with 9 accent themes (`Default (YoonSpace)` / *Nam Ha-Yoon*, `Nekopara`, `Blue Archive`, `Arknights`, `Arknights: Endfield`, `Zenless Zone Zero`, `Genshin Impact`, `Honkai: Star Rail`, and `Umamusume: Pretty Derby`) preserving YoonSpace's flat dark surfaces.
+  - Configurable UI Scale (`75%`–`150%`, default `100%`) and custom homepage wallpaper folder (`wallpaper://` protocol) with ordering, auto-cycle timer, and transparency controls.
 - **Music & Media Control**:
   - Controls HTML5 audio/video across both the active tab and background playing tabs (play/pause, seek, +/-10s, mute, remembered volume, Picture-in-Picture toggle, and cropped 1:1 cover artwork when available).
-- **Chrome Extensions Support**:
-  - Install extensions directly from a Chrome Web Store URL / extension ID (automatic CRX3 unpacking) or load an unpacked folder from **Settings -> Chrome Extensions**.
-  - Pin/unpin extension icons to the top-right toolbar with auto-sized popup views.
-- **Downloads, Bookmarks, History, Wallpapers, UI Scale & Vault**:
+- **Chrome Extensions & Site Permissions**:
+  - Install extensions directly from a Chrome Web Store URL / extension ID (automatic CRX3 unpacking) or load an unpacked folder from **Settings -> Chrome Extensions**, and pin/unpin icons with auto-sized popups.
+  - Per-origin site permission prompts, omnibar popover, and centralized management under **Settings -> Site Permissions**.
+- **Downloads, Bookmarks, Rust-Indexed History & Storage**:
   - Built-in download manager (`will-download`) with progress tracking, folder selection, and automatic cleanup of deleted files.
-  - Bookmarks with cached site logos, searchable browsing history, custom wallpaper folder (`wallpaper://` protocol), configurable UI Scale (`75%`–`150%`, default `100%`), and an AES-256-GCM encrypted credentials/tokens vault.
+  - Bookmarks with cached site logos, fast Rust-indexed browsing history with fuzzy search and debounced atomic persistence, parallel async cache directory inspection/clearing, and persistent cookie clearing under **Settings -> User Data**.
 
 ---
 
@@ -54,7 +68,7 @@ npm start
 ```
 
 - `VERSION` is defined at the top of `build.sh` (`VERSION="Nightly"`, displayed as `vNightly`) and automatically synced to `package.json` and the UI (`__APP_VERSION__`).
-- To force rebuilding the native Rust shield addon:
+- To force rebuilding the native Rust addon (`native/yoonshield.node`):
 
 ```bash
 ./build.sh --rebuild-shield
@@ -102,15 +116,16 @@ Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.loc
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Ctrl + L` / `Cmd + L` | Focus address bar |
-| `Ctrl + T` / `Cmd + T` | New tab / Home |
-| `Ctrl + W` / `Cmd + W` | Close active tab |
-| `Ctrl + F` | Find |
+| `Ctrl + L` | Focus address bar |
+| `Ctrl + T` | New tab / Home |
+| `Ctrl + W` | Close active tab |
+| `Ctrl + F` | Find in page |
 | `Ctrl + R` / `F5` | Reload (`Shift` to bypass cache) |
 | `Alt + Left` / `Alt + Right` | Back / Forward |
 | `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Zoom in / out / reset |
 | `Ctrl + Scroll` | Zoom active tab or split pane |
 | `Ctrl + D` / `Ctrl + H` / `Ctrl + ,` | Bookmarks / History / Settings |
+| `F11` | Toggle fullscreen |
 | `Escape` | Close open drawer / overlay / Settings / History |
 | `F12` / `Ctrl + Shift + I` | Toggle DevTools |
 
@@ -118,8 +133,8 @@ Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.loc
 
 ## User Data Paths
 
-- **Config & Chromium Profile** (`$XDG_CONFIG_HOME/yoonspace`): `~/.config/yoonspace/` (`config.json` and Chromium session data)
-- **App Data** (`$XDG_DATA_HOME/yoonspace`): `~/.local/share/yoonspace/` (`bookmarks.json`, `history.json`, `downloads.json`, `extensions/`, `vault.enc`)
+- **Config & Chromium Profile** (`$XDG_CONFIG_HOME/yoonspace`): `~/.config/yoonspace/` (`config.json`, `permissions.json`, and Chromium session data)
+- **App Data** (`$XDG_DATA_HOME/yoonspace`): `~/.local/share/yoonspace/` (`bookmarks.json`, `history.json`, `downloads.json`, `extensions/`)
 - **Cache** (`$XDG_CACHE_HOME/yoonspace`): `~/.cache/yoonspace/` (`shield/` compiled `adblock-rust` `.dat` engines and `favicons/`)
 - **Installed App** (via `./install.sh`): `~/.local/share/yoonspace-app/`, `~/.local/bin/yoonspace`, `~/.local/share/applications/yoonspace.desktop`
 

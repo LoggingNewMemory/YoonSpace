@@ -537,7 +537,7 @@ function createBrowserView(
   // Keyboard shortcuts inside webviews
   wc.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
-    const mod = input.control || input.meta;
+    const mod = input.control;
     const key = input.key.toLowerCase();
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     const paneArg = meta.pane === "single" ? null : meta.pane;
