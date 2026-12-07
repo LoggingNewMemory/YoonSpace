@@ -14,6 +14,14 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+mod fs_stats;
+mod history;
+mod telemetry;
+
+pub use fs_stats::*;
+pub use history::*;
+pub use telemetry::*;
+
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::resources::Resource;

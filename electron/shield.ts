@@ -24,50 +24,15 @@ import type {
   TabBreakdown,
 } from "../src/types";
 import { emitToUI, ensureDir, getCacheDir, getResourcePath, isAuthFlowUrl, isGoogleAuthUrl } from "./state";
+import {
+  getNativeAddon,
+  type NativeCosmeticResult,
+  type NativeHiddenClassIdResult,
+  type YoonSpaceNativeAddon,
+} from "./nativeAddon";
 import { loadConfig, saveConfig } from "./storage";
 
-interface NativeCheckResult {
-  matched: boolean;
-  redirect?: string;
-  exception?: string;
-  isTracker: boolean;
-}
-
-interface NativeCosmeticResult {
-  hideSelectors: string[];
-  forceHideSelectors: string[];
-  proceduralActions: string[];
-  exceptions: string[];
-  injectedScript: string;
-  generichide: boolean;
-}
-
-interface NativeHiddenClassIdResult {
-  hideSelectors: string[];
-  forceHideSelectors: string[];
-}
-
-interface NativeShieldAddon {
-  initEngines(
-    mainLists: string[],
-    trackerLists: string[],
-    resourcesJsonPath: string,
-    cacheDir: string
-  ): boolean;
-  checkUrl(
-    url: string,
-    sourceUrl: string,
-    reqType: string,
-    method: string,
-    checkTrackers: boolean
-  ): NativeCheckResult;
-  getCosmeticResources(url: string): NativeCosmeticResult;
-  hiddenClassIdSelectors(
-    classes: string[],
-    ids: string[],
-    exceptions: string[]
-  ): NativeHiddenClassIdResult;
-}
+type NativeShieldAddon = YoonSpaceNativeAddon;
 
 let nativeAddon: NativeShieldAddon | null = null;
 let nativeReady = false;
@@ -80,24 +45,10 @@ const recentBlocked: BlockedItem[] = [];
 const webContentsToTab = new Map<number, string>();
 
 function loadNativeAddon(): NativeShieldAddon | null {
-  if (nativeAddon) return nativeAddon;
-  const candidates = [
-    path.join(process.cwd(), "native", "yoonshield.node"),
-    path.join(__dirname, "..", "..", "native", "yoonshield.node"),
-    path.join(process.resourcesPath || process.cwd(), "native", "yoonshield.node"),
-  ];
-  for (const p of candidates) {
-    if (fs.existsSync(p)) {
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        nativeAddon = require(p) as NativeShieldAddon;
-        return nativeAddon;
-      } catch (err) {
-        console.warn(`Failed to load native shield addon at ${p}:`, err);
-      }
-    }
+  if (!nativeAddon) {
+    nativeAddon = getNativeAddon();
   }
-  return null;
+  return nativeAddon;
 }
 
 function getSettings(): ShieldSettings {

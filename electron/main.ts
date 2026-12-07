@@ -99,6 +99,7 @@ import {
   deleteBookmark,
   deleteHistoryItem,
   deleteHistoryItems,
+  flushHistory,
   getCacheInfo,
   getCachedFavicon,
   getSearchSuggestions,
@@ -815,6 +816,10 @@ app.whenReady().then(async () => {
   registerIpcHandlers();
   initDownloadHandler();
   createMainWindow();
+});
+
+app.on("before-quit", () => {
+  flushHistory();
 });
 
 app.on("window-all-closed", () => {

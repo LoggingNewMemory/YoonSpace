@@ -23,6 +23,7 @@ import type {
   PerformanceInfo,
   PerformancePreset,
 } from "../src/types";
+import { getNativeAddon } from "./nativeAddon";
 
 let currentPreset: PerformancePreset = "balanced";
 let prevCpuSample: { total: number; idle: number } | null = null;
@@ -117,95 +118,73 @@ function presetToProfile(preset: PerformancePreset): string {
   return "balanced";
 }
 
-function collectYoonSpacePids(): number[] {
+function getSeedPids(): number[] {
   const pids = new Set<number>([process.pid]);
   try {
     for (const m of app.getAppMetrics()) {
       if (m.pid) pids.add(m.pid);
     }
   } catch {}
-  const queue = Array.from(pids);
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    const taskDir = `/proc/${cur}/task`;
-    try {
-      for (const tid of fs.readdirSync(taskDir)) {
-        const chFile = `${taskDir}/${tid}/children`;
-        if (fs.existsSync(chFile)) {
-          for (const part of fs.readFileSync(chFile, "utf-8").trim().split(/\s+/)) {
-            const childPid = parseInt(part, 10);
-            if (childPid > 0 && !pids.has(childPid)) {
-              pids.add(childPid);
-              queue.push(childPid);
-            }
-          }
-        }
-      }
-    } catch {}
-  }
   return Array.from(pids);
 }
 
 let cachedTelemetry: { at: number; stats: MemoryStats } | null = null;
+let inflightTelemetry: Promise<MemoryStats> | null = null;
 
-export function getTelemetry(): MemoryStats {
+export async function getTelemetry(): Promise<MemoryStats> {
   const now = Date.now();
   if (cachedTelemetry && now - cachedTelemetry.at < 4000) {
     return cachedTelemetry.stats;
   }
-
-  let totalPssKb = 0;
-  let totalPrivateKb = 0;
-  let totalRssKb = 0;
-  let parsedSmaps = false;
-
-  try {
-    const pids = collectYoonSpacePids();
-    for (const pid of pids) {
-      const smapsPath = `/proc/${pid}/smaps_rollup`;
-      if (fs.existsSync(smapsPath)) {
-        try {
-          const raw = fs.readFileSync(smapsPath, "utf-8");
-          parsedSmaps = true;
-          for (const line of raw.split("\n")) {
-            if (line.startsWith("Pss:")) totalPssKb += parseInt(line.split(/\s+/)[1] || "0", 10);
-            else if (line.startsWith("Rss:")) totalRssKb += parseInt(line.split(/\s+/)[1] || "0", 10);
-            else if (line.startsWith("Private_Dirty:") || line.startsWith("Private_Clean:")) {
-              totalPrivateKb += parseInt(line.split(/\s+/)[1] || "0", 10);
-            }
-          }
-        } catch {
-          // ignore unreadable pid
-        }
-      }
-    }
-  } catch {
-    const mem = process.memoryUsage();
-    totalRssKb = mem.rss / 1024;
-    totalPrivateKb = mem.heapUsed / 1024;
-    totalPssKb = totalRssKb;
+  if (inflightTelemetry) {
+    return inflightTelemetry;
   }
 
-  const truePssMb = Math.round((totalPssKb / 1024) * 10) / 10;
-  const privateMb = Math.round((totalPrivateKb / 1024) * 10) / 10;
-  const sharedMb = parsedSmaps
-    ? Math.max(0, Math.round((truePssMb - privateMb) * 10) / 10)
-    : Math.max(0, Math.round(((totalRssKb - totalPrivateKb) / 1024) * 10) / 10);
+  const task = (async (): Promise<MemoryStats> => {
+    const addon = getNativeAddon();
+    if (!addon) {
+      throw new Error("Native addon (native/yoonshield.node) is not available. Run `npm run build:shield`.");
+    }
 
-  const stats: MemoryStats = {
-    resident_mb: privateMb,
-    total_rss_mb: truePssMb,
-    shared_mb: sharedMb,
-    virtual_mb: Math.round((totalRssKb / 1024) * 10) / 10,
-  };
-  cachedTelemetry = { at: now, stats };
-  return stats;
+    const res = await addon.collectMemoryTelemetry(getSeedPids());
+    if (res.parsed_smaps) {
+      const stats: MemoryStats = {
+        resident_mb: res.resident_mb,
+        total_rss_mb: res.total_rss_mb,
+        shared_mb: res.shared_mb,
+        virtual_mb: res.virtual_mb,
+      };
+      cachedTelemetry = { at: Date.now(), stats };
+      return stats;
+    }
+
+    const mem = process.memoryUsage();
+    const rssMb = Math.round((mem.rss / (1024 * 1024)) * 10) / 10;
+    const privMb = Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10;
+    const stats: MemoryStats = {
+      resident_mb: privMb,
+      total_rss_mb: rssMb,
+      shared_mb: Math.max(0, Math.round((rssMb - privMb) * 10) / 10),
+      virtual_mb: rssMb,
+    };
+    cachedTelemetry = { at: Date.now(), stats };
+    return stats;
+  })();
+
+  inflightTelemetry = task;
+  try {
+    return await task;
+  } finally {
+    if (inflightTelemetry === task) {
+      inflightTelemetry = null;
+    }
+  }
 }
 
-export function getPerformanceInfo(): PerformanceInfo {
+export async function getPerformanceInfo(): Promise<PerformanceInfo> {
   const cpus = os.cpus();
   const mem = readMemInfoMb();
-  const telemetry = getTelemetry();
+  const telemetry = await getTelemetry();
   const power = getSystemPowerProfile();
   currentPreset = profileToPreset(power.active);
 
@@ -272,7 +251,7 @@ export function getPerformanceInfo(): PerformanceInfo {
   };
 }
 
-export function setPerformancePreset(preset: PerformancePreset): PerformanceInfo {
+export async function setPerformancePreset(preset: PerformancePreset): Promise<PerformanceInfo> {
   currentPreset = preset;
   const targetProfile = presetToProfile(preset);
   try {

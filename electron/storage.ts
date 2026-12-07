@@ -38,6 +38,7 @@ import {
   getFaviconCacheDir,
   getUserDataDir,
 } from "./state";
+import { getNativeAddon } from "./nativeAddon";
 
 // ---------- Config ----------
 let configCache: AppConfig | null = null;
@@ -455,12 +456,30 @@ function getHistoryPath(): string {
   return path.join(getUserDataDir(), "history.json");
 }
 
-function loadHistoryRaw(): HistoryItem[] {
-  return readJsonArray<HistoryItem>(getHistoryPath());
+let nativeHistoryInitialized = false;
+
+function ensureNativeHistory() {
+  const addon = getNativeAddon();
+  if (!addon) {
+    throw new Error("Native addon (native/yoonshield.node) is not available. Run `npm run build:shield`.");
+  }
+  if (!nativeHistoryInitialized) {
+    const cfg = loadConfig();
+    const retentionDays = cfg.history_settings?.retention_days ?? 90;
+    const maxEntries = cfg.history_settings?.max_entries ?? 5000;
+    addon.historyInit(getHistoryPath(), retentionDays, maxEntries);
+    nativeHistoryInitialized = true;
+  }
+  return addon;
 }
 
-function saveHistoryRaw(items: HistoryItem[]): void {
-  writeJsonAtomic(getHistoryPath(), items);
+export function flushHistory(): void {
+  if (!nativeHistoryInitialized) return;
+  try {
+    getNativeAddon()?.historyFlush();
+  } catch {
+    // ignore
+  }
 }
 
 export function recordHistory(
@@ -472,108 +491,53 @@ export function recordHistory(
   if (cfg.history_settings && !cfg.history_settings.enabled) return null;
   if (!url || !/^https?:\/\//i.test(url)) return null;
 
-  const items = loadHistoryRaw();
   const now = Date.now();
   const cached = getCachedFavicon(url);
-  const existingIdx = items.findIndex((h) => h.url === url);
-
-  let record: HistoryItem;
-  if (existingIdx >= 0) {
-    const existing = items[existingIdx];
-    existing.visited_at = now;
-    existing.visit_count = (existing.visit_count || 1) + 1;
-    if (title && title.trim() && title !== url) existing.title = title.trim();
-    if (cached?.data_url) existing.icon_data_url = cached.data_url;
-    if (candidateIcon) existing.icon_url = candidateIcon;
-    items.splice(existingIdx, 1);
-    items.unshift(existing);
-    record = existing;
-  } else {
-    let fallbackTitle = url;
-    try {
-      fallbackTitle = new URL(url).hostname;
-    } catch {}
-    record = {
-      id: crypto.randomUUID(),
-      url,
-      title: (title && title.trim()) || fallbackTitle,
-      visited_at: now,
-      visit_count: 1,
-      icon_url: candidateIcon || cached?.icon_url,
-      icon_data_url: cached?.data_url,
-    };
-    items.unshift(record);
-  }
-
   const maxEntries = cfg.history_settings?.max_entries ?? 5000;
-  if (items.length > maxEntries) {
-    items.length = maxEntries;
-  }
-  saveHistoryRaw(items);
-  return record;
+
+  let fallbackTitle = url;
+  try {
+    fallbackTitle = new URL(url).hostname;
+  } catch {}
+  const resolvedTitle = (title && title.trim()) || fallbackTitle;
+
+  return ensureNativeHistory().historyRecord(
+    crypto.randomUUID(),
+    url,
+    resolvedTitle,
+    now,
+    candidateIcon || cached?.icon_url || null,
+    cached?.data_url || null,
+    maxEntries
+  );
 }
 
 export function updateHistoryTitle(url: string, title: string): boolean {
   if (!url || !title) return false;
-  const items = loadHistoryRaw();
-  const item = items.find((h) => h.url === url);
-  if (!item) return false;
-  item.title = title;
-  saveHistoryRaw(items);
-  return true;
+  return ensureNativeHistory().historyUpdateTitle(url, title);
 }
 
 export function listHistory(search?: string, limit = 100, offset = 0): HistoryQueryResult {
-  let items = loadHistoryRaw();
-  if (search && search.trim()) {
-    const q = search.trim().toLowerCase();
-    items = items.filter(
-      (h) => h.url.toLowerCase().includes(q) || h.title.toLowerCase().includes(q)
-    );
-  }
-  const total = items.length;
-  const sliced = items.slice(offset, offset + limit);
-  return {
-    items: sliced,
-    total,
-    has_more: offset + sliced.length < total,
-  };
+  return ensureNativeHistory().historyList(search ?? null, limit, offset);
 }
 
 export function deleteHistoryItem(id: string): boolean {
-  const items = loadHistoryRaw();
-  const next = items.filter((h) => h.id !== id);
-  if (next.length === items.length) return false;
-  saveHistoryRaw(next);
-  return true;
+  return ensureNativeHistory().historyDeleteItem(id);
 }
 
 export function deleteHistoryItems(ids: string[]): number {
-  const set = new Set(ids);
-  const items = loadHistoryRaw();
-  const next = items.filter((h) => !set.has(h.id));
-  const removed = items.length - next.length;
-  if (removed > 0) saveHistoryRaw(next);
-  return removed;
+  return ensureNativeHistory().historyDeleteItems(ids);
 }
 
 export function clearHistory(timeRange?: string): number {
-  const items = loadHistoryRaw();
-  if (!timeRange || timeRange === "all") {
-    saveHistoryRaw([]);
-    return items.length;
-  }
   const now = Date.now();
-  let cutoff = 0;
+  let cutoff: number | null = null;
   if (timeRange === "hour") cutoff = now - 3600_000;
   else if (timeRange === "day") cutoff = now - 86400_000;
   else if (timeRange === "week") cutoff = now - 7 * 86400_000;
   else if (timeRange === "month") cutoff = now - 30 * 86400_000;
 
-  const kept = items.filter((h) => h.visited_at < cutoff);
-  const removed = items.length - kept.length;
-  saveHistoryRaw(kept);
-  return removed;
+  return ensureNativeHistory().historyClear(cutoff);
 }
 
 // ---------- Wallpapers ----------
@@ -610,43 +574,27 @@ export function readWallpaperBytes(filePath: string): { mime: string; data: Buff
 }
 
 // ---------- Cache Management ----------
-function dirStats(dirPath: string): { bytes: number; count: number } {
-  if (!fs.existsSync(dirPath)) return { bytes: 0, count: 0 };
-  let bytes = 0;
-  let count = 0;
-  const stack = [dirPath];
-  while (stack.length > 0) {
-    const cur = stack.pop()!;
-    try {
-      const entries = fs.readdirSync(cur, { withFileTypes: true });
-      for (const e of entries) {
-        const full = path.join(cur, e.name);
-        if (e.isDirectory()) {
-          stack.push(full);
-        } else if (e.isFile()) {
-          bytes += fs.statSync(full).size;
-          count++;
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }
-  return { bytes, count };
-}
-
 export async function getCacheInfo(): Promise<CacheInfo> {
   const ses = session.defaultSession;
-  let httpBytes = 0;
-  try {
-    httpBytes = await ses.getCacheSize();
-  } catch {
-    httpBytes = 0;
-  }
   const userDataDir = app.getPath("userData");
-  const siteDataStats = dirStats(path.join(userDataDir, "Local Storage"));
-  const favStats = dirStats(getFaviconCacheDir());
-  const shieldStats = dirStats(path.join(getCacheDir(), "shield"));
+  const siteDataDir = path.join(userDataDir, "Local Storage");
+  const favDir = getFaviconCacheDir();
+  const shieldDir = path.join(getCacheDir(), "shield");
+
+  const addon = getNativeAddon();
+  if (!addon) {
+    throw new Error("Native addon (native/yoonshield.node) is not available. Run `npm run build:shield`.");
+  }
+
+  const [httpBytes, scannedDirs] = await Promise.all([
+    ses.getCacheSize().catch(() => 0),
+    addon.scanDirsStats([siteDataDir, favDir, shieldDir]),
+  ]);
+
+  const empty = { bytes: 0, count: 0 };
+  const siteDataStats = scannedDirs[0] ?? empty;
+  const favStats = scannedDirs[1] ?? empty;
+  const shieldStats = scannedDirs[2] ?? empty;
 
   const total = httpBytes + siteDataStats.bytes + favStats.bytes + shieldStats.bytes;
 
