@@ -188,12 +188,12 @@ export const YOONSPACE_THEMES: YoonSpaceThemeOption[] = [
     id: "zzz",
     name: "Zenless Zone Zero",
     tag: "Random Play",
-    description: "Streetpunk acid-lime accents with hyper-orange and magenta progress sheen.",
-    accentHex: "#d4ff00",
-    swatches: ["#131313", "#d4ff00", "#ff5a1f"],
+    description: "Streetpunk neon-crimson accents with hyper-orange and lime progress sheen.",
+    accentHex: "#ff2e63",
+    swatches: ["#131313", "#ff2e63", "#d4ff00"],
     previewHtml: buildMiniBrowserPreview(
-      { accent: "#d4ff00", accentSoft: "#e9ff70", onAccent: "#09090b" },
-      ["#131313", "#d4ff00", "#ff5a1f"]
+      { accent: "#ff2e63", accentSoft: "#ff9eb8", onAccent: "#290410" },
+      ["#131313", "#ff2e63", "#d4ff00"]
     ),
   },
   {

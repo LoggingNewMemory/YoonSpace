@@ -57,14 +57,14 @@ html[data-theme="arknights_endfield"] {
 }
 
 html[data-theme="zzz"] {
-  --yt-accent: #d4ff00;
+  --yt-accent: #ff2e63;
   --yt-accent-2: #ff5a1f;
-  --yt-accent-3: #ff2bd6;
-  --yt-accent-rgb: 212, 255, 0;
-  --yt-accent-soft: #e9ff70;
-  --yt-accent-muted: #c6c8b6;
-  --yt-accent-dim: #8a8d7e;
-  --yt-on-accent: #09090b;
+  --yt-accent-3: #d4ff00;
+  --yt-accent-rgb: 255, 46, 99;
+  --yt-accent-soft: #ff9eb8;
+  --yt-accent-muted: #d9b4c0;
+  --yt-accent-dim: #9a7782;
+  --yt-on-accent: #290410;
 }
 
 html[data-theme="genshin_impact"] {
