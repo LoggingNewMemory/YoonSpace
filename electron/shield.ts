@@ -14,13 +14,15 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { session } from "electron";
+import { net, session } from "electron";
 import * as fs from "fs";
 import * as path from "path";
 import type {
   BlockedItem,
   ShieldSettings,
+  ShieldSourceInfo,
   ShieldStats,
+  ShieldSyncResult,
   TabBreakdown,
 } from "../src/types";
 import { emitToUI, ensureDir, getCacheDir, getResourcePath, isAuthFlowUrl, isGoogleAuthUrl } from "./state";
@@ -171,6 +173,30 @@ function mapResourceType(electronType: string): string {
 }
 
 const TRACKING_QUERY_PARAMS = new Set<string>();
+const HTTPS_UPGRADE_EXCEPTIONS = new Set<string>();
+
+interface DebounceRule {
+  includePatterns: RegExp[];
+  excludePatterns: RegExp[];
+  action: "redirect" | "base64,redirect" | "regex-path" | "regex-path-template";
+  param?: string;
+  pathRegex?: RegExp;
+  redirectUrlTemplate?: string;
+  prependScheme?: string;
+}
+
+let activeDebounceRules: DebounceRule[] = [];
+
+function matchPatternToRegex(pattern: string): RegExp | null {
+  try {
+    const escaped = pattern
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\\\*/g, ".*");
+    return new RegExp(`^${escaped}$`, "i");
+  } catch {
+    return null;
+  }
+}
 
 function stripTrackingParams(rawUrl: string): string | null {
   try {
@@ -188,81 +214,503 @@ function stripTrackingParams(rawUrl: string): string | null {
   }
 }
 
-const LIST_UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+function applyDebounceRules(rawUrl: string): string | null {
+  if (activeDebounceRules.length === 0) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
 
-interface FilterListSource {
-  fileName: string;
-  url: string;
-  bundledName?: string;
+  for (const rule of activeDebounceRules) {
+    if (!rule.includePatterns.some((re) => re.test(rawUrl))) continue;
+    if (rule.excludePatterns.some((re) => re.test(rawUrl))) continue;
+
+    let candidate: string | null = null;
+    if ((rule.action === "redirect" || rule.action === "base64,redirect") && rule.param) {
+      const val = parsed.searchParams.get(rule.param);
+      if (!val) continue;
+      if (rule.action === "base64,redirect") {
+        try {
+          candidate = Buffer.from(val, "base64").toString("utf8").trim();
+        } catch {
+          candidate = null;
+        }
+      } else {
+        candidate = val.trim();
+      }
+    } else if (rule.action === "regex-path" && rule.pathRegex) {
+      const match =
+        rule.pathRegex.exec(parsed.pathname + parsed.search) ?? rule.pathRegex.exec(parsed.pathname);
+      if (!match || match.length < 2) continue;
+      const joined = match.slice(1).join("");
+      const decoded =
+        joined.startsWith("http%3A") || joined.startsWith("https%3A")
+          ? decodeURIComponent(joined)
+          : joined;
+      candidate =
+        rule.prependScheme && !/^https?:\/\//i.test(decoded)
+          ? `${rule.prependScheme}://${decoded.replace(/^\/+/, "")}`
+          : decoded;
+    } else if (rule.action === "regex-path-template" && rule.pathRegex && rule.redirectUrlTemplate) {
+      const match = rule.pathRegex.exec(parsed.pathname);
+      if (!match) continue;
+      candidate = rule.redirectUrlTemplate.replace(/\$(\d+)/g, (_, idx) => match[Number(idx)] ?? "");
+    }
+
+    if (!candidate) continue;
+    try {
+      const dest = new URL(candidate);
+      if ((dest.protocol === "http:" || dest.protocol === "https:") && dest.toString() !== rawUrl) {
+        return dest.toString();
+      }
+    } catch {
+      // Ignore malformed redirect targets
+    }
+  }
+  return null;
 }
 
+export function isHttpsUpgradeExemptUrl(rawUrl: string): boolean {
+  if (HTTPS_UPGRADE_EXCEPTIONS.size === 0) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    if (!host) return false;
+    if (HTTPS_UPGRADE_EXCEPTIONS.has(host)) return true;
+    const parts = host.split(".");
+    for (let i = 1; i < parts.length - 1; i++) {
+      if (HTTPS_UPGRADE_EXCEPTIONS.has(parts.slice(i).join("."))) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+const LIST_UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+type ShieldSourceTarget =
+  | "main"
+  | "tracker"
+  | "clean_urls"
+  | "debounce"
+  | "https_exceptions"
+  | "resources";
+
+interface FilterListSource {
+  id: string;
+  name: string;
+  fileName: string;
+  url: string;
+  fallbackUrl?: string;
+  target: ShieldSourceTarget;
+  bundledName?: string;
+  requiredCore?: boolean;
+}
+
+const UBLOCK_ANNUAL_YEARS = ["2020", "2021", "2022", "2023", "2024", "2025", "2026"] as const;
+
 const MAIN_LIST_SOURCES: FilterListSource[] = [
-  { fileName: "easylist.txt", url: "https://easylist.to/easylist/easylist.txt" },
-  { fileName: "ublock-filters.txt", url: "https://ublockorigin.github.io/uAssets/filters/filters.txt" },
-  { fileName: "ublock-quick-fixes.txt", url: "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt" },
   {
-    fileName: "coin-miners.txt",
-    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/coin-miners.txt",
-    bundledName: "coin-miners.txt",
+    id: "easylist",
+    name: "EasyList",
+    fileName: "easylist.txt",
+    url: "https://easylist.to/easylist/easylist.txt",
+    target: "main",
+    requiredCore: true,
   },
   {
+    id: "ublock-filters",
+    name: "uBlock Origin Filters",
+    fileName: "ublock-filters.txt",
+    url: "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt",
+    target: "main",
+    requiredCore: true,
+  },
+  ...UBLOCK_ANNUAL_YEARS.map((year): FilterListSource => ({
+    id: `ublock-filters-${year}`,
+    name: `uBlock Filters (${year})`,
+    fileName: `ublock-filters-${year}.txt`,
+    url: `https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-${year}.txt`,
+    target: "main",
+  })),
+  {
+    id: "ublock-filters-general",
+    name: "uBlock General Filters",
+    fileName: "ublock-filters-general.txt",
+    url: "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-general.txt",
+    target: "main",
+  },
+  {
+    id: "ublock-badware",
+    name: "uBlock Badware Risks",
+    fileName: "ublock-badware.txt",
+    url: "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt",
+    target: "main",
+  },
+  {
+    id: "ublock-resource-abuse",
+    name: "uBlock Resource Abuse",
+    fileName: "ublock-resource-abuse.txt",
+    url: "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/resource-abuse.txt",
+    target: "main",
+  },
+  {
+    id: "ublock-unbreak",
+    name: "uBlock Unbreak",
+    fileName: "ublock-unbreak.txt",
+    url: "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt",
+    target: "main",
+  },
+  {
+    id: "ublock-quick-fixes",
+    name: "uBlock Quick Fixes",
+    fileName: "ublock-quick-fixes.txt",
+    url: "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt",
+    target: "main",
+  },
+  {
+    id: "ublock-link-shorteners",
+    name: "uBlock Link Shorteners",
+    fileName: "ublock-link-shorteners.txt",
+    url: "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/ubo-link-shorteners.txt",
+    target: "main",
+  },
+  {
+    id: "urlhaus-malware",
+    name: "URLHaus Malware Filter",
+    fileName: "urlhaus-malware.txt",
+    url: "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-agh-online.txt",
+    fallbackUrl: "https://curbengh.github.io/malware-filter/urlhaus-filter-agh-online.txt",
+    target: "main",
+  },
+  {
+    id: "brave-unbreak",
+    name: "Brave Unbreak",
     fileName: "brave-unbreak.txt",
-    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-unbreak.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-unbreak.txt",
+    target: "main",
     bundledName: "brave-unbreak.txt",
+  },
+  {
+    id: "brave-specific",
+    name: "Brave Specific Filters",
+    fileName: "brave-specific.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-specific.txt",
+    target: "main",
+  },
+  {
+    id: "brave-social",
+    name: "Brave Social Filters",
+    fileName: "brave-social.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-social.txt",
+    target: "main",
+  },
+  {
+    id: "brave-sugarcoat",
+    name: "Brave Sugarcoat",
+    fileName: "brave-sugarcoat.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-sugarcoat.txt",
+    target: "main",
+  },
+  {
+    id: "brave-firstparty",
+    name: "Brave First-Party Filters",
+    fileName: "brave-firstparty.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-firstparty.txt",
+    target: "main",
+  },
+  {
+    id: "brave-firstparty-regional",
+    name: "Brave First-Party Regional",
+    fileName: "brave-firstparty-regional.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-firstparty-regional.txt",
+    target: "main",
+  },
+  {
+    id: "fanboy-cookiemonster",
+    name: "Fanboy Cookie Monster",
+    fileName: "fanboy-cookiemonster.txt",
+    url: "https://secure.fanboy.co.nz/fanboy-cookiemonster_ubo.txt",
+    target: "main",
+  },
+  {
+    id: "ublock-annoyances-cookies",
+    name: "uBlock Cookie Notices",
+    fileName: "ublock-annoyances-cookies.txt",
+    url: "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-cookies.txt",
+    target: "main",
+  },
+  {
+    id: "brave-cookie-specific",
+    name: "Brave Cookie Specific",
+    fileName: "brave-cookie-specific.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-cookie-specific.txt",
+    target: "main",
+  },
+  {
+    id: "brave-cookie-exceptions",
+    name: "Brave Cookie Exceptions",
+    fileName: "brave-cookie-exceptions.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-cookie-notice-blocker-exceptions.txt",
+    target: "main",
+  },
+  {
+    id: "fanboy-mobile-notifications",
+    name: "Mobile App Promo Blocker",
+    fileName: "fanboy-mobile-notifications.txt",
+    url: "https://secure.fanboy.co.nz/fanboy-mobile-notifications.txt",
+    target: "main",
+  },
+  {
+    id: "coin-miners",
+    name: "NoCoin Crypto-Miner List",
+    fileName: "coin-miners.txt",
+    url: "https://raw.githubusercontent.com/hoshsadiq/adblock-nocoin-list/master/nocoin.txt",
+    target: "main",
+    bundledName: "coin-miners.txt",
   },
 ];
 
 const TRACKER_LIST_SOURCES: FilterListSource[] = [
   {
+    id: "easyprivacy",
+    name: "EasyPrivacy",
     fileName: "easyprivacy.txt",
     url: "https://easylist.to/easylist/easyprivacy.txt",
+    target: "tracker",
     bundledName: "easyprivacy.txt",
+    requiredCore: true,
+  },
+  {
+    id: "ublock-privacy",
+    name: "uBlock Privacy Filters",
+    fileName: "ublock-privacy.txt",
+    url: "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt",
+    target: "tracker",
   },
 ];
 
-const BRAVE_CLEAN_URLS_SOURCE: FilterListSource = {
-  fileName: "clean-urls.json",
-  url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/clean-urls.json",
-};
+const AUXILIARY_SOURCES: FilterListSource[] = [
+  {
+    id: "clean-urls",
+    name: "Brave Clean URLs",
+    fileName: "clean-urls.json",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/clean-urls.json",
+    target: "clean_urls",
+  },
+  {
+    id: "debounce",
+    name: "Brave Debounce Redirects",
+    fileName: "debounce.json",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/debounce.json",
+    target: "debounce",
+  },
+  {
+    id: "https-exceptions",
+    name: "Brave HTTPS Exceptions",
+    fileName: "https-upgrade-exceptions-list.txt",
+    url: "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/https-upgrade-exceptions-list.txt",
+    target: "https_exceptions",
+  },
+  {
+    id: "brave-resources",
+    name: "Brave Scriptlet Resources",
+    fileName: "brave-resources.json",
+    url: "https://raw.githubusercontent.com/brave/adblock-resources/master/dist/resources.json",
+    target: "resources",
+    bundledName: "brave-resources.json",
+  },
+];
+
+const ALL_SHIELD_SOURCES: FilterListSource[] = [
+  ...MAIN_LIST_SOURCES,
+  ...TRACKER_LIST_SOURCES,
+  ...AUXILIARY_SOURCES,
+];
 
 function loadCleanUrlsFromText(text: string): void {
   const data = JSON.parse(text) as Array<{ params?: string[] }>;
   if (!Array.isArray(data)) return;
+  const next = new Set<string>();
   for (const rule of data) {
     if (Array.isArray(rule.params)) {
       for (const p of rule.params) {
         if (typeof p === "string" && p.trim()) {
-          TRACKING_QUERY_PARAMS.add(p.trim().toLowerCase());
+          next.add(p.trim().toLowerCase());
         }
       }
     }
   }
+  if (next.size > 0) {
+    TRACKING_QUERY_PARAMS.clear();
+    for (const p of next) TRACKING_QUERY_PARAMS.add(p);
+  }
 }
 
-async function readCachedOrFetch(cachePath: string, url: string): Promise<string> {
-  if (fs.existsSync(cachePath)) {
-    const stat = fs.statSync(cachePath);
-    const cached = fs.readFileSync(cachePath, "utf8");
-    if (cached && Date.now() - stat.mtimeMs < LIST_UPDATE_INTERVAL_MS) {
-      return cached;
+function loadDebounceFromText(text: string): void {
+  const raw = JSON.parse(text) as Array<{
+    include?: string[];
+    exclude?: string[];
+    action?: string;
+    param?: string;
+    redirect_url_template?: string;
+    prepend_scheme?: string;
+  }>;
+  if (!Array.isArray(raw)) return;
+  const compiled: DebounceRule[] = [];
+  for (const item of raw) {
+    if (!Array.isArray(item.include) || !item.action) continue;
+    if (
+      item.action !== "redirect" &&
+      item.action !== "base64,redirect" &&
+      item.action !== "regex-path" &&
+      item.action !== "regex-path-template"
+    ) {
+      continue;
+    }
+    const includePatterns = item.include
+      .map(matchPatternToRegex)
+      .filter((r): r is RegExp => r !== null);
+    if (includePatterns.length === 0) continue;
+    const excludePatterns = Array.isArray(item.exclude)
+      ? item.exclude.map(matchPatternToRegex).filter((r): r is RegExp => r !== null)
+      : [];
+    let pathRegex: RegExp | undefined;
+    if ((item.action === "regex-path" || item.action === "regex-path-template") && item.param) {
+      try {
+        pathRegex = new RegExp(item.param);
+      } catch {
+        continue;
+      }
+    }
+    compiled.push({
+      includePatterns,
+      excludePatterns,
+      action: item.action,
+      param: item.param,
+      pathRegex,
+      redirectUrlTemplate: item.redirect_url_template,
+      prependScheme: item.prepend_scheme,
+    });
+  }
+  activeDebounceRules = compiled;
+}
+
+function loadHttpsExceptionsFromText(text: string): void {
+  const next = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    const clean = line.trim().toLowerCase();
+    if (!clean || clean.startsWith("#") || clean.startsWith("!")) continue;
+    next.add(clean);
+  }
+  if (next.size > 0) {
+    HTTPS_UPGRADE_EXCEPTIONS.clear();
+    for (const host of next) HTTPS_UPGRADE_EXCEPTIONS.add(host);
+  }
+}
+
+function loadCachedAuxDatabases(listsCacheDir: string): void {
+  const loaders: Array<{ fileName: string; apply: (text: string) => void }> = [
+    { fileName: "clean-urls.json", apply: loadCleanUrlsFromText },
+    { fileName: "debounce.json", apply: loadDebounceFromText },
+    { fileName: "https-upgrade-exceptions-list.txt", apply: loadHttpsExceptionsFromText },
+  ];
+  for (const { fileName, apply } of loaders) {
+    try {
+      const cachePath = path.join(listsCacheDir, fileName);
+      if (fs.existsSync(cachePath)) {
+        const text = fs.readFileSync(cachePath, "utf8");
+        if (text) apply(text);
+      }
+    } catch {
+      // Ignore malformed cached auxiliary databases
     }
   }
-  const downloaded = await fetchTextWithTimeout(url);
-  if (downloaded) {
-    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-    fs.writeFileSync(cachePath, downloaded, "utf8");
-    return downloaded;
-  }
-  return fs.existsSync(cachePath) ? fs.readFileSync(cachePath, "utf8") : "";
 }
 
-async function syncBraveQueryFilterList(listsCacheDir: string): Promise<void> {
+function resolveResourcesJsonPath(listsCacheDir: string): string {
+  const bundled = getResourcePath("shield", "brave-resources.json");
+  const hasBundled = fs.existsSync(bundled);
+  const cachedOverlay = path.join(listsCacheDir, "brave-resources.json");
+  const hasCached = fs.existsSync(cachedOverlay);
+
+  // `brave/adblock-resources/dist/resources.json` only contains Brave's custom overlay scriptlets
+  // (e.g. cookie auto-reject & sugarcoat), NOT the ~180 uBlock Origin scriptlets (json-prune, etc.)
+  // bundled in `resources/shield/brave-resources.json`. Merge the overlay on top by `name`.
+  if (hasBundled && hasCached) {
+    const mergedPath = path.join(path.dirname(listsCacheDir), "brave-resources-merged.json");
+    try {
+      const bundledMtime = fs.statSync(bundled).mtimeMs;
+      const cachedMtime = fs.statSync(cachedOverlay).mtimeMs;
+      if (fs.existsSync(mergedPath)) {
+        const mergedMtime = fs.statSync(mergedPath).mtimeMs;
+        if (mergedMtime >= bundledMtime && mergedMtime >= cachedMtime) {
+          return mergedPath;
+        }
+      }
+      const baseList = JSON.parse(fs.readFileSync(bundled, "utf8")) as Array<{ name?: string }>;
+      const overlayList = JSON.parse(fs.readFileSync(cachedOverlay, "utf8")) as Array<{ name?: string }>;
+      if (Array.isArray(baseList) && Array.isArray(overlayList)) {
+        const byName = new Map<string, { name?: string }>();
+        for (const item of baseList) {
+          if (item && typeof item.name === "string") byName.set(item.name, item);
+        }
+        for (const item of overlayList) {
+          if (item && typeof item.name === "string") byName.set(item.name, item);
+        }
+        fs.writeFileSync(mergedPath, JSON.stringify(Array.from(byName.values())), "utf8");
+        return mergedPath;
+      }
+    } catch {
+      // Fall back to full bundled resources if overlay/merge fails
+    }
+    return bundled;
+  }
+
+  if (hasBundled) return bundled;
+  return hasCached ? cachedOverlay : "";
+}
+
+function getShieldSourceStates(listsCacheDir: string): ShieldSourceInfo[] {
+  return ALL_SHIELD_SOURCES.map((src) => {
+    const cachedPath = path.join(listsCacheDir, src.fileName);
+    const bundledPath = src.bundledName ? getResourcePath("shield", src.bundledName) : "";
+    const cached = fs.existsSync(cachedPath);
+    const bundled = Boolean(bundledPath && fs.existsSync(bundledPath));
+    let sizeBytes = 0;
+    try {
+      if (cached) {
+        sizeBytes = fs.statSync(cachedPath).size;
+      } else if (bundled) {
+        sizeBytes = fs.statSync(bundledPath).size;
+      }
+    } catch {
+      sizeBytes = 0;
+    }
+    return {
+      id: src.id,
+      name: src.name,
+      fileName: src.fileName,
+      url: src.url,
+      cached,
+      bundled,
+      size_bytes: sizeBytes,
+    };
+  });
+}
+
+function getLastUpdatedStamp(listsCacheDir: string): number | null {
   try {
-    const cachePath = path.join(listsCacheDir, BRAVE_CLEAN_URLS_SOURCE.fileName);
-    const text = await readCachedOrFetch(cachePath, BRAVE_CLEAN_URLS_SOURCE.url);
-    if (text) loadCleanUrlsFromText(text);
+    const stampFile = path.join(listsCacheDir, ".last_updated");
+    if (!fs.existsSync(stampFile)) return null;
+    const ts = Number(fs.readFileSync(stampFile, "utf8").trim());
+    return Number.isFinite(ts) && ts > 0 ? ts : null;
   } catch {
-    // Offline or invalid JSON; keep current set
+    return null;
   }
 }
 
@@ -271,98 +719,231 @@ function resolveListPaths(
   listsCacheDir: string,
   fallbackBundled: string[]
 ): string[] {
-  const cached = sources
-    .map((s) => path.join(listsCacheDir, s.fileName))
-    .filter((p) => fs.existsSync(p));
-  if (cached.length >= sources.length) {
-    return cached;
+  const cachedPaths: string[] = [];
+  const perSourceFallback: string[] = [];
+
+  for (const s of sources) {
+    const cached = path.join(listsCacheDir, s.fileName);
+    if (fs.existsSync(cached)) {
+      cachedPaths.push(cached);
+    } else if (s.bundledName) {
+      const bundled = getResourcePath("shield", s.bundledName);
+      if (fs.existsSync(bundled)) perSourceFallback.push(bundled);
+    }
   }
+
+  const hasCoreLists = sources
+    .filter((s) => s.requiredCore)
+    .every((s) => fs.existsSync(path.join(listsCacheDir, s.fileName)));
+
+  if (hasCoreLists && cachedPaths.length > 0) {
+    return [...cachedPaths, ...perSourceFallback];
+  }
+
   return fallbackBundled.filter((p) => fs.existsSync(p));
 }
 
-async function fetchTextWithTimeout(url: string, timeoutMs = 15000): Promise<string | null> {
+const activeInternalSyncUrls = new Map<string, number>();
+
+async function fetchOnce(targetUrl: string, timeoutMs: number): Promise<string | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const fetchFn = typeof net?.fetch === "function" ? net.fetch.bind(net) : fetch;
+  activeInternalSyncUrls.set(targetUrl, (activeInternalSyncUrls.get(targetUrl) ?? 0) + 1);
   try {
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await fetchFn(targetUrl, { signal: controller.signal });
     if (!res.ok) return null;
     const text = await res.text();
     return text.trim().length > 0 ? text : null;
   } catch {
     return null;
   } finally {
+    const remaining = (activeInternalSyncUrls.get(targetUrl) ?? 1) - 1;
+    if (remaining <= 0) {
+      activeInternalSyncUrls.delete(targetUrl);
+    } else {
+      activeInternalSyncUrls.set(targetUrl, remaining);
+    }
     clearTimeout(timer);
   }
 }
 
-async function updateFilterListsInBackground(
+async function fetchTextWithTimeout(
+  url: string,
+  fallbackUrl?: string,
+  timeoutMs = 20000
+): Promise<string | null> {
+  const urls = fallbackUrl ? [url, url, fallbackUrl] : [url, url];
+  for (let i = 0; i < urls.length; i++) {
+    const text = await fetchOnce(urls[i], timeoutMs);
+    if (text) return text;
+    if (i < urls.length - 1) {
+      await new Promise((r) => setTimeout(r, 350));
+    }
+  }
+  return null;
+}
+
+function resolveAllEngineLists(listsCacheDir: string): {
+  mainLists: string[];
+  trackerLists: string[];
+  resourcesPath: string;
+} {
+  return {
+    mainLists: resolveListPaths(MAIN_LIST_SOURCES, listsCacheDir, [
+      getResourcePath("shield", "brave-main-list.txt"),
+      getResourcePath("shield", "coin-miners.txt"),
+      getResourcePath("shield", "brave-unbreak.txt"),
+    ]),
+    trackerLists: resolveListPaths(TRACKER_LIST_SOURCES, listsCacheDir, [
+      getResourcePath("shield", "easyprivacy.txt"),
+    ]),
+    resourcesPath: resolveResourcesJsonPath(listsCacheDir),
+  };
+}
+
+let activeSyncPromise: Promise<ShieldSyncResult> | null = null;
+
+function runDeduplicatedSync(
   addon: NativeShieldAddon,
   shieldCacheDir: string,
   listsCacheDir: string,
-  resourcesJsonPath: string
-): Promise<void> {
-  const stampFile = path.join(listsCacheDir, ".last_updated");
-  try {
-    if (fs.existsSync(stampFile)) {
-      const lastUpdated = Number(fs.readFileSync(stampFile, "utf8").trim()) || 0;
-      if (Date.now() - lastUpdated < LIST_UPDATE_INTERVAL_MS) {
-        return;
-      }
+  force: boolean
+): Promise<ShieldSyncResult> {
+  if (activeSyncPromise) return activeSyncPromise;
+  const task = syncFilterLists(addon, shieldCacheDir, listsCacheDir, force);
+  activeSyncPromise = task;
+  return task.finally(() => {
+    if (activeSyncPromise === task) {
+      activeSyncPromise = null;
     }
-  } catch {
-    // proceed with update
+  });
+}
+
+async function syncFilterLists(
+  addon: NativeShieldAddon,
+  shieldCacheDir: string,
+  listsCacheDir: string,
+  force = false
+): Promise<ShieldSyncResult> {
+  const totalCount = ALL_SHIELD_SOURCES.length;
+  const prevLastUpdated = getLastUpdatedStamp(listsCacheDir);
+
+  if (!force && prevLastUpdated && Date.now() - prevLastUpdated < LIST_UPDATE_INTERVAL_MS) {
+    return {
+      ok: true,
+      updated: false,
+      last_updated: prevLastUpdated,
+      fetched_count: 0,
+      total_count: totalCount,
+      sources: getShieldSourceStates(listsCacheDir),
+    };
   }
 
-  const allSources = [...MAIN_LIST_SOURCES, ...TRACKER_LIST_SOURCES];
+  let updatedAdblockLists = false;
   let updatedAny = false;
+  let fetchedCount = 0;
 
-  await Promise.all(
-    allSources.map(async (src) => {
-      const content = await fetchTextWithTimeout(src.url);
-      if (!content) return;
-      const target = path.join(listsCacheDir, src.fileName);
-      const prev = fs.existsSync(target) ? fs.readFileSync(target, "utf8") : null;
-      if (prev !== content) {
-        fs.writeFileSync(target, content, "utf8");
-        updatedAny = true;
-      }
-    })
-  );
+  const CONCURRENCY = 6;
+  for (let i = 0; i < ALL_SHIELD_SOURCES.length; i += CONCURRENCY) {
+    const batch = ALL_SHIELD_SOURCES.slice(i, i + CONCURRENCY);
+    await Promise.all(
+      batch.map(async (src) => {
+        const content = await fetchTextWithTimeout(src.url, src.fallbackUrl);
+        if (!content) return;
 
+        if (src.target === "clean_urls" || src.target === "debounce" || src.target === "resources") {
+          try {
+            const parsed = JSON.parse(content);
+            if (!Array.isArray(parsed)) return;
+          } catch {
+            return;
+          }
+        }
+
+        fetchedCount += 1;
+        const targetPath = path.join(listsCacheDir, src.fileName);
+        const prev = fs.existsSync(targetPath) ? fs.readFileSync(targetPath, "utf8") : null;
+        if (prev !== content) {
+          fs.writeFileSync(targetPath, content, "utf8");
+          updatedAny = true;
+          if (src.target === "main" || src.target === "tracker" || src.target === "resources") {
+            updatedAdblockLists = true;
+          }
+        }
+
+        if (src.target === "clean_urls") {
+          loadCleanUrlsFromText(content);
+        } else if (src.target === "debounce") {
+          loadDebounceFromText(content);
+        } else if (src.target === "https_exceptions") {
+          loadHttpsExceptionsFromText(content);
+        }
+      })
+    );
+  }
+
+  if (fetchedCount === 0) {
+    return {
+      ok: false,
+      updated: false,
+      last_updated: prevLastUpdated,
+      fetched_count: 0,
+      total_count: totalCount,
+      sources: getShieldSourceStates(listsCacheDir),
+      error: "Unable to reach filter list sources.",
+    };
+  }
+
+  const now = Date.now();
   try {
-    fs.writeFileSync(stampFile, String(Date.now()), "utf8");
+    fs.writeFileSync(path.join(listsCacheDir, ".last_updated"), String(now), "utf8");
   } catch {
     // ignore
   }
 
-  if (!updatedAny) return;
-
-  // Invalidate compiled .dat caches so adblock-rust rebuilds from the fresh lists
-  for (const dat of ["adblock_rust_main_v1.dat", "adblock_rust_tracker_v1.dat"]) {
-    const datPath = path.join(shieldCacheDir, dat);
-    if (fs.existsSync(datPath)) {
-      try {
-        fs.unlinkSync(datPath);
-      } catch {
-        // ignore
+  if (updatedAdblockLists) {
+    for (const cacheFile of [
+      "adblock_rust_main_v1.dat",
+      "adblock_rust_tracker_v1.dat",
+      "brave-resources-merged.json",
+    ]) {
+      const cachePath = path.join(shieldCacheDir, cacheFile);
+      if (fs.existsSync(cachePath)) {
+        try {
+          fs.unlinkSync(cachePath);
+        } catch {
+          // ignore
+        }
       }
+    }
+
+    const { mainLists, trackerLists, resourcesPath } = resolveAllEngineLists(listsCacheDir);
+
+    try {
+      nativeReady = addon.initEngines(mainLists, trackerLists, resourcesPath, shieldCacheDir);
+    } catch (err) {
+      console.warn("adblock-rust hot-reload failed:", err);
+      return {
+        ok: false,
+        updated: false,
+        last_updated: prevLastUpdated,
+        fetched_count: fetchedCount,
+        total_count: totalCount,
+        sources: getShieldSourceStates(listsCacheDir),
+        error: err instanceof Error ? err.message : String(err),
+      };
     }
   }
 
-  const mainLists = resolveListPaths(MAIN_LIST_SOURCES, listsCacheDir, [
-    getResourcePath("shield", "brave-main-list.txt"),
-    getResourcePath("shield", "coin-miners.txt"),
-    getResourcePath("shield", "brave-unbreak.txt"),
-  ]);
-  const trackerLists = resolveListPaths(TRACKER_LIST_SOURCES, listsCacheDir, [
-    getResourcePath("shield", "easyprivacy.txt"),
-  ]);
-
-  try {
-    nativeReady = addon.initEngines(mainLists, trackerLists, resourcesJsonPath, shieldCacheDir);
-  } catch (err) {
-    console.warn("adblock-rust hot-reload failed:", err);
-  }
+  return {
+    ok: true,
+    updated: updatedAny,
+    last_updated: now,
+    fetched_count: fetchedCount,
+    total_count: totalCount,
+    sources: getShieldSourceStates(listsCacheDir),
+  };
 }
 
 export async function initShieldEngine(): Promise<void> {
@@ -374,17 +955,8 @@ export async function initShieldEngine(): Promise<void> {
 
   const shieldCacheDir = ensureDir(path.join(getCacheDir(), "shield"));
   const listsCacheDir = ensureDir(path.join(shieldCacheDir, "lists"));
-  void syncBraveQueryFilterList(listsCacheDir);
-  const mainLists = resolveListPaths(MAIN_LIST_SOURCES, listsCacheDir, [
-    getResourcePath("shield", "brave-main-list.txt"),
-    getResourcePath("shield", "coin-miners.txt"),
-    getResourcePath("shield", "brave-unbreak.txt"),
-  ]);
-  const trackerLists = resolveListPaths(TRACKER_LIST_SOURCES, listsCacheDir, [
-    getResourcePath("shield", "easyprivacy.txt"),
-  ]);
-  const resourcesJson = getResourcePath("shield", "brave-resources.json");
-  const resourcesPath = fs.existsSync(resourcesJson) ? resourcesJson : "";
+  loadCachedAuxDatabases(listsCacheDir);
+  const { mainLists, trackerLists, resourcesPath } = resolveAllEngineLists(listsCacheDir);
 
   try {
     nativeReady = addon.initEngines(
@@ -394,10 +966,31 @@ export async function initShieldEngine(): Promise<void> {
       shieldCacheDir
     );
     attachWebRequestHook();
-    void updateFilterListsInBackground(addon, shieldCacheDir, listsCacheDir, resourcesPath);
+    void runDeduplicatedSync(addon, shieldCacheDir, listsCacheDir, false);
   } catch (err) {
     console.warn("adblock-rust initEngines failed:", err);
   }
+}
+
+export async function syncShieldDatabase(): Promise<ShieldSyncResult> {
+  if (activeSyncPromise) return activeSyncPromise;
+
+  const shieldCacheDir = ensureDir(path.join(getCacheDir(), "shield"));
+  const listsCacheDir = ensureDir(path.join(shieldCacheDir, "lists"));
+  const addon = loadNativeAddon();
+  if (!addon) {
+    return {
+      ok: false,
+      updated: false,
+      last_updated: getLastUpdatedStamp(listsCacheDir),
+      fetched_count: 0,
+      total_count: ALL_SHIELD_SOURCES.length,
+      sources: getShieldSourceStates(listsCacheDir),
+      error: "Native YoonShield addon not available.",
+    };
+  }
+
+  return runDeduplicatedSync(addon, shieldCacheDir, listsCacheDir, true);
 }
 
 const attachedSessions = new WeakSet<Electron.Session>();
@@ -424,6 +1017,12 @@ export function attachShieldToSession(ses: Electron.Session): void {
       return;
     }
 
+    // Never block YoonShield's own background filter-list sync requests
+    if (details.webContentsId === undefined && activeInternalSyncUrls.has(reqUrl)) {
+      callback({ cancel: false });
+      return;
+    }
+
     // Never block local dev / localhost, Google auth, or subrequests on active OAuth/SSO login pages
     if (
       reqUrl.startsWith("http://127.0.0.1") ||
@@ -435,11 +1034,14 @@ export function attachShieldToSession(ses: Electron.Session): void {
       return;
     }
 
-    // Strip known tracking query parameters on mainFrame navigations
+    // Debounce redirect trackers & strip known tracking query parameters on mainFrame navigations
     if (details.resourceType === "mainFrame") {
-      const cleaned = stripTrackingParams(reqUrl);
-      if (cleaned && cleaned !== reqUrl) {
-        callback({ redirectURL: cleaned });
+      const debounced = applyDebounceRules(reqUrl);
+      const targetUrl = debounced ?? reqUrl;
+      const cleaned = stripTrackingParams(targetUrl);
+      const nextUrl = cleaned ?? debounced;
+      if (nextUrl && nextUrl !== reqUrl) {
+        callback({ redirectURL: nextUrl });
         return;
       }
     }
@@ -483,6 +1085,7 @@ function attachWebRequestHook(): void {
 
 export function getShieldStats(): ShieldStats {
   const s = getSettings();
+  const listsCacheDir = path.join(getCacheDir(), "shield", "lists");
   return {
     ...s,
     total_blocked: totalBlocked,
@@ -492,6 +1095,8 @@ export function getShieldStats(): ShieldStats {
       Array.from(tabBreakdown.entries()).map(([k, v]) => [k, { ...v }])
     ),
     recent_blocked: [...recentBlocked],
+    last_updated: getLastUpdatedStamp(listsCacheDir),
+    sources: getShieldSourceStates(listsCacheDir),
   };
 }
 

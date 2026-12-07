@@ -28,6 +28,7 @@ import { hideOmnibarPopup } from "./omnibarOverlay";
 import {
   checkShieldUrl,
   isAggressiveSandboxEnabled,
+  isHttpsUpgradeExemptUrl,
   isUpgradeHttpsEnabled,
   recordShieldBlock,
   registerShieldWebContents,
@@ -115,7 +116,8 @@ export function normalizeUrl(raw: string): string {
     if (
       isUpgradeHttpsEnabled() &&
       !trimmed.startsWith("http://localhost") &&
-      !trimmed.startsWith("http://127.0.0.1")
+      !trimmed.startsWith("http://127.0.0.1") &&
+      !isHttpsUpgradeExemptUrl(trimmed)
     ) {
       return `https://${trimmed.slice(7)}`;
     }

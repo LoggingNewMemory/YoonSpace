@@ -22,7 +22,8 @@
 // Filter syntax: EasyList, EasyPrivacy, and Brave Unbreak specifications.
 
 import { ipc } from "../services/ipc";
-import type { TabBreakdown } from "../types";
+import type { ShieldSourceInfo, TabBreakdown } from "../types";
+import { escapeHtml } from "../utils/html";
 
 export interface ShieldController {
   updateBreakdown: (breakdown: TabBreakdown) => void;
@@ -57,6 +58,100 @@ export function initShieldUI(
   const statTrackersEl = sidebar.querySelector("#shield-stat-trackers") as HTMLElement | null;
   const statAdsEl = sidebar.querySelector("#shield-stat-ads") as HTMLElement | null;
   const statMinersEl = sidebar.querySelector("#shield-stat-miners") as HTMLElement | null;
+  const lastUpdatedEl = sidebar.querySelector("#shield-last-updated") as HTMLElement | null;
+  const syncBtn = sidebar.querySelector("#btn-shield-sync") as HTMLButtonElement | null;
+  const syncIcon = sidebar.querySelector("#shield-sync-icon") as HTMLElement | null;
+  const syncLabel = sidebar.querySelector("#shield-sync-label") as HTMLElement | null;
+  const syncStatusEl = sidebar.querySelector("#shield-sync-status") as HTMLElement | null;
+  const sourcesToggleBtn = sidebar.querySelector("#btn-shield-sources-toggle") as HTMLButtonElement | null;
+  const sourcesCountEl = sidebar.querySelector("#shield-sources-count") as HTMLElement | null;
+  const sourcesChevron = sidebar.querySelector("#shield-sources-chevron") as HTMLElement | null;
+  const sourcesDropdown = sidebar.querySelector("#shield-sources-dropdown") as HTMLElement | null;
+
+  let isSyncing = false;
+  let isSourcesOpen = false;
+
+  function formatBytes(bytes: number): string {
+    if (!bytes || bytes <= 0) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function renderSources(sources?: ShieldSourceInfo[]) {
+    const list = Array.isArray(sources) ? sources : [];
+    const activeCount = list.filter((s) => s.cached || s.bundled).length;
+    if (sourcesCountEl) {
+      sourcesCountEl.textContent = `${activeCount}/${list.length}`;
+    }
+    if (!sourcesDropdown) return;
+    if (list.length === 0) {
+      sourcesDropdown.innerHTML = `<div class="px-3 py-2.5 text-[10px] text-neutral-400">No filter sources configured.</div>`;
+      return;
+    }
+
+    sourcesDropdown.innerHTML = list
+      .map((src) => {
+        const sizeLabel = formatBytes(src.size_bytes);
+        const statusText = src.cached
+          ? sizeLabel
+            ? `Synced · ${sizeLabel}`
+            : "Synced"
+          : src.bundled
+            ? "Bundled"
+            : "Pending";
+        const statusClass = src.cached
+          ? "text-[#4ade80]"
+          : src.bundled
+            ? "text-amber-300"
+            : "text-neutral-500";
+        return `
+          <div class="px-2.5 py-2 flex items-center justify-between gap-2 hover:bg-[#1e1e21] transition-colors">
+            <div class="min-w-0">
+              <div class="text-[11px] font-medium text-neutral-200 truncate">${escapeHtml(src.name)}</div>
+              <div class="text-[9px] font-mono text-neutral-500 truncate mt-0.5" title="${escapeHtml(src.url)}">${escapeHtml(src.fileName)}</div>
+            </div>
+            <span class="text-[10px] font-mono shrink-0 ${statusClass}">${escapeHtml(statusText)}</span>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function formatLastUpdated(ts?: number | null): string {
+    if (!ts || !Number.isFinite(ts)) return "Bundled (Not synced yet)";
+    const diffMs = Math.max(0, Date.now() - ts);
+    if (diffMs < 60_000) return "Just now";
+    const d = new Date(ts);
+    const sameDay = d.toDateString() === new Date().toDateString();
+    const timeStr = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (sameDay) return `Today, ${timeStr}`;
+    const dateStr = d.toLocaleDateString([], { month: "short", day: "numeric" });
+    return `${dateStr}, ${timeStr}`;
+  }
+
+  function applyStatsMeta(lastUpdated?: number | null, sources?: ShieldSourceInfo[]) {
+    if (lastUpdatedEl) {
+      lastUpdatedEl.textContent = formatLastUpdated(lastUpdated);
+    }
+    if (sources) {
+      renderSources(sources);
+    }
+  }
+
+  function setSyncStatus(text: string, tone: "ok" | "error" | "info") {
+    if (!syncStatusEl) return;
+    if (!text) {
+      syncStatusEl.classList.add("hidden");
+      syncStatusEl.textContent = "";
+      return;
+    }
+    syncStatusEl.classList.remove("hidden", "text-[#4ade80]", "text-[#f87171]", "text-neutral-400");
+    syncStatusEl.classList.add(
+      tone === "ok" ? "text-[#4ade80]" : tone === "error" ? "text-[#f87171]" : "text-neutral-400"
+    );
+    syncStatusEl.textContent = text;
+  }
 
   // Initialize initial state from backend
   ipc
@@ -67,6 +162,7 @@ export function initShieldUI(
       if (optTrackers) optTrackers.checked = stats.block_trackers;
       if (optHttps) optHttps.checked = stats.upgrade_https;
       if (optSandbox) optSandbox.checked = stats.aggressive_sandbox;
+      applyStatsMeta(stats.last_updated, stats.sources);
       updateVisualState();
     })
     .catch((e) => {
@@ -159,6 +255,53 @@ export function initShieldUI(
   bindSubToggle(optHttps, (v) => ipc.toggleShieldHttps(v));
   bindSubToggle(optSandbox, (v) => ipc.toggleShieldSandbox(v));
 
+  sourcesToggleBtn?.addEventListener("click", () => {
+    isSourcesOpen = !isSourcesOpen;
+    sourcesToggleBtn.setAttribute("aria-expanded", String(isSourcesOpen));
+    if (sourcesDropdown) {
+      sourcesDropdown.classList.toggle("hidden", !isSourcesOpen);
+      if (isSourcesOpen) {
+        requestAnimationFrame(() => {
+          sourcesDropdown.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        });
+      }
+    }
+    if (sourcesChevron) {
+      sourcesChevron.classList.toggle("rotate-180", isSourcesOpen);
+    }
+  });
+
+  syncBtn?.addEventListener("click", async () => {
+    if (isSyncing) return;
+    isSyncing = true;
+    syncBtn.disabled = true;
+    syncIcon?.classList.add("animate-spin");
+    if (syncLabel) syncLabel.textContent = "Syncing...";
+    setSyncStatus("Fetching Brave, EasyList & uBlock databases...", "info");
+
+    try {
+      const res = await ipc.syncShieldDatabase();
+      applyStatsMeta(res.last_updated, res.sources);
+      if (sidebar.classList.contains("hidden")) {
+        setSyncStatus("", "info");
+      } else if (res.ok) {
+        setSyncStatus(
+          res.updated
+            ? `Updated & reloaded (${res.fetched_count}/${res.total_count} sources)`
+            : `Up to date (${res.fetched_count}/${res.total_count} sources)`,
+          "ok"
+        );
+      } else {
+        setSyncStatus(res.error || "Sync failed — using existing lists.", "error");
+      }
+    } finally {
+      isSyncing = false;
+      syncBtn.disabled = false;
+      syncIcon?.classList.remove("animate-spin");
+      if (syncLabel) syncLabel.textContent = "Sync All";
+    }
+  });
+
   async function openPopover() {
     sidebar.classList.remove("hidden");
     onToggle?.(true);
@@ -169,6 +312,7 @@ export function initShieldUI(
       if (optTrackers) optTrackers.checked = stats.block_trackers;
       if (optHttps) optHttps.checked = stats.upgrade_https;
       if (optSandbox) optSandbox.checked = stats.aggressive_sandbox;
+      applyStatsMeta(stats.last_updated, stats.sources);
 
       if (activeTabId) {
         const tabBreakdown = await ipc.getTabShieldBreakdown(activeTabId);
@@ -180,6 +324,9 @@ export function initShieldUI(
 
   function closePopover() {
     sidebar.classList.add("hidden");
+    if (!isSyncing) {
+      setSyncStatus("", "info");
+    }
     onToggle?.(false);
   }
 

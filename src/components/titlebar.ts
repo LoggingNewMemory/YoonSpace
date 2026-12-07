@@ -258,7 +258,7 @@ export function createTitlebar(
       </div>
 
       <!-- Body / Scrollable Content -->
-      <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4 custom-scrollbar" style="scrollbar-width: none;">
+      <div class="flex-1 overflow-y-auto px-4 py-3 space-y-3 custom-scrollbar" style="scrollbar-width: none;">
         <!-- Toggle Card -->
         <div class="p-3.5 rounded-xl bg-[#202022] border border-[#2e2e32] shadow-sm">
           <label class="flex items-center justify-between cursor-pointer select-none group">
@@ -345,6 +345,50 @@ export function createTitlebar(
               </div>
             </div>
           </label>
+        </div>
+
+        <!-- Filter Database Sync & Sources Card -->
+        <div class="p-3.5 rounded-xl bg-[#202022] border border-[#2e2e32] shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-neutral-200">Filter Database</div>
+              <div class="text-[10px] text-neutral-400 mt-0.5 truncate">
+                Last updated: <span id="shield-last-updated" class="font-mono text-neutral-300">Bundled</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              id="btn-shield-sync"
+              title="Sync all Brave, EasyList, uBlock & privacy databases"
+              class="px-3 py-1.5 rounded-lg bg-[#28282c] hover:bg-[#323238] border border-[#3a3a42] hover:border-[#f85e2a]/50 text-xs font-semibold text-[#e5e2e1] flex items-center gap-1.5 cursor-pointer transition-all shrink-0 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <span id="shield-sync-icon" class="material-symbols-outlined text-[15px] text-[#f85e2a]">sync</span>
+              <span id="shield-sync-label">Sync All</span>
+            </button>
+          </div>
+
+          <div id="shield-sync-status" class="hidden text-[10px] font-mono"></div>
+
+          <!-- Collapsible Sources Dropdown Toggle -->
+          <div class="pt-2 border-t border-[#2a2a2e]">
+            <button
+              type="button"
+              id="btn-shield-sources-toggle"
+              aria-expanded="false"
+              class="w-full flex items-center justify-between py-1 px-1.5 rounded-lg hover:bg-[#27272b] transition-colors cursor-pointer text-left group"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-[11px] font-medium text-neutral-300 group-hover:text-white transition-colors">Filter Sources</span>
+                <span id="shield-sources-count" class="px-1.5 py-0.5 rounded bg-[#2a2a2f] border border-[#36363c] text-[9px] font-mono text-neutral-300">0/0</span>
+              </div>
+              <span id="shield-sources-chevron" class="material-symbols-outlined text-[16px] text-neutral-400 transition-transform duration-150 shrink-0">keyboard_arrow_down</span>
+            </button>
+
+            <div
+              id="shield-sources-dropdown"
+              class="hidden mt-2 rounded-lg bg-[#171719] border border-[#2a2a2e] max-h-[200px] overflow-y-auto divide-y divide-[#252529] custom-scrollbar"
+            ></div>
+          </div>
         </div>
 
         <!-- Engine Attribution Card -->

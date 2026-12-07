@@ -186,6 +186,16 @@ export interface BlockedItem {
   timestamp: number;
 }
 
+export interface ShieldSourceInfo {
+  id: string;
+  name: string;
+  fileName: string;
+  url: string;
+  cached: boolean;
+  bundled: boolean;
+  size_bytes: number;
+}
+
 export interface ShieldStats {
   enabled: boolean;
   block_trackers: boolean;
@@ -196,6 +206,18 @@ export interface ShieldStats {
   tab_blocked: Record<string, number>;
   tab_breakdown: Record<string, TabBreakdown>;
   recent_blocked: BlockedItem[];
+  last_updated: number | null;
+  sources: ShieldSourceInfo[];
+}
+
+export interface ShieldSyncResult {
+  ok: boolean;
+  updated: boolean;
+  last_updated: number | null;
+  fetched_count: number;
+  total_count: number;
+  sources?: ShieldSourceInfo[];
+  error?: string;
 }
 
 export interface ShieldBlockEvent {

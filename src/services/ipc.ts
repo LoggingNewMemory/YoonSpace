@@ -55,6 +55,7 @@ import type {
   ResolvedSiteLogo,
   ShieldBlockEvent,
   ShieldStats,
+  ShieldSyncResult,
   SitePermissionDecision,
   SitePermissionsMap,
   SitePermissionType,
@@ -404,9 +405,24 @@ export const ipc = {
     }
   },
 
-  // YoonSpace Shields (Powered by Brave adblock-rust)
+  // YoonShield (Powered by Brave adblock-rust)
   async getShieldStats(): Promise<ShieldStats> {
     return invoke<ShieldStats>("get_shield_stats");
+  },
+
+  async syncShieldDatabase(): Promise<ShieldSyncResult> {
+    try {
+      return await invoke<ShieldSyncResult>("sync_shield_database");
+    } catch (e) {
+      return {
+        ok: false,
+        updated: false,
+        last_updated: null,
+        fetched_count: 0,
+        total_count: 0,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
   },
 
   async toggleShield(enabled: boolean): Promise<boolean> {

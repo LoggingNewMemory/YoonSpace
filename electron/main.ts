@@ -76,6 +76,7 @@ import {
   isAggressiveSandboxEnabled,
   isShieldEnabled,
   recordShieldBlock,
+  syncShieldDatabase,
   toggleShield,
   toggleShieldHttps,
   toggleShieldSandbox,
@@ -616,6 +617,7 @@ function registerIpcHandlers(): void {
   handleCmd("toggle_shield_https", ({ enabled }) => toggleShieldHttps(Boolean(enabled)));
   handleCmd("toggle_shield_sandbox", ({ enabled }) => toggleShieldSandbox(Boolean(enabled)));
   handleCmd("get_tab_shield_breakdown", ({ tabId }) => getTabShieldBreakdown(String(tabId)));
+  handleCmd("sync_shield_database", () => syncShieldDatabase());
 
   // Downloads
   handleCmd("get_downloads", () => getDownloads());
