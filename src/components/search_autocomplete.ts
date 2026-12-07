@@ -17,9 +17,11 @@
 import { ipc } from "../services/ipc";
 import type { BookmarkItem, HistoryItem, MinimizedTab } from "../types";
 import {
+  evaluateArithmeticExpression,
   getInlineCompletion,
   getLocalSuggestions,
   isLikelyUrlInput,
+  recordAutocompleteShortcut,
   removeSearchHistory,
   type AutocompleteItem,
 } from "../utils/autocomplete";
@@ -33,6 +35,7 @@ export interface AutocompleteContext {
   canShowDropdown?: () => boolean;
   useOverlay?: boolean;
   getUiScale?: () => number;
+  isForbidden?: () => boolean;
   onSelectTab?: (tabId: string) => void;
 }
 
@@ -68,6 +71,8 @@ function iconForKind(kind: AutocompleteItem["kind"]): string {
       return "star";
     case "tab":
       return "tab";
+    case "calculator":
+      return "calculate";
     case "search":
     default:
       return "search";
@@ -170,6 +175,8 @@ export function attachSearchAutocomplete(
             ? "text-[#ffabee]"
             : item.kind === "history"
             ? "text-[#ffb59e]"
+            : item.kind === "calculator"
+            ? "text-[#4ade80]"
             : "text-[#9c9a98]";
 
         const badgeHtml =
@@ -177,6 +184,8 @@ export function attachSearchAutocomplete(
             ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#7a2472]/35 text-[#ffabee] border border-[#ffabee]/20 shrink-0">Switch to tab</span>`
             : item.kind === "bookmark"
             ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#f85e2a]/15 text-[#ffb59e] border border-[#f85e2a]/25 shrink-0">Bookmark</span>`
+            : item.kind === "calculator"
+            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#14291e] text-[#4ade80] border border-[#235338] shrink-0">Copy</span>`
             : "";
 
         const removeHtml =
@@ -260,6 +269,20 @@ export function attachSearchAutocomplete(
   }
 
   function commitSelection(item: AutocompleteItem) {
+    if (item.kind === "calculator") {
+      void navigator.clipboard?.writeText(item.value).catch(() => {});
+      isApplyingPreview = true;
+      input.value = item.value;
+      typedQuery = item.value;
+      input.setSelectionRange(item.value.length, item.value.length);
+      isApplyingPreview = false;
+      onSyncClear?.();
+      close();
+      return;
+    }
+    if (!context?.isForbidden?.() && typedQuery.trim().length >= 2) {
+      recordAutocompleteShortcut(typedQuery, item.value);
+    }
     if (item.kind === "tab" && item.tabId && context?.onSelectTab) {
       close();
       input.blur();
@@ -324,7 +347,10 @@ export function attachSearchAutocomplete(
     const bookmarks = context?.getBookmarks?.() || [];
     const tabs = context?.getTabs?.() || [];
     const history = context?.getHistory?.() || [];
-    const local = getLocalSuggestions(trimmed, bookmarks, tabs, 5, history);
+    const allowShortcuts = !context?.isForbidden?.();
+    const local = getLocalSuggestions(trimmed, bookmarks, tabs, 5, history, {
+      allowShortcuts,
+    });
     items = local;
     activeIndex = -1;
 
@@ -348,8 +374,9 @@ export function attachSearchAutocomplete(
 
     render();
 
-    // Fetch live search engine suggestions (debounced) for non-URL queries
-    if (trimmed.length >= 2 && !isLikelyUrlInput(trimmed) && canShow()) {
+    // Fetch live search engine suggestions (debounced) for non-URL, non-math queries
+    const isMathQuery = Boolean(evaluateArithmeticExpression(trimmed));
+    if (trimmed.length >= 2 && !isLikelyUrlInput(trimmed) && !isMathQuery && canShow()) {
       const seq = ++remoteReqSeq;
       const engineId = context?.getEngineId?.() || "google";
       remoteTimer = window.setTimeout(async () => {

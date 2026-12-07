@@ -1307,6 +1307,7 @@ async function init() {
       canShowDropdown: () => true,
       useOverlay: true,
       getUiScale: () => Math.max(0.5, Math.min(2.0, (currentConfig?.ui_scale ?? 100) / 100)),
+      isForbidden: () => isForbiddenMode,
       onSelectTab: (tabId) => {
         const tab = dock.getTab(tabId);
         if (tab) {
@@ -1764,6 +1765,7 @@ async function init() {
       getHistory: () => cachedRecentHistory,
       getTabs: () => dock?.getTabs() || [],
       getEngineId: () => currentConfig.active_search_engine,
+      isForbidden: () => true,
       onSelectTab: (tabId) => {
         const tab = dock.getTab(tabId);
         if (tab) {
@@ -1800,6 +1802,7 @@ async function init() {
       getHistory: () => [],
       getTabs: () => dock?.getTabs() || [],
       getEngineId: () => currentConfig.active_search_engine,
+      isForbidden: () => true,
       onSelectTab: (tabId) => {
         const tab = dock.getTab(tabId);
         if (tab) {

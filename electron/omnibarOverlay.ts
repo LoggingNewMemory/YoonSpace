@@ -23,7 +23,7 @@ export interface OmnibarPopupItem {
   value: string;
   title: string;
   subtitle?: string;
-  kind: "history" | "bookmark" | "tab" | "search";
+  kind: "history" | "bookmark" | "tab" | "search" | "calculator";
   removable?: boolean;
 }
 
@@ -142,6 +142,15 @@ const POPUP_HTML = `<!doctype html>
     color: #ffb59e;
     border: 1px solid rgba(248, 94, 42, 0.25);
   }
+  .badge-calc {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-family: ui-monospace, monospace;
+    background: #14291e;
+    color: #4ade80;
+    border: 1px solid #235338;
+  }
   .rm {
     width: 20px;
     height: 20px;
@@ -168,6 +177,7 @@ const ICONS = {
   bookmark: '<svg width="15" height="15" viewBox="0 0 24 24" fill="#f85e2a"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>',
   tab: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffabee" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>',
   history: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffb59e" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+  calculator: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8" y2="11.01"/><line x1="12" y1="11" x2="12" y2="11.01"/><line x1="16" y1="11" x2="16" y2="11.01"/><line x1="8" y1="15" x2="8" y2="15.01"/><line x1="12" y1="15" x2="12" y2="15.01"/><line x1="16" y1="15" x2="16" y2="19"/></svg>',
   search: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9c9a98" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
 };
 function esc(s) {
@@ -190,6 +200,8 @@ window.__RENDER_OMNIBAR__ = function(data) {
       ? '<span class="badge-tab">Switch to tab</span>'
       : item.kind === "bookmark"
       ? '<span class="badge-bm">Bookmark</span>'
+      : item.kind === "calculator"
+      ? '<span class="badge-calc">Copy</span>'
       : "";
     const rm = item.removable
       ? '<button type="button" class="rm" data-rm="' + idx + '" title="Remove from history">&#10005;</button>'

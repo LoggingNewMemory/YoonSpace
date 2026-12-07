@@ -16,7 +16,7 @@
 
 import type { BookmarkItem, HistoryItem, MinimizedTab } from "../types";
 
-export type AutocompleteKind = "history" | "bookmark" | "tab" | "search";
+export type AutocompleteKind = "history" | "bookmark" | "tab" | "search" | "calculator";
 
 export interface AutocompleteItem {
   id: string;
@@ -29,10 +29,24 @@ export interface AutocompleteItem {
   score: number;
 }
 
+export interface LocalSuggestionOptions {
+  allowShortcuts?: boolean;
+}
+
+interface ShortcutEntry {
+  prefix: string;
+  target: string;
+  hits: number;
+  lastUsed: number;
+}
+
 const SEARCH_HISTORY_KEY = "yoonspace_search_history_v1";
 const MAX_SEARCH_ENTRIES = 40;
+const SHORTCUTS_KEY = "yoonspace_ac_shortcuts_v1";
+const MAX_SHORTCUT_ENTRIES = 100;
 
 let cachedSearchQueries: string[] | null = null;
+let cachedShortcuts: ShortcutEntry[] | null = null;
 
 function loadSearchQueries(): string[] {
   if (cachedSearchQueries) return cachedSearchQueries;
@@ -57,6 +71,189 @@ function saveSearchQueries(queries: string[]): void {
   } catch {
     // Ignore storage quota errors
   }
+}
+
+function loadShortcuts(): ShortcutEntry[] {
+  if (cachedShortcuts) return cachedShortcuts;
+  try {
+    const raw = localStorage.getItem(SHORTCUTS_KEY);
+    if (!raw) return (cachedShortcuts = []);
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return (cachedShortcuts = []);
+    cachedShortcuts = parsed.filter(
+      (e): e is ShortcutEntry =>
+        Boolean(e) &&
+        typeof e.prefix === "string" &&
+        typeof e.target === "string" &&
+        typeof e.hits === "number" &&
+        typeof e.lastUsed === "number"
+    );
+    return cachedShortcuts;
+  } catch {
+    return (cachedShortcuts = []);
+  }
+}
+
+function saveShortcuts(entries: ShortcutEntry[]): void {
+  cachedShortcuts = entries;
+  try {
+    localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(entries));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function recordAutocompleteShortcut(rawPrefix: string, targetValue: string): void {
+  const prefix = rawPrefix.trim().toLowerCase();
+  const target = targetValue.trim().toLowerCase();
+  if (prefix.length < 2 || prefix.length > 80 || !target) return;
+
+  const entries = [...loadShortcuts()];
+  const now = Date.now();
+  const existingIdx = entries.findIndex((e) => e.prefix === prefix && e.target === target);
+
+  if (existingIdx >= 0) {
+    const cur = entries[existingIdx];
+    entries[existingIdx] = {
+      ...cur,
+      hits: Math.min(999, cur.hits + 1),
+      lastUsed: now,
+    };
+  } else {
+    entries.push({ prefix, target, hits: 1, lastUsed: now });
+  }
+
+  if (entries.length > MAX_SHORTCUT_ENTRIES) {
+    entries.sort((a, b) => b.hits * 100000 + b.lastUsed - (a.hits * 100000 + a.lastUsed));
+    entries.length = MAX_SHORTCUT_ENTRIES;
+  }
+  saveShortcuts(entries);
+}
+
+function getShortcutBoostMap(queryLower: string): Map<string, number> {
+  const boosts = new Map<string, number>();
+  if (queryLower.length < 2) return boosts;
+  const now = Date.now();
+  for (const s of loadShortcuts()) {
+    let mult = 0;
+    if (s.prefix === queryLower) {
+      mult = 1;
+    } else if (s.prefix.startsWith(queryLower) || queryLower.startsWith(s.prefix)) {
+      mult = 0.55;
+    }
+    if (mult === 0) continue;
+
+    const ageDays = Math.max(0, (now - s.lastUsed) / 86_400_000);
+    const recencyFactor = 1 / (1 + ageDays * 0.08);
+    const boost = Math.round((180 + Math.min(240, s.hits * 48)) * mult * recencyFactor);
+    const prev = boosts.get(s.target) ?? 0;
+    if (boost > prev) boosts.set(s.target, boost);
+  }
+  return boosts;
+}
+
+// Safe recursive-descent arithmetic evaluator (never uses eval/Function)
+export function evaluateArithmeticExpression(
+  raw: string
+): { expression: string; answer: string } | null {
+  const expr = raw.trim();
+  if (expr.length < 3 || expr.length > 100) return null;
+  if (!/^[0-9+\-*/%^().\s]+$/.test(expr)) return null;
+  // Require at least one binary-capable operator and a digit so plain numbers don't trigger
+  if (!/[+*/%^]|(?<=\d)\s*-\s*\d/.test(expr)) return null;
+
+  let pos = 0;
+  const skipWs = () => {
+    while (pos < expr.length && expr[pos] === " ") pos++;
+  };
+
+  const parseExpr = (): number => {
+    let left = parseTerm();
+    while (true) {
+      skipWs();
+      const ch = expr[pos];
+      if (ch === "+" || ch === "-") {
+        pos++;
+        const right = parseTerm();
+        left = ch === "+" ? left + right : left - right;
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parseTerm = (): number => {
+    let left = parsePower();
+    while (true) {
+      skipWs();
+      const ch = expr[pos];
+      if (ch === "*" || ch === "/" || ch === "%") {
+        pos++;
+        const right = parsePower();
+        if ((ch === "/" || ch === "%") && right === 0) return NaN;
+        left = ch === "*" ? left * right : ch === "/" ? left / right : left % right;
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parsePower = (): number => {
+    const base = parseUnary();
+    skipWs();
+    if (expr[pos] === "^") {
+      pos++;
+      return Math.pow(base, parsePower());
+    }
+    return base;
+  };
+
+  const parseUnary = (): number => {
+    skipWs();
+    if (expr[pos] === "+") {
+      pos++;
+      return parseUnary();
+    }
+    if (expr[pos] === "-") {
+      pos++;
+      return -parseUnary();
+    }
+    return parsePrimary();
+  };
+
+  const parsePrimary = (): number => {
+    skipWs();
+    if (expr[pos] === "(") {
+      pos++;
+      const val = parseExpr();
+      skipWs();
+      if (expr[pos] !== ")") return NaN;
+      pos++;
+      return val;
+    }
+    const start = pos;
+    let dots = 0;
+    while (pos < expr.length && ((expr[pos] >= "0" && expr[pos] <= "9") || expr[pos] === ".")) {
+      if (expr[pos] === ".") dots++;
+      if (dots > 1) return NaN;
+      pos++;
+    }
+    if (pos === start) return NaN;
+    const num = Number(expr.slice(start, pos));
+    return Number.isFinite(num) ? num : NaN;
+  };
+
+  const result = parseExpr();
+  skipWs();
+  if (pos !== expr.length || !Number.isFinite(result)) return null;
+
+  // Trim floating-point noise (e.g. 0.1 + 0.2 -> 0.3)
+  const formatted = Number.isInteger(result)
+    ? String(result)
+    : Number(result.toPrecision(12)).toString();
+  return { expression: expr, answer: formatted };
 }
 
 export function isLikelyUrlInput(input: string): boolean {
@@ -84,6 +281,32 @@ export function removeSearchHistory(value: string): void {
   saveSearchQueries(loadSearchQueries().filter((q) => q.toLowerCase() !== key));
 }
 
+function fuzzySubsequenceScore(queryLower: string, targetLower: string): number {
+  if (queryLower.length < 3 || targetLower.length < queryLower.length) return -1;
+  let qi = 0;
+  let firstIdx = -1;
+  let lastIdx = -1;
+  let consecutive = 0;
+  let boundaryHits = 0;
+
+  for (let ti = 0; ti < targetLower.length && qi < queryLower.length; ti++) {
+    if (targetLower[ti] === queryLower[qi]) {
+      if (firstIdx < 0) firstIdx = ti;
+      if (lastIdx === ti - 1) consecutive++;
+      if (ti === 0 || /[\s./_-]/.test(targetLower[ti - 1])) boundaryHits++;
+      lastIdx = ti;
+      qi++;
+    }
+  }
+
+  if (qi !== queryLower.length) return -1;
+  const span = lastIdx - firstIdx + 1;
+  if (span > queryLower.length * 4) return -1;
+
+  const compactness = Math.round((queryLower.length / span) * 32);
+  return 10 + compactness + consecutive * 6 + boundaryHits * 5;
+}
+
 function matchScore(queryLower: string, target: string, baseBoost: number): number {
   if (!queryLower) return baseBoost;
   const lower = target.toLowerCase();
@@ -91,7 +314,9 @@ function matchScore(queryLower: string, target: string, baseBoost: number): numb
   if (lower.startsWith(queryLower)) return baseBoost + 320;
   if (lower.includes(` ${queryLower}`)) return baseBoost + 210;
   const subIdx = lower.indexOf(queryLower);
-  return subIdx >= 0 ? baseBoost + Math.max(40, 160 - subIdx * 2) : -1;
+  if (subIdx >= 0) return baseBoost + Math.max(40, 160 - subIdx * 2);
+  const fuzzy = fuzzySubsequenceScore(queryLower, lower);
+  return fuzzy >= 0 ? baseBoost + Math.min(65, fuzzy) : -1;
 }
 
 export function getLocalSuggestions(
@@ -99,11 +324,26 @@ export function getLocalSuggestions(
   bookmarks: BookmarkItem[],
   tabs: MinimizedTab[],
   maxResults = 8,
-  historyItems?: HistoryItem[]
+  historyItems?: HistoryItem[],
+  options?: LocalSuggestionOptions
 ): AutocompleteItem[] {
   const q = rawQuery.trim().toLowerCase();
   const seen = new Set<string>();
   const candidates: AutocompleteItem[] = [];
+  const shortcutBoosts =
+    options?.allowShortcuts !== false ? getShortcutBoostMap(q) : new Map<string, number>();
+
+  const math = evaluateArithmeticExpression(rawQuery);
+  if (math) {
+    candidates.push({
+      id: `calc:${math.expression}`,
+      value: math.answer,
+      title: `= ${math.answer}`,
+      subtitle: math.expression,
+      kind: "calculator",
+      score: 980,
+    });
+  }
 
   const pushCandidate = (
     primary: string,
@@ -115,12 +355,13 @@ export function getLocalSuggestions(
     const s1 = matchScore(q, primary, baseBoost);
     const s2 = secondary ? matchScore(q, secondary, baseBoost - 15) : -1;
     const s3 = fullUrl ? matchScore(q, fullUrl, baseBoost) : -1;
-    const score = Math.max(s1, s2, s3);
-    if (score <= 0) return;
+    const match = Math.max(s1, s2, s3);
+    if (match <= 0) return;
     const dedupeKey = item.value.toLowerCase();
     if (seen.has(dedupeKey)) return;
     seen.add(dedupeKey);
-    candidates.push({ ...item, score });
+    const shortcutBoost = shortcutBoosts.get(dedupeKey) ?? 0;
+    candidates.push({ ...item, score: match + shortcutBoost });
   };
 
   for (const bm of bookmarks) {
@@ -219,7 +460,7 @@ export function getInlineCompletion(
     }
   }
   for (const item of items) {
-    if (item.kind === "search" || item.kind === "bookmark") continue;
+    if (item.kind === "search" || item.kind === "bookmark" || item.kind === "calculator") continue;
     if (!isLikelyUrlInput(item.value) && !/^https?:\/\//i.test(item.value)) continue;
     const match = tryMatch(item);
     if (match) return match;
