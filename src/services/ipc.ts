@@ -44,6 +44,7 @@ import type {
   AppConfig,
   BookmarkItem,
   CacheInfo,
+  DnsTestResult,
   DownloadItem,
   ExtensionItem,
   HistoryItem,
@@ -798,5 +799,14 @@ export const ipc = {
 
   async closeSitePermissionsPopover(): Promise<void> {
     await invoke("close_site_permissions_popover");
+  },
+
+  // Secure DNS (DoH)
+  async testDnsServer(template: string): Promise<DnsTestResult> {
+    try {
+      return await invoke<DnsTestResult>("test_dns_server", { template });
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
   },
 };

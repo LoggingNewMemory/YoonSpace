@@ -100,6 +100,32 @@ export type ForbiddenAnimationStyle =
 
 export type YoonSpaceTheme = Exclude<ForbiddenAnimationStyle, "random">;
 
+export type SecureDnsMode = "off" | "automatic" | "secure";
+
+export type SecureDnsProviderId =
+  | "cloudflare"
+  | "quad9"
+  | "google"
+  | "nextdns"
+  | "opendns"
+  | "cleanbrowsing"
+  | "wikimedia"
+  | "adguard"
+  | "mullvad"
+  | "custom";
+
+export interface DnsSettings {
+  mode: SecureDnsMode;
+  provider: SecureDnsProviderId;
+  custom_templates: string;
+}
+
+export interface DnsTestResult {
+  ok: boolean;
+  latency_ms?: number;
+  error?: string;
+}
+
 export interface AppConfig {
   active_search_engine: string;
   search_engines: SearchEngine[];
@@ -108,6 +134,7 @@ export interface AppConfig {
   download_settings?: DownloadSettings;
   wallpaper_settings?: WallpaperSettings;
   history_settings?: HistorySettings;
+  dns_settings?: DnsSettings;
   media_volume?: number;
   default_zoom?: number;
   ui_scale?: number;

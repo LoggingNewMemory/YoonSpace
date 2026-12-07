@@ -26,6 +26,8 @@ import {
   type CacheClearScope,
   type CacheInfo,
   type HistoryTimeRange,
+  type SecureDnsMode,
+  type SecureDnsProviderId,
   type StorageCategoryInfo,
   type WallpaperOrder,
 } from "../types";
@@ -244,6 +246,160 @@ export function createSettingsPage(
               <input type="checkbox" id="settings-empty-domain" class="sr-only peer" />
               <div class="w-11 h-6 bg-[#2a2a30] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#a855f7]"></div>
             </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Secure DNS (DoH) Section -->
+      <section class="flex flex-col gap-3.5">
+        <div class="flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
+              <span class="material-symbols-outlined text-lg">dns</span>
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">Secure DNS</h2>
+            </div>
+          </div>
+
+          <span
+            id="settings-dns-badge"
+            class="px-2.5 py-1 rounded-lg bg-[#222227] border border-[#34343d] text-[11px] font-mono text-[#ffb59e]"
+          >
+            Automatic
+          </span>
+        </div>
+
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col gap-5 shadow-sm">
+          <!-- Master Use Secure DNS Toggle -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="max-w-xl">
+              <div class="text-sm font-semibold text-[#e5e2e1]">Use Secure DNS</div>
+              <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
+                Determine how YoonSpace resolves website addresses using encrypted DNS-over-HTTPS (DoH).
+              </p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input type="checkbox" id="settings-dns-enabled" class="sr-only peer" />
+              <div class="w-11 h-6 bg-[#2a2a30] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#f85e2a]"></div>
+            </label>
+          </div>
+
+          <!-- Secure DNS Mode Radios & Provider Controls -->
+          <div id="settings-dns-options" class="flex flex-col gap-4 pt-4 border-t border-[#26262b]">
+            <!-- Mode 1: Automatic (OS Default) -->
+            <label
+              for="settings-dns-mode-auto"
+              class="flex items-start gap-3 p-3.5 rounded-xl bg-[#141416] border border-[#28282e] hover:border-[#3c3c46] cursor-pointer transition-colors"
+            >
+              <input
+                type="radio"
+                id="settings-dns-mode-auto"
+                name="settings-dns-mode"
+                value="automatic"
+                class="mt-0.5 accent-[#f85e2a] cursor-pointer"
+              />
+              <div class="flex-1 min-w-0">
+                <div class="text-xs font-semibold text-[#e5e2e1]">With your current service provider (OS Default)</div>
+                <p class="text-[11px] text-[#9c9a98] mt-0.5 leading-relaxed">
+                  Automatically upgrades to DNS-over-HTTPS when your system DNS supports it, falling back to system DNS otherwise.
+                </p>
+              </div>
+            </label>
+
+            <!-- Mode 2: Custom Provider (Strict DoH) -->
+            <div class="p-3.5 rounded-xl bg-[#141416] border border-[#28282e] flex flex-col gap-3.5">
+              <label for="settings-dns-mode-secure" class="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="radio"
+                  id="settings-dns-mode-secure"
+                  name="settings-dns-mode"
+                  value="secure"
+                  class="mt-0.5 accent-[#f85e2a] cursor-pointer"
+                />
+                <div class="flex-1 min-w-0">
+                  <div class="text-xs font-semibold text-[#e5e2e1]">With custom provider (DoH Only)</div>
+                  <p class="text-[11px] text-[#9c9a98] mt-0.5 leading-relaxed">
+                    Always encrypt DNS lookups using the chosen provider below and block insecure plaintext DNS fallback.
+                  </p>
+                </div>
+              </label>
+
+              <div id="settings-dns-provider-panel" class="pl-6 flex flex-col gap-3">
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                  <div class="relative flex-1 max-w-xs" id="settings-dns-provider-dropdown">
+                    <button
+                      type="button"
+                      id="settings-dns-provider-btn"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                      class="w-full px-3 py-2 rounded-xl bg-[#222227] hover:bg-[#2a2a30] border border-[#34343d] hover:border-[#464652] text-xs font-semibold text-[#e5e2e1] flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    >
+                      <span id="settings-dns-provider-label">Cloudflare (1.1.1.1)</span>
+                      <span class="material-symbols-outlined text-base text-[#a09e9d]">expand_more</span>
+                    </button>
+                    <div
+                      id="settings-dns-provider-menu"
+                      role="listbox"
+                      class="hidden absolute left-0 mt-1.5 w-full max-h-64 overflow-y-auto custom-scrollbar py-1 rounded-xl bg-[#222227] border border-[#383842] shadow-2xl z-30"
+                    >
+                      <button type="button" data-dns-provider="cloudflare" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Cloudflare (1.1.1.1)</span></button>
+                      <button type="button" data-dns-provider="quad9" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Quad9 (9.9.9.9)</span></button>
+                      <button type="button" data-dns-provider="google" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Google (Public DNS)</span></button>
+                      <button type="button" data-dns-provider="nextdns" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>NextDNS</span></button>
+                      <button type="button" data-dns-provider="opendns" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>OpenDNS</span></button>
+                      <button type="button" data-dns-provider="cleanbrowsing" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>CleanBrowsing (Family)</span></button>
+                      <button type="button" data-dns-provider="wikimedia" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Wikimedia</span></button>
+                      <button type="button" data-dns-provider="adguard" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>AdGuard DNS</span></button>
+                      <button type="button" data-dns-provider="mullvad" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Mullvad DNS</span></button>
+                      <div class="my-1 h-px bg-[#34343d]"></div>
+                      <button type="button" data-dns-provider="custom" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Custom</span></button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    id="btn-settings-dns-test"
+                    class="px-3.5 py-2 rounded-xl bg-[#222227] hover:bg-[#2a2a32] border border-[#34343d] hover:border-[#f85e2a]/55 text-xs font-semibold text-[#e5e2e1] flex items-center justify-center gap-1.5 cursor-pointer transition-all shrink-0"
+                  >
+                    <span class="material-symbols-outlined text-[15px] text-[#f85e2a]">network_check</span>
+                    <span>Test DNS</span>
+                  </button>
+                </div>
+
+                <!-- Preset endpoint readout -->
+                <div id="settings-dns-endpoint-row" class="text-[11px] font-mono text-[#8e8a88] truncate">
+                  Endpoint: <span id="settings-dns-endpoint-url" class="text-[#c4c2c0]">https://chrome.cloudflare-dns.com/dns-query</span>
+                </div>
+
+                <!-- Custom DoH URI template input -->
+                <div id="settings-dns-custom-wrap" class="hidden flex-col gap-2">
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      id="settings-dns-custom-input"
+                      placeholder="https://dns.example.com/dns-query{?dns}"
+                      autocomplete="off"
+                      spellcheck="false"
+                      class="flex-1 px-3 py-2 rounded-xl bg-[#202020] border border-[#34343d] focus:border-[#f85e2a] focus:ring-1 focus:ring-[#f85e2a] text-xs font-mono text-[#e5e2e1] placeholder-[#78757a] outline-none transition-colors"
+                    />
+                    <button
+                      type="button"
+                      id="btn-settings-dns-custom-save"
+                      class="px-4 py-2 rounded-xl bg-[#f85e2a] hover:bg-[#f85e2a]/90 text-[#521300] text-xs font-bold cursor-pointer transition-colors shrink-0"
+                    >
+                      Save
+                    </button>
+                  </div>
+                  <p class="text-[11px] text-[#8e8a88]">
+                    Enter one or more space-separated HTTPS DoH URI templates (RFC 8484).
+                  </p>
+                </div>
+
+                <!-- Validation / Probe Feedback -->
+                <div id="settings-dns-status" class="hidden text-[11px] font-medium"></div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -868,6 +1024,25 @@ export function createSettingsPage(
   const btnForbiddenAnimations = container.querySelector("#btn-settings-forbidden-animations") as HTMLButtonElement | null;
   const themeLabel = container.querySelector("#settings-theme-label") as HTMLElement | null;
   const btnThemes = container.querySelector("#btn-settings-themes") as HTMLButtonElement | null;
+
+  // Secure DNS Elements
+  const dnsBadgeEl = container.querySelector("#settings-dns-badge") as HTMLElement | null;
+  const dnsEnabledInput = container.querySelector("#settings-dns-enabled") as HTMLInputElement | null;
+  const dnsOptionsEl = container.querySelector("#settings-dns-options") as HTMLElement | null;
+  const dnsModeAutoInput = container.querySelector("#settings-dns-mode-auto") as HTMLInputElement | null;
+  const dnsModeSecureInput = container.querySelector("#settings-dns-mode-secure") as HTMLInputElement | null;
+  const dnsProviderPanelEl = container.querySelector("#settings-dns-provider-panel") as HTMLElement | null;
+  const dnsProviderDropdown = container.querySelector("#settings-dns-provider-dropdown") as HTMLElement | null;
+  const dnsProviderBtn = container.querySelector("#settings-dns-provider-btn") as HTMLButtonElement | null;
+  const dnsProviderLabel = container.querySelector("#settings-dns-provider-label") as HTMLElement | null;
+  const dnsProviderMenu = container.querySelector("#settings-dns-provider-menu") as HTMLElement | null;
+  const dnsEndpointRow = container.querySelector("#settings-dns-endpoint-row") as HTMLElement | null;
+  const dnsEndpointUrlEl = container.querySelector("#settings-dns-endpoint-url") as HTMLElement | null;
+  const dnsCustomWrap = container.querySelector("#settings-dns-custom-wrap") as HTMLElement | null;
+  const dnsCustomInput = container.querySelector("#settings-dns-custom-input") as HTMLInputElement | null;
+  const btnDnsCustomSave = container.querySelector("#btn-settings-dns-custom-save") as HTMLButtonElement | null;
+  const btnDnsTest = container.querySelector("#btn-settings-dns-test") as HTMLButtonElement | null;
+  const dnsStatusEl = container.querySelector("#settings-dns-status") as HTMLElement | null;
   const emptyDomainInput = container.querySelector("#settings-empty-domain") as HTMLInputElement | null;
   const historyRetentionDropdown = container.querySelector("#settings-history-retention-dropdown") as HTMLElement | null;
   const historyRetentionBtn = container.querySelector("#settings-history-retention-btn") as HTMLButtonElement | null;
@@ -1004,6 +1179,163 @@ export function createSettingsPage(
     }
   }
   renderThemeSetting();
+
+  // Secure DNS (DoH) State & Helpers
+  const DNS_PROVIDER_LABELS: Record<SecureDnsProviderId, string> = {
+    cloudflare: "Cloudflare (1.1.1.1)",
+    quad9: "Quad9 (9.9.9.9)",
+    google: "Google (Public DNS)",
+    nextdns: "NextDNS",
+    opendns: "OpenDNS",
+    cleanbrowsing: "CleanBrowsing (Family)",
+    wikimedia: "Wikimedia",
+    adguard: "AdGuard DNS",
+    mullvad: "Mullvad DNS",
+    custom: "Custom",
+  };
+
+  const DNS_PROVIDER_URLS: Record<Exclude<SecureDnsProviderId, "custom">, string> = {
+    cloudflare: "https://chrome.cloudflare-dns.com/dns-query",
+    quad9: "https://dns.quad9.net/dns-query",
+    google: "https://dns.google/dns-query",
+    nextdns: "https://dns.nextdns.io/dns-query",
+    opendns: "https://doh.opendns.com/dns-query",
+    cleanbrowsing: "https://doh.cleanbrowsing.org/doh/family-filter/",
+    wikimedia: "https://wikimedia-dns.org/dns-query",
+    adguard: "https://dns.adguard-dns.com/dns-query",
+    mullvad: "https://dns.mullvad.net/dns-query",
+  };
+
+  const ensureDnsConfig = () => {
+    if (!config.dns_settings) {
+      config.dns_settings = {
+        mode: "automatic",
+        provider: "cloudflare",
+        custom_templates: "",
+      };
+    }
+    return config.dns_settings;
+  };
+
+  let lastEnabledDnsMode: Exclude<SecureDnsMode, "off"> =
+    config.dns_settings?.mode === "secure" ? "secure" : "automatic";
+
+  const showDnsStatus = (text: string, tone: "ok" | "error" | "info") => {
+    if (!dnsStatusEl) return;
+    if (!text) {
+      dnsStatusEl.classList.add("hidden");
+      dnsStatusEl.textContent = "";
+      return;
+    }
+    dnsStatusEl.classList.remove("hidden", "text-[#4ade80]", "text-[#f87171]", "text-[#ffb59e]");
+    dnsStatusEl.classList.add(
+      tone === "ok" ? "text-[#4ade80]" : tone === "error" ? "text-[#f87171]" : "text-[#ffb59e]"
+    );
+    dnsStatusEl.textContent = text;
+  };
+
+  const validateDohTemplatesClient = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return "Enter at least one HTTPS DoH URI template.";
+    const tokens = trimmed.split(/\s+/).filter(Boolean);
+    for (const token of tokens) {
+      const stripped = token.replace(/\{[?&]dns\}/gi, "");
+      if (/[{}]/.test(stripped)) {
+        return `Unsupported template variable in "${token}". Only {?dns} is supported.`;
+      }
+      try {
+        const u = new URL(stripped);
+        if (u.protocol !== "https:" || !u.hostname) {
+          return `Endpoint must be a valid https:// URL ("${token}").`;
+        }
+        if (u.username || u.password) {
+          return `DoH URI must not include credentials ("${token}").`;
+        }
+      } catch {
+        return `Invalid URL format: "${token}".`;
+      }
+    }
+    return null;
+  };
+
+  const renderDnsProviderDropdown = setupDropdown<SecureDnsProviderId>({
+    dropdown: dnsProviderDropdown,
+    btn: dnsProviderBtn,
+    labelEl: dnsProviderLabel,
+    menu: dnsProviderMenu,
+    optSelector: ".dns-provider-opt",
+    attrName: "data-dns-provider",
+    checkClass: "dns-provider-check",
+    labels: DNS_PROVIDER_LABELS,
+    fallbackKey: "cloudflare",
+    parseVal: (raw) =>
+      (raw && raw in DNS_PROVIDER_LABELS ? raw : "cloudflare") as SecureDnsProviderId,
+    onSelect: async (provider) => {
+      const dns = ensureDnsConfig();
+      dns.provider = provider;
+      dns.mode = "secure";
+      lastEnabledDnsMode = "secure";
+      showDnsStatus("", "info");
+      renderDnsSettings();
+      if (provider !== "custom" || !validateDohTemplatesClient(dns.custom_templates)) {
+        await ipc.updateAppConfig(config);
+        onConfigUpdated(config);
+      } else {
+        dnsCustomInput?.focus();
+      }
+    },
+  });
+
+  function renderDnsSettings() {
+    const dns = ensureDnsConfig();
+    const isEnabled = dns.mode !== "off";
+    const isSecure = dns.mode === "secure";
+    const isCustom = dns.provider === "custom";
+
+    if (dns.mode === "automatic" || dns.mode === "secure") {
+      lastEnabledDnsMode = dns.mode;
+    }
+
+    if (dnsEnabledInput) dnsEnabledInput.checked = isEnabled;
+    if (dnsOptionsEl) dnsOptionsEl.classList.toggle("hidden", !isEnabled);
+    if (dnsModeAutoInput) dnsModeAutoInput.checked = dns.mode === "automatic";
+    if (dnsModeSecureInput) dnsModeSecureInput.checked = isSecure;
+
+    if (dnsProviderPanelEl) {
+      dnsProviderPanelEl.classList.toggle("opacity-45", !isSecure);
+      dnsProviderPanelEl.classList.toggle("pointer-events-none", !isSecure);
+    }
+
+    renderDnsProviderDropdown(dns.provider);
+
+    if (dnsEndpointRow) dnsEndpointRow.classList.toggle("hidden", isCustom);
+    if (dnsEndpointUrlEl && !isCustom) {
+      dnsEndpointUrlEl.textContent =
+        DNS_PROVIDER_URLS[dns.provider as Exclude<SecureDnsProviderId, "custom">] ??
+        DNS_PROVIDER_URLS.cloudflare;
+    }
+
+    if (dnsCustomWrap) {
+      dnsCustomWrap.classList.toggle("hidden", !isCustom);
+      dnsCustomWrap.classList.toggle("flex", isCustom);
+    }
+    if (dnsCustomInput && document.activeElement !== dnsCustomInput) {
+      dnsCustomInput.value = dns.custom_templates || "";
+    }
+
+    if (dnsBadgeEl) {
+      if (dns.mode === "off") {
+        dnsBadgeEl.textContent = "Off (System DNS)";
+      } else if (dns.mode === "automatic") {
+        dnsBadgeEl.textContent = "Automatic";
+      } else if (isCustom) {
+        dnsBadgeEl.textContent = dns.custom_templates.trim() ? "Custom DoH" : "Custom (Pending)";
+      } else {
+        dnsBadgeEl.textContent = DNS_PROVIDER_LABELS[dns.provider] ?? "Cloudflare (1.1.1.1)";
+      }
+    }
+  }
+  renderDnsSettings();
 
   const renderWallpaperOrder = setupDropdown<WallpaperOrder>({
     dropdown: wallpaperOrderDropdown,
@@ -1466,6 +1798,106 @@ export function createSettingsPage(
     onConfigUpdated(config);
   });
 
+  // Secure DNS Event Listeners
+  dnsEnabledInput?.addEventListener("change", async () => {
+    const dns = ensureDnsConfig();
+    if (dnsEnabledInput.checked) {
+      const nextMode =
+        lastEnabledDnsMode === "secure" &&
+        dns.provider === "custom" &&
+        validateDohTemplatesClient(dns.custom_templates)
+          ? "automatic"
+          : lastEnabledDnsMode;
+      dns.mode = nextMode;
+    } else {
+      dns.mode = "off";
+    }
+    showDnsStatus("", "info");
+    renderDnsSettings();
+    await ipc.updateAppConfig(config);
+    onConfigUpdated(config);
+  });
+
+  dnsModeAutoInput?.addEventListener("change", async () => {
+    if (!dnsModeAutoInput.checked) return;
+    const dns = ensureDnsConfig();
+    dns.mode = "automatic";
+    lastEnabledDnsMode = "automatic";
+    showDnsStatus("", "info");
+    renderDnsSettings();
+    await ipc.updateAppConfig(config);
+    onConfigUpdated(config);
+  });
+
+  dnsModeSecureInput?.addEventListener("change", async () => {
+    if (!dnsModeSecureInput.checked) return;
+    const dns = ensureDnsConfig();
+    dns.mode = "secure";
+    lastEnabledDnsMode = "secure";
+    showDnsStatus("", "info");
+    renderDnsSettings();
+    if (dns.provider !== "custom" || !validateDohTemplatesClient(dns.custom_templates)) {
+      await ipc.updateAppConfig(config);
+      onConfigUpdated(config);
+    } else {
+      dnsCustomInput?.focus();
+    }
+  });
+
+  const saveCustomDnsTemplates = async () => {
+    const dns = ensureDnsConfig();
+    const raw = (dnsCustomInput?.value || "").trim();
+    const err = validateDohTemplatesClient(raw);
+    if (err) {
+      showDnsStatus(err, "error");
+      return;
+    }
+    dns.mode = "secure";
+    dns.provider = "custom";
+    dns.custom_templates = raw;
+    lastEnabledDnsMode = "secure";
+    renderDnsSettings();
+    await ipc.updateAppConfig(config);
+    onConfigUpdated(config);
+    showDnsStatus("Custom DoH server saved and applied.", "ok");
+  };
+
+  btnDnsCustomSave?.addEventListener("click", () => {
+    void saveCustomDnsTemplates();
+  });
+
+  dnsCustomInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void saveCustomDnsTemplates();
+    }
+  });
+
+  btnDnsTest?.addEventListener("click", async () => {
+    const dns = ensureDnsConfig();
+    const target =
+      dns.provider === "custom"
+        ? (dnsCustomInput?.value || dns.custom_templates || "").trim()
+        : DNS_PROVIDER_URLS[dns.provider as Exclude<SecureDnsProviderId, "custom">];
+    const err = validateDohTemplatesClient(target);
+    if (err) {
+      showDnsStatus(err, "error");
+      return;
+    }
+    btnDnsTest.disabled = true;
+    showDnsStatus("Testing DoH server...", "info");
+    try {
+      const res = await ipc.testDnsServer(target);
+      if (res.ok) {
+        showDnsStatus(`Connected · ${res.latency_ms ?? 1} ms`, "ok");
+      } else {
+        showDnsStatus(`Test failed: ${res.error || "Unable to reach DoH server."}`, "error");
+      }
+    } finally {
+      btnDnsTest.disabled = false;
+    }
+  });
+
   // History Settings Event Listeners
   historyEnabledInput?.addEventListener("change", async () => {
     if (!config.history_settings) {
@@ -1514,6 +1946,7 @@ export function createSettingsPage(
     renderDownloadSettings();
     renderHistorySettings();
     renderThemeSetting();
+    renderDnsSettings();
     if (cachedIsDefaultBrowser !== null) {
       applyDefaultBrowserUI(cachedIsDefaultBrowser);
     }
@@ -1723,6 +2156,7 @@ export function createSettingsPage(
     renderDownloadSettings();
     renderHistorySettings();
     renderThemeSetting();
+    renderDnsSettings();
     if (cachedIsDefaultBrowser !== null) {
       applyDefaultBrowserUI(cachedIsDefaultBrowser);
     }

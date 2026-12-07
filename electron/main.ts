@@ -36,6 +36,10 @@ import {
   updateSitePermission,
 } from "./permissions";
 import {
+  applyDnsSettings,
+  testDohServer,
+} from "./dns";
+import {
   attachDownloadHandlerToSession,
   cancelDownload,
   clearDownloads,
@@ -402,10 +406,15 @@ function registerIpcHandlers(): void {
   // Config & Search
   handleCmd("get_app_config", () => loadConfig());
   handleCmd("update_app_config", ({ config }) => {
+    const prevDns = JSON.stringify(loadConfig().dns_settings ?? null);
     const cfg = config as AppConfig;
     saveConfig(cfg);
     applyUiScale(cfg.ui_scale);
+    if (JSON.stringify(cfg.dns_settings ?? null) !== prevDns) {
+      applyDnsSettings(cfg.dns_settings);
+    }
   });
+  handleCmd("test_dns_server", ({ template }) => testDohServer(String(template ?? "")));
   handleCmd("set_media_volume", ({ volume, persist }) => {
     const vol = Number(volume ?? 100);
     setSavedMediaVolume(vol, persist !== false);
@@ -801,7 +810,8 @@ app.whenReady().then(async () => {
     }
   });
 
-  loadConfig();
+  const startupConfig = loadConfig();
+  applyDnsSettings(startupConfig.dns_settings);
   registerIpcHandlers();
   initDownloadHandler();
   createMainWindow();

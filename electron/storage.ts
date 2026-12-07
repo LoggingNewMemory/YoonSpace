@@ -89,6 +89,11 @@ function defaultConfig(): AppConfig {
       retention_days: 90,
       max_entries: 5000,
     },
+    dns_settings: {
+      mode: "automatic",
+      provider: "cloudflare",
+      custom_templates: "",
+    },
     media_volume: 100,
     default_zoom: 1.0,
     ui_scale: 100,
@@ -118,6 +123,7 @@ export function loadConfig(): AppConfig {
         download_settings: { ...def.download_settings!, ...(parsed.download_settings || {}) },
         wallpaper_settings: { ...def.wallpaper_settings!, ...(parsed.wallpaper_settings || {}) },
         history_settings: { ...def.history_settings!, ...(parsed.history_settings || {}) },
+        dns_settings: { ...def.dns_settings!, ...(parsed.dns_settings || {}) },
       };
       return configCache;
     } catch {
