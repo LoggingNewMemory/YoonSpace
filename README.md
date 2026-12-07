@@ -27,7 +27,7 @@ License: [GPL-3.0](LICENSE)
   - Network blocking, surrogate redirects, cosmetic CSS hiding, and scriptlets at `document_start`, with per-tab block breakdowns, HTTPS upgrade, and optional fingerprinting protection (`aggressive_sandbox`).
 - **Secure DNS (DNS over HTTPS)**:
   - Backed by Electron's native Chromium host resolver (`app.configureHostResolver`) under **Settings -> Secure DNS**.
-  - Supports **Off (System DNS)**, **OS Default (Automatic)**, and **Custom Provider (DoH Only)** modes with built-in RFC 8484 presets (`Cloudflare`, `Quad9`, `Google`, `NextDNS`, `OpenDNS`, `CleanBrowsing`, `Wikimedia`, `AdGuard DNS`, `Mullvad DNS`), custom space-separated `https://` URI templates, and a live **Test DNS** latency probe.
+  - Supports **OS Default (Automatic)** and **Custom Provider (DoH Only)** modes with built-in RFC 8484 presets (`Cloudflare`, `Google`, `NextDNS`, `OpenDNS`, `CleanBrowsing`, `Wikimedia`, `AdGuard DNS`), custom space-separated `https://` URI templates, and a live **Test DNS** latency probe.
 - **Smart Omnibar & Autocomplete**:
   - Inline type-ahead URL completion, bookmarks/open-tabs/history matching, and live search suggestions (`Google`, `DuckDuckGo`, `Brave Search`).
   - Local recursive-descent arithmetic evaluator (`= <answer>` with one-click copy; skips remote suggest calls for math queries), fuzzy subsequence matching, and prefix shortcut learning (disabled in Forbidden Mode).

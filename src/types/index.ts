@@ -100,18 +100,16 @@ export type ForbiddenAnimationStyle =
 
 export type YoonSpaceTheme = Exclude<ForbiddenAnimationStyle, "random">;
 
-export type SecureDnsMode = "off" | "automatic" | "secure";
+export type SecureDnsMode = "automatic" | "secure";
 
 export type SecureDnsProviderId =
   | "cloudflare"
-  | "quad9"
   | "google"
   | "nextdns"
   | "opendns"
   | "cleanbrowsing"
   | "wikimedia"
   | "adguard"
-  | "mullvad"
   | "custom";
 
 export interface DnsSettings {

@@ -24,14 +24,12 @@ import type {
 
 export const DOH_PROVIDER_TEMPLATES: Record<Exclude<SecureDnsProviderId, "custom">, string> = {
   cloudflare: "https://chrome.cloudflare-dns.com/dns-query",
-  quad9: "https://dns.quad9.net/dns-query",
   google: "https://dns.google/dns-query",
   nextdns: "https://dns.nextdns.io/dns-query",
   opendns: "https://doh.opendns.com/dns-query",
   cleanbrowsing: "https://doh.cleanbrowsing.org/doh/family-filter/",
   wikimedia: "https://wikimedia-dns.org/dns-query",
   adguard: "https://dns.adguard-dns.com/dns-query",
-  mullvad: "https://dns.mullvad.net/dns-query",
 };
 
 const FORBIDDEN_PARTITION = "forbidden-mode";
@@ -119,10 +117,7 @@ export function resolveSecureDnsServers(settings?: DnsSettings): {
   servers: string[];
   warning?: string;
 } {
-  const mode: SecureDnsMode = settings?.mode ?? "automatic";
-  if (mode === "off") {
-    return { mode: "off", servers: [] };
-  }
+  const mode: SecureDnsMode = settings?.mode === "secure" ? "secure" : "automatic";
   if (mode === "automatic") {
     return { mode: "automatic", servers: [] };
   }
@@ -150,13 +145,13 @@ export function applyDnsSettings(settings?: DnsSettings): {
   warning?: string;
 } {
   if (!app.isReady()) {
-    return { appliedMode: settings?.mode ?? "automatic", servers: [] };
+    return { appliedMode: settings?.mode === "secure" ? "secure" : "automatic", servers: [] };
   }
 
   const resolved = resolveSecureDnsServers(settings);
   try {
     app.configureHostResolver({
-      enableBuiltInResolver: resolved.mode !== "off",
+      enableBuiltInResolver: true,
       secureDnsMode: resolved.mode,
       secureDnsServers: resolved.mode === "secure" ? resolved.servers : [],
     });

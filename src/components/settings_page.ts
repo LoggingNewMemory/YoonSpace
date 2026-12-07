@@ -26,7 +26,6 @@ import {
   type CacheClearScope,
   type CacheInfo,
   type HistoryTimeRange,
-  type SecureDnsMode,
   type SecureDnsProviderId,
   type StorageCategoryInfo,
   type WallpaperOrder,
@@ -270,23 +269,9 @@ export function createSettingsPage(
           </span>
         </div>
 
-        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col gap-5 shadow-sm">
-          <!-- Master Use Secure DNS Toggle -->
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="max-w-xl">
-              <div class="text-sm font-semibold text-[#e5e2e1]">Use Secure DNS</div>
-              <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
-                Determine how YoonSpace resolves website addresses using encrypted DNS-over-HTTPS (DoH).
-              </p>
-            </div>
-            <label class="relative inline-flex items-center cursor-pointer shrink-0">
-              <input type="checkbox" id="settings-dns-enabled" class="sr-only peer" />
-              <div class="w-11 h-6 bg-[#2a2a30] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#f85e2a]"></div>
-            </label>
-          </div>
-
+        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
           <!-- Secure DNS Mode Radios & Provider Controls -->
-          <div id="settings-dns-options" class="flex flex-col gap-4 pt-4 border-t border-[#26262b]">
+          <div id="settings-dns-options" class="flex flex-col gap-4">
             <!-- Mode 1: Automatic (OS Default) -->
             <label
               for="settings-dns-mode-auto"
@@ -344,14 +329,12 @@ export function createSettingsPage(
                       class="hidden absolute left-0 mt-1.5 w-full max-h-64 overflow-y-auto custom-scrollbar py-1 rounded-xl bg-[#222227] border border-[#383842] shadow-2xl z-30"
                     >
                       <button type="button" data-dns-provider="cloudflare" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Cloudflare (1.1.1.1)</span></button>
-                      <button type="button" data-dns-provider="quad9" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Quad9 (9.9.9.9)</span></button>
                       <button type="button" data-dns-provider="google" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Google (Public DNS)</span></button>
                       <button type="button" data-dns-provider="nextdns" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>NextDNS</span></button>
                       <button type="button" data-dns-provider="opendns" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>OpenDNS</span></button>
                       <button type="button" data-dns-provider="cleanbrowsing" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>CleanBrowsing (Family)</span></button>
                       <button type="button" data-dns-provider="wikimedia" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Wikimedia</span></button>
                       <button type="button" data-dns-provider="adguard" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>AdGuard DNS</span></button>
-                      <button type="button" data-dns-provider="mullvad" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Mullvad DNS</span></button>
                       <div class="my-1 h-px bg-[#34343d]"></div>
                       <button type="button" data-dns-provider="custom" class="dns-provider-opt w-full px-3 py-2 text-left text-xs text-[#e5e2e1] hover:bg-[#2e2e36] flex items-center justify-between cursor-pointer transition-colors"><span>Custom</span></button>
                     </div>
@@ -1027,8 +1010,6 @@ export function createSettingsPage(
 
   // Secure DNS Elements
   const dnsBadgeEl = container.querySelector("#settings-dns-badge") as HTMLElement | null;
-  const dnsEnabledInput = container.querySelector("#settings-dns-enabled") as HTMLInputElement | null;
-  const dnsOptionsEl = container.querySelector("#settings-dns-options") as HTMLElement | null;
   const dnsModeAutoInput = container.querySelector("#settings-dns-mode-auto") as HTMLInputElement | null;
   const dnsModeSecureInput = container.querySelector("#settings-dns-mode-secure") as HTMLInputElement | null;
   const dnsProviderPanelEl = container.querySelector("#settings-dns-provider-panel") as HTMLElement | null;
@@ -1183,27 +1164,23 @@ export function createSettingsPage(
   // Secure DNS (DoH) State & Helpers
   const DNS_PROVIDER_LABELS: Record<SecureDnsProviderId, string> = {
     cloudflare: "Cloudflare (1.1.1.1)",
-    quad9: "Quad9 (9.9.9.9)",
     google: "Google (Public DNS)",
     nextdns: "NextDNS",
     opendns: "OpenDNS",
     cleanbrowsing: "CleanBrowsing (Family)",
     wikimedia: "Wikimedia",
     adguard: "AdGuard DNS",
-    mullvad: "Mullvad DNS",
     custom: "Custom",
   };
 
   const DNS_PROVIDER_URLS: Record<Exclude<SecureDnsProviderId, "custom">, string> = {
     cloudflare: "https://chrome.cloudflare-dns.com/dns-query",
-    quad9: "https://dns.quad9.net/dns-query",
     google: "https://dns.google/dns-query",
     nextdns: "https://dns.nextdns.io/dns-query",
     opendns: "https://doh.opendns.com/dns-query",
     cleanbrowsing: "https://doh.cleanbrowsing.org/doh/family-filter/",
     wikimedia: "https://wikimedia-dns.org/dns-query",
     adguard: "https://dns.adguard-dns.com/dns-query",
-    mullvad: "https://dns.mullvad.net/dns-query",
   };
 
   const ensureDnsConfig = () => {
@@ -1214,11 +1191,14 @@ export function createSettingsPage(
         custom_templates: "",
       };
     }
+    if (config.dns_settings.mode !== "secure") {
+      config.dns_settings.mode = "automatic";
+    }
+    if (!(config.dns_settings.provider in DNS_PROVIDER_LABELS)) {
+      config.dns_settings.provider = "cloudflare";
+    }
     return config.dns_settings;
   };
-
-  let lastEnabledDnsMode: Exclude<SecureDnsMode, "off"> =
-    config.dns_settings?.mode === "secure" ? "secure" : "automatic";
 
   const showDnsStatus = (text: string, tone: "ok" | "error" | "info") => {
     if (!dnsStatusEl) return;
@@ -1274,7 +1254,6 @@ export function createSettingsPage(
       const dns = ensureDnsConfig();
       dns.provider = provider;
       dns.mode = "secure";
-      lastEnabledDnsMode = "secure";
       showDnsStatus("", "info");
       renderDnsSettings();
       if (provider !== "custom" || !validateDohTemplatesClient(dns.custom_templates)) {
@@ -1288,16 +1267,9 @@ export function createSettingsPage(
 
   function renderDnsSettings() {
     const dns = ensureDnsConfig();
-    const isEnabled = dns.mode !== "off";
     const isSecure = dns.mode === "secure";
     const isCustom = dns.provider === "custom";
 
-    if (dns.mode === "automatic" || dns.mode === "secure") {
-      lastEnabledDnsMode = dns.mode;
-    }
-
-    if (dnsEnabledInput) dnsEnabledInput.checked = isEnabled;
-    if (dnsOptionsEl) dnsOptionsEl.classList.toggle("hidden", !isEnabled);
     if (dnsModeAutoInput) dnsModeAutoInput.checked = dns.mode === "automatic";
     if (dnsModeSecureInput) dnsModeSecureInput.checked = isSecure;
 
@@ -1324,9 +1296,7 @@ export function createSettingsPage(
     }
 
     if (dnsBadgeEl) {
-      if (dns.mode === "off") {
-        dnsBadgeEl.textContent = "Off (System DNS)";
-      } else if (dns.mode === "automatic") {
+      if (dns.mode === "automatic") {
         dnsBadgeEl.textContent = "Automatic";
       } else if (isCustom) {
         dnsBadgeEl.textContent = dns.custom_templates.trim() ? "Custom DoH" : "Custom (Pending)";
@@ -1799,30 +1769,10 @@ export function createSettingsPage(
   });
 
   // Secure DNS Event Listeners
-  dnsEnabledInput?.addEventListener("change", async () => {
-    const dns = ensureDnsConfig();
-    if (dnsEnabledInput.checked) {
-      const nextMode =
-        lastEnabledDnsMode === "secure" &&
-        dns.provider === "custom" &&
-        validateDohTemplatesClient(dns.custom_templates)
-          ? "automatic"
-          : lastEnabledDnsMode;
-      dns.mode = nextMode;
-    } else {
-      dns.mode = "off";
-    }
-    showDnsStatus("", "info");
-    renderDnsSettings();
-    await ipc.updateAppConfig(config);
-    onConfigUpdated(config);
-  });
-
   dnsModeAutoInput?.addEventListener("change", async () => {
     if (!dnsModeAutoInput.checked) return;
     const dns = ensureDnsConfig();
     dns.mode = "automatic";
-    lastEnabledDnsMode = "automatic";
     showDnsStatus("", "info");
     renderDnsSettings();
     await ipc.updateAppConfig(config);
@@ -1833,7 +1783,6 @@ export function createSettingsPage(
     if (!dnsModeSecureInput.checked) return;
     const dns = ensureDnsConfig();
     dns.mode = "secure";
-    lastEnabledDnsMode = "secure";
     showDnsStatus("", "info");
     renderDnsSettings();
     if (dns.provider !== "custom" || !validateDohTemplatesClient(dns.custom_templates)) {
@@ -1855,7 +1804,6 @@ export function createSettingsPage(
     dns.mode = "secure";
     dns.provider = "custom";
     dns.custom_templates = raw;
-    lastEnabledDnsMode = "secure";
     renderDnsSettings();
     await ipc.updateAppConfig(config);
     onConfigUpdated(config);
