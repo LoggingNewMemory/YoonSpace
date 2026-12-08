@@ -34,7 +34,6 @@ export interface ShieldController {
 
 export function initShieldUI(
   shieldBtn: HTMLButtonElement,
-  countBadge: HTMLElement,
   shieldIcon: HTMLElement,
   sidebar: HTMLElement,
   onToggle?: (isOpen: boolean) => void,
@@ -202,22 +201,13 @@ export function initShieldUI(
 
     if (isShieldEnabled) {
       shieldIcon.textContent = "shield";
-      if (total > 0) {
-        shieldBtn.className =
-          "h-7 min-w-[28px] px-1.5 rounded-lg flex items-center justify-center gap-1 text-[#f85e2a] hover:text-[#ff7e4f] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0";
-        countBadge.classList.remove("hidden");
-        countBadge.textContent = total.toString();
-      } else {
-        shieldBtn.className =
-          "w-7 h-7 rounded-lg flex items-center justify-center text-[#f85e2a] hover:text-[#ff7e4f] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0";
-        countBadge.classList.add("hidden");
-      }
+      shieldBtn.className =
+        "w-7 h-7 rounded-lg flex items-center justify-center text-[#f85e2a] hover:text-[#ff7e4f] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0";
       shieldBtn.title = total > 0 ? `YoonShield - Shields UP (${total} blocked)` : "YoonShield - Shields UP";
     } else {
       shieldBtn.className =
         "w-7 h-7 rounded-lg flex items-center justify-center text-[#716f6d] hover:text-[#9c9a98] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0";
       shieldIcon.textContent = "shield";
-      countBadge.classList.add("hidden");
       shieldBtn.title = "YoonShield - Shields DOWN";
     }
 

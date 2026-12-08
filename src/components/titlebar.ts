@@ -212,10 +212,9 @@ export function createTitlebar(
           id="omnibar-shield-btn"
           type="button"
           title="YoonShield (Brave adblock-rust) - Shields UP"
-          class="min-w-7 h-7 px-1 rounded-lg flex items-center justify-center gap-1 text-[#f85e2a] hover:text-[#ff7e4f] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#f85e2a] hover:text-[#ff7e4f] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
         >
           <span id="shield-icon" class="material-symbols-outlined text-[18px]">shield</span>
-          <span id="shield-count-badge" class="text-[10px] font-mono font-semibold text-[#f85e2a] leading-none hidden">0</span>
         </button>
 
         <!-- Forbidden Mode Button (Private / Incognito) -->
@@ -590,11 +589,10 @@ export function createTitlebar(
 
   // Initialize YoonSpace Shields UI (Powered by Brave adblock-rust)
   const shieldBtn = container.querySelector("#omnibar-shield-btn") as HTMLButtonElement | null;
-  const shieldBadge = container.querySelector("#shield-count-badge") as HTMLElement | null;
   const shieldIcon = container.querySelector("#shield-icon") as HTMLElement | null;
   const tray = (document.querySelector("#yoonspace-shields-sidebar") as HTMLElement | null) || sidebar;
-  if (shieldBtn && shieldBadge && shieldIcon && tray) {
-    const shieldController = initShieldUI(shieldBtn, shieldBadge, shieldIcon, tray, onShieldToggle, onReload);
+  if (shieldBtn && shieldIcon && tray) {
+    const shieldController = initShieldUI(shieldBtn, shieldIcon, tray, onShieldToggle, onReload);
     (container as TitlebarElement).shieldController = shieldController;
   }
 
