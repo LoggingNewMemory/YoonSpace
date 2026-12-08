@@ -35,6 +35,7 @@ License: [GPL-3.0](LICENSE)
   - Async Rust Linux process RAM telemetry (true `Pss` via `/proc/<pid>/smaps_rollup`), CPU usage (`/proc/stat`), frequency/governor/EPP (`/sys/devices/system/cpu/`), and battery status.
   - System power profile switching via `powerprofilesctl` (`power-saver`, `balanced`, `performance`).
 - **YoonSpace Themes & Interface**:
+  - Collapsible Arc-style vertical dock (`64px` compact icon rail ↔ `220px` expanded sidebar via `Ctrl+B`) with drag-to-reorder tabs and Reload/Stop (`×`) navigation control.
   - Full-screen theme picker under **Settings -> Interface -> YoonSpace Theme** with 9 accent themes (`Default (YoonSpace)` / *Nam Ha-Yoon*, `Nekopara`, `Blue Archive`, `Arknights`, `Arknights: Endfield`, `Zenless Zone Zero`, `Genshin Impact`, `Honkai: Star Rail`, and `Umamusume: Pretty Derby`) preserving YoonSpace's flat dark surfaces.
   - Configurable UI Scale (`75%`–`150%`, default `100%`) and custom homepage wallpaper folder (`wallpaper://` protocol) with ordering, auto-cycle timer, and transparency controls.
 - **Music & Media Control**:
@@ -43,8 +44,8 @@ License: [GPL-3.0](LICENSE)
   - Install extensions directly from a Chrome Web Store URL / extension ID (automatic CRX3 unpacking) or load an unpacked folder from **Settings -> Chrome Extensions**, and pin/unpin icons with auto-sized popups.
   - Per-origin site permission prompts, omnibar popover, and centralized management under **Settings -> Site Permissions**.
 - **Downloads, Bookmarks, Rust-Indexed History & Storage**:
-  - Built-in download manager (`will-download`) with progress tracking, folder selection, and automatic cleanup of deleted files.
-  - Bookmarks with cached site logos, fast Rust-indexed browsing history with fuzzy search and debounced atomic persistence, parallel async cache directory inspection/clearing, and persistent cookie clearing under **Settings -> User Data**.
+  - Built-in download manager (`will-download`) with floating live progress & completion notification overlays (Hide/Cancel/Open/Show in Folder), pulsing titlebar indicator, folder selection, and automatic cleanup of deleted files.
+  - Bookmarks with cached site logos, folders with animated FLIP grid expansion, drag-in/drag-out folder management, and sidebar drag-to-reorder; fast Rust-indexed browsing history with fuzzy search and debounced atomic persistence; parallel async cache directory inspection/clearing and persistent cookie clearing under **Settings -> User Data**.
 
 ---
 
@@ -125,6 +126,7 @@ Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.loc
 | `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Zoom in / out / reset |
 | `Ctrl + Scroll` | Zoom active tab or split pane |
 | `Ctrl + D` / `Ctrl + H` / `Ctrl + ,` | Bookmarks / History / Settings |
+| `Ctrl + B` | Expand / collapse sidebar dock |
 | `F11` | Toggle fullscreen |
 | `Escape` | Close open drawer / overlay / Settings / History |
 | `F12` / `Ctrl + Shift + I` | Toggle DevTools |

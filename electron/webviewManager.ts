@@ -594,9 +594,9 @@ function createBrowserView(
     } else if (mod && input.key === "0") {
       event.preventDefault();
       webviewZoomReset(meta.tabId, paneArg);
-    } else if (mod && (key === "l" || key === "t" || key === "w" || key === "d" || key === "h" || key === "f" || input.key === ",")) {
+    } else if (mod && (key === "l" || key === "t" || key === "w" || key === "d" || key === "h" || key === "b" || key === "f" || input.key === ",")) {
       event.preventDefault();
-      if (key !== "w") {
+      if (key !== "w" && key !== "b") {
         getUIView()?.webContents.focus();
       }
       emitToUI("webview-shortcut", { key: input.key });

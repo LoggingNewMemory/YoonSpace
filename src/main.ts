@@ -1195,6 +1195,9 @@ async function init() {
     forbiddenAnimationsPage?.setLeftOffset(dockWidth + leftOffset);
     mainWrapper.style.paddingLeft = `${dockWidth + leftOffset}px`;
     mainWrapper.style.paddingRight = `${rightOffset}px`;
+    if (wallpaperController) {
+      wallpaperController.layerElement.style.left = `${dockWidth}px`;
+    }
     if (isViewOpen) {
       const bounds = getSplitBounds();
       ipc.updateSplitLayout(bounds);
@@ -1404,6 +1407,9 @@ async function init() {
     handleRestoreTab,
     handleCloseTab,
     () => handleBookmarkToggle(),
+    () => {
+      updateLayoutOffset();
+    },
     handleTabDragStart,
     handleTabDragEnd,
     handleTabDragMove,
@@ -1641,14 +1647,16 @@ async function init() {
     } else if (key === "h") {
       if (isHistoryOpen) void handleBackFromHistory();
       else void handleOpenHistory(isSettingsOpen);
+    } else if (key === "b") {
+      dock?.toggleExpanded();
     }
   };
 
-  // Navigation keyboard shortcuts: Reload (Ctrl+R / F5), Back (Alt+Left), Forward (Alt+Right), Settings (Ctrl+,)
+  // Navigation keyboard shortcuts: Reload (Ctrl+R / F5), Back (Alt+Left), Forward (Alt+Right), Settings (Ctrl+,), Sidebar (Ctrl+B)
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
-    // 0. Settings (Ctrl+,), Bookmarks (Ctrl+D), History (Ctrl+H), Omnibar (Ctrl+L), New Tab (Ctrl+T), Close Tab (Ctrl+W)
-    if (e.ctrlKey && (key === "," || key === "d" || key === "h" || key === "l" || key === "t" || (key === "w" && isViewOpen && activeTab))) {
+    // 0. Settings (Ctrl+,), Bookmarks (Ctrl+D), History (Ctrl+H), Sidebar (Ctrl+B), Omnibar (Ctrl+L), New Tab (Ctrl+T), Close Tab (Ctrl+W)
+    if (e.ctrlKey && (key === "," || key === "d" || key === "h" || key === "b" || key === "l" || key === "t" || (key === "w" && isViewOpen && activeTab))) {
       e.preventDefault();
       triggerShortcut(key);
     }
