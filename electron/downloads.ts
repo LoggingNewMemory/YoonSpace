@@ -152,7 +152,7 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
   .progress-fill {
     height: 100%;
     width: 0%;
-    background: linear-gradient(90deg, #f85e2a, #ff8a5b);
+    background: var(--accent, #f85e2a);
     border-radius: 999px;
     transition: width 140ms ease-out;
   }
@@ -201,7 +201,7 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     bottom: 0;
     height: 2px;
     width: 100%;
-    background: linear-gradient(90deg, #f85e2a, #4ade80);
+    background: var(--accent, #f85e2a);
     transform-origin: left center;
   }
 </style>
@@ -350,7 +350,10 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     }
   }
 
-  window.__syncDownloadToasts = function(items) {
+  window.__syncDownloadToasts = function(items, accent) {
+    if (accent) {
+      document.documentElement.style.setProperty("--accent", accent);
+    }
     const activeIds = new Set(items.map((it) => it.id));
     for (const [id, el] of Array.from(cardMap.entries())) {
       if (!activeIds.has(id)) {
@@ -386,6 +389,23 @@ let downloadToastOverlay: OverlayView | null = null;
 let downloadToastIpcRegistered = false;
 const toastEntries = new Map<string, ToastEntry>();
 const dismissedProgressToastIds = new Set<string>();
+
+const THEME_ACCENT_HEX: Record<string, string> = {
+  default: "#f85e2a",
+  nekopara: "#f472b6",
+  blue_archive: "#38bdf8",
+  arknights: "#22d3ee",
+  arknights_endfield: "#eaff00",
+  zzz: "#ff2e63",
+  genshin_impact: "#fbbf24",
+  honkai_star_rail: "#f3d082",
+  umamusume: "#4ade80",
+};
+
+function getThemeAccentHex(): string {
+  const theme = loadConfig().theme || "default";
+  return THEME_ACCENT_HEX[theme] || "#f85e2a";
+}
 
 function getNotificationTimeoutMs(): number {
   const secs = loadConfig().download_settings?.notification_timeout_secs;
@@ -460,9 +480,10 @@ function renderDownloadToastStack(): void {
   const x = Math.max(12, winBounds.width - width - 16);
   const y = 88;
 
+  const accent = getThemeAccentHex();
   getDownloadToastOverlay().show(
     { x, y, width, height },
-    `window.__syncDownloadToasts && window.__syncDownloadToasts(${JSON.stringify(payloadItems)});`
+    `window.__syncDownloadToasts && window.__syncDownloadToasts(${JSON.stringify(payloadItems)}, ${JSON.stringify(accent)});`
   );
 }
 
