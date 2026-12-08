@@ -686,7 +686,6 @@ async function handleTabDragEnd(
   tab: MinimizedTab,
   x: number,
   y: number,
-  targetTabId?: string,
   screenX?: number,
   screenY?: number
 ) {
@@ -720,15 +719,7 @@ async function handleTabDragEnd(
     return;
   }
 
-  // 1. Dropped directly onto another dock tab
-  if (targetTabId && targetTabId !== tab.id) {
-    isDropHandled = true;
-    await ipc.setDragMode(false);
-    await handleTabDropOnTab(tab.id, targetTabId);
-    return;
-  }
-
-  // 2. Dropped into the split tiling area
+  // 1. Dropped into the split tiling area
   const bounds = getSplitBounds();
   if (
     isViewOpen &&
@@ -745,7 +736,7 @@ async function handleTabDragEnd(
     return;
   }
 
-  // 3. Dropped onto canvas while on Welcome screen -> open / restore the tab without reload
+  // 2. Dropped onto canvas while on Welcome screen -> open / restore the tab without reload
   if (!isViewOpen && x >= bounds.x) {
     isDropHandled = true;
     await ipc.setDragMode(false);
@@ -753,7 +744,7 @@ async function handleTabDragEnd(
     return;
   }
 
-  // 4. Dropped outside or cancelled drag -> restore the active view instantaneously without reloading!
+  // 3. Dropped outside or cancelled drag -> restore the active view instantaneously without reloading!
   await ipc.setDragMode(false);
   if (!isDropHandled && isViewOpen && activeTab) {
     await ipc.showTabView(activeTab.id, bounds);
@@ -845,40 +836,6 @@ async function handleSplitWithActive(draggedTab: MinimizedTab, pane: "left" | "r
     await finalizeSplitMerge(activeTab, draggedTab.id, pane, leftUrl, rightUrl, leftTitle, rightTitle);
   } catch (e) {
     console.error("Failed to spawn split view from drag:", e);
-  } finally {
-    isSpawning = false;
-  }
-}
-
-async function handleTabDropOnTab(sourceTabId: string, targetTabId: string) {
-  isDropHandled = true;
-  if (sourceTabId === targetTabId || isSpawning) return;
-
-  const sourceTab = dock.getTab(sourceTabId);
-  const targetTab = dock.getTab(targetTabId);
-  if (!sourceTab || !targetTab) return;
-
-  isSpawning = true;
-  const leftUrl = getTabEffectiveUrl(targetTab, "left");
-  const leftTitle = getTabEffectiveTitle(targetTab, "left");
-  const rightUrl = getTabEffectiveUrl(sourceTab, "right");
-  const rightTitle = getTabEffectiveTitle(sourceTab, "right");
-
-  dock.removeTab(sourceTabId);
-  targetTab.isSplit = true;
-  targetTab.leftUrl = leftUrl;
-  targetTab.leftTitle = leftTitle;
-  targetTab.rightUrl = rightUrl;
-  targetTab.rightTitle = rightTitle;
-  targetTab.title = `${leftTitle} | ${rightTitle}`;
-  targetTab.splitRatio = 0.5;
-  dock.addTab(targetTab);
-  dragOverlay.hide();
-
-  try {
-    await finalizeSplitMerge(targetTab, sourceTab.id, "right", leftUrl, rightUrl, leftTitle, rightTitle);
-  } catch (e) {
-    console.error("Failed to merge dropped tabs:", e);
   } finally {
     isSpawning = false;
   }

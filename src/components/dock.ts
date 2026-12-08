@@ -111,7 +111,6 @@ export function createDock(
     tab: MinimizedTab,
     x: number,
     y: number,
-    targetTabId?: string,
     screenX?: number,
     screenY?: number
   ) => void,
@@ -313,22 +312,23 @@ export function createDock(
     updateBookmarkButtonUI();
   };
 
-  const updateDockDropHighlight = (x: number, y: number, sourceWrapper: HTMLElement) => {
-    const elem = document.elementFromPoint(x, y);
-    const targetWrapper = elem?.closest(".dock-tab-wrapper") as HTMLElement | null;
-    aside.querySelectorAll(".dock-tab-wrapper").forEach((w) => {
-      if (w !== sourceWrapper && w === targetWrapper) {
-        w.classList.add("ring-2", "ring-[#f85e2a]", "scale-105");
-      } else {
-        w.classList.remove("ring-2", "ring-[#f85e2a]", "scale-105");
+  const syncTabsOrderFromDom = () => {
+    const tabsContainer = aside.querySelector("#dock-tabs-list");
+    if (!tabsContainer) return;
+    const orderedTabs: MinimizedTab[] = [];
+    tabsContainer.querySelectorAll<HTMLElement>(".dock-tab-wrapper").forEach((el) => {
+      const id = el.getAttribute("data-tab-id");
+      if (id) {
+        const tab = tabsMap.get(id);
+        if (tab) orderedTabs.push(tab);
       }
     });
-  };
-
-  const clearDockDropHighlights = () => {
-    aside.querySelectorAll(".dock-tab-wrapper").forEach((w) => {
-      w.classList.remove("ring-2", "ring-[#f85e2a]", "scale-105");
-    });
+    if (orderedTabs.length === tabsMap.size) {
+      tabsMap.clear();
+      for (const t of orderedTabs) {
+        tabsMap.set(t.id, t);
+      }
+    }
   };
 
   const createTabElement = (tab: MinimizedTab, isActive: boolean): HTMLElement => {
@@ -345,12 +345,47 @@ export function createDock(
     const attachPointerAndDrag = (p: HTMLElement) => {
       let pointerStartX = 0;
       let pointerStartY = 0;
+      let baseOffsetTop = 0;
       let isPointerDown = false;
       let isDragging = false;
+      let hasLeftDock = false;
       let didDrag = false;
       const DRAG_THRESHOLD = 6;
 
       p.ondragstart = (e) => e.preventDefault();
+
+      const isInsideDock = (x: number, y: number) => {
+        const dockRect = aside.getBoundingClientRect();
+        return x >= dockRect.left && x <= dockRect.right && y >= 0 && y <= window.innerHeight;
+      };
+
+      const enterDockReorderVisuals = () => {
+        wrapper.style.transition = "none";
+        wrapper.style.zIndex = "50";
+        wrapper.style.cursor = "grabbing";
+        p.style.cursor = "grabbing";
+        wrapper.classList.remove("opacity-40", "scale-95");
+        wrapper.classList.add("scale-105", "opacity-90");
+      };
+
+      const enterExternalDragVisuals = () => {
+        wrapper.style.transform = "";
+        wrapper.style.zIndex = "";
+        wrapper.style.transition = "";
+        wrapper.style.cursor = "grabbing";
+        p.style.cursor = "grabbing";
+        wrapper.classList.remove("scale-105", "opacity-90");
+        wrapper.classList.add("opacity-40", "scale-95");
+      };
+
+      const clearAllDragVisuals = () => {
+        wrapper.style.transform = "";
+        wrapper.style.zIndex = "";
+        wrapper.style.transition = "";
+        wrapper.style.cursor = "";
+        p.style.cursor = "";
+        wrapper.classList.remove("scale-105", "opacity-90", "opacity-40", "scale-95");
+      };
 
       const onWindowPointerMove = (e: PointerEvent) => {
         if (!isPointerDown) return;
@@ -360,17 +395,64 @@ export function createDock(
           if (dist >= DRAG_THRESHOLD) {
             isDragging = true;
             didDrag = true;
+            baseOffsetTop = wrapper.offsetTop;
             try {
               wrapper.setPointerCapture(e.pointerId);
             } catch {}
-            wrapper.classList.add("opacity-40", "scale-95");
-            onTabDragStart?.(tab);
+
+            if (isInsideDock(e.clientX, e.clientY)) {
+              hasLeftDock = false;
+              enterDockReorderVisuals();
+            } else {
+              hasLeftDock = true;
+              enterExternalDragVisuals();
+              onTabDragStart?.(tab);
+            }
           }
         }
 
         if (isDragging) {
-          updateDockDropHighlight(e.clientX, e.clientY, wrapper);
-          onTabDragMove?.(tab, e.clientX, e.clientY);
+          const insideDock = isInsideDock(e.clientX, e.clientY);
+
+          if (insideDock) {
+            if (hasLeftDock) {
+              hasLeftDock = false;
+              onTabDragCancel?.();
+              enterDockReorderVisuals();
+            }
+
+            const tabsContainer = aside.querySelector("#dock-tabs-list") as HTMLElement | null;
+            if (tabsContainer) {
+              const others = Array.from(
+                tabsContainer.querySelectorAll<HTMLElement>(".dock-tab-wrapper")
+              ).filter((el) => el !== wrapper);
+
+              const targetAfter = others.find((sibling) => {
+                const rect = sibling.getBoundingClientRect();
+                return e.clientY < rect.top + rect.height / 2;
+              });
+
+              if (targetAfter) {
+                if (wrapper.nextElementSibling !== targetAfter) {
+                  tabsContainer.insertBefore(wrapper, targetAfter);
+                }
+              } else if (tabsContainer.lastElementChild !== wrapper) {
+                tabsContainer.appendChild(wrapper);
+              }
+            }
+
+            const desiredTop = baseOffsetTop + (e.clientY - pointerStartY);
+            const translateY = desiredTop - wrapper.offsetTop;
+            wrapper.style.transform = `translateY(${translateY}px)`;
+          } else {
+            if (!hasLeftDock) {
+              hasLeftDock = true;
+              syncTabsOrderFromDom();
+              enterExternalDragVisuals();
+              onTabDragStart?.(tab);
+            }
+            onTabDragMove?.(tab, e.clientX, e.clientY);
+          }
         }
       };
 
@@ -389,35 +471,41 @@ export function createDock(
 
       const onWindowPointerUp = (e: PointerEvent) => {
         cleanupWindowListeners(e.pointerId);
-        clearDockDropHighlights();
         if (!isPointerDown) return;
         isPointerDown = false;
 
         if (isDragging) {
           isDragging = false;
-          wrapper.classList.remove("opacity-40", "scale-95");
+          clearAllDragVisuals();
+          syncTabsOrderFromDom();
 
-          // Check if cursor was released over another dock tab
-          let targetTabId: string | undefined;
-          const elem = document.elementFromPoint(e.clientX, e.clientY);
-          const targetWrapper = elem?.closest(".dock-tab-wrapper") as HTMLElement | null;
-          if (targetWrapper && targetWrapper !== wrapper) {
-            targetTabId = targetWrapper.getAttribute("data-tab-id") || undefined;
+          if (hasLeftDock) {
+            hasLeftDock = false;
+            onTabDragEnd?.(tab, e.clientX, e.clientY, e.screenX, e.screenY);
           }
 
-          onTabDragEnd?.(tab, e.clientX, e.clientY, targetTabId, e.screenX, e.screenY);
+          setTimeout(() => {
+            didDrag = false;
+          }, 0);
         }
       };
 
       const onWindowPointerCancel = (e: PointerEvent) => {
         cleanupWindowListeners(e.pointerId);
-        clearDockDropHighlights();
         if (!isPointerDown) return;
         isPointerDown = false;
+
         if (isDragging) {
           isDragging = false;
-          wrapper.classList.remove("opacity-40", "scale-95");
-          onTabDragCancel?.();
+          clearAllDragVisuals();
+          syncTabsOrderFromDom();
+          if (hasLeftDock) {
+            hasLeftDock = false;
+            onTabDragCancel?.();
+          }
+          setTimeout(() => {
+            didDrag = false;
+          }, 0);
         }
       };
 
@@ -427,6 +515,7 @@ export function createDock(
 
         isPointerDown = true;
         isDragging = false;
+        hasLeftDock = false;
         didDrag = false;
         pointerStartX = e.clientX;
         pointerStartY = e.clientY;
@@ -542,6 +631,14 @@ export function createDock(
       renderTabs();
       return;
     }
+
+    if (!tab.isSplit && (liveTabFavicons.has(`${tab.id}_left`) || liveTabFavicons.has(`${tab.id}_right`))) {
+      liveTabFavicons.delete(tab.id);
+      liveTabFavicons.delete(`${tab.id}_left`);
+      liveTabFavicons.delete(`${tab.id}_right`);
+    }
+    updateTabTitle(tab.id, tab.title, tab.leftTitle, tab.rightTitle);
+    updateTabIcon(tab.id);
 
     const activeClasses = [
       "bg-[#f85e2a]/15",
