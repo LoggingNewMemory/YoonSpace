@@ -133,6 +133,19 @@ let wallpaperControlsWereHidden = true;
 let forbiddenHomeEl: ForbiddenHomeElement | null = null;
 let welcomeScreenEl: WelcomeScreenElement | null = null;
 let wallpaperController: HomepageWallpaperController | null = null;
+const loadingTabViews = new Set<string>();
+
+function isTabLoading(tab: MinimizedTab | null): boolean {
+  if (!tab) return false;
+  if (tab.isSplit) {
+    return loadingTabViews.has(`${tab.id}_left`) || loadingTabViews.has(`${tab.id}_right`);
+  }
+  return loadingTabViews.has(tab.id);
+}
+
+function syncTitlebarLoadingState() {
+  titlebar?.setLoading?.(isViewOpen && isTabLoading(activeTab));
+}
 
 function getSplitBounds(): SplitBounds {
   const uiScale = Math.max(0.5, Math.min(2.0, (currentConfig?.ui_scale ?? 100) / 100));
@@ -186,6 +199,7 @@ function updateShieldForTab(tab: MinimizedTab | null) {
 }
 
 function showMainCanvas() {
+  titlebar?.setLoading?.(false);
   const mainCanvas = document.getElementById("main-canvas");
   if (!mainCanvas) return;
   mainCanvas.classList.add("transition-opacity", "duration-200", "ease-out", "opacity-0");
@@ -266,6 +280,7 @@ async function handleSpawnPreset(preset: SplitPreset) {
   try {
     webBar.startProgress("left");
     webBar.startProgress("right");
+    titlebar?.setLoading?.(true);
 
     await ipc.spawnSplit(
       preset.left_url,
@@ -277,6 +292,7 @@ async function handleSpawnPreset(preset: SplitPreset) {
     );
     isViewOpen = true;
     hideMainCanvas();
+    syncTitlebarLoadingState();
 
     webBar.setSplitMode(leftTitle, rightTitle, 0.5);
     webBar.setZoomLevel(initialZoom, "left");
@@ -312,10 +328,12 @@ async function openNewSingleTab(targetUrl: string, displayTitle: string, omnibar
 
   try {
     webBar.startProgress("single");
+    titlebar?.setLoading?.(true);
 
     await ipc.spawnSingleView(targetUrl, getSplitBounds(), activeTab.id, initialZoom);
     isViewOpen = true;
     hideMainCanvas();
+    syncTitlebarLoadingState();
 
     webBar.setSingleMode(displayTitle);
     webBar.setZoomLevel(initialZoom, "single");
@@ -456,6 +474,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     dock.updateTabUrl(activeTab.id, targetUrl);
     webBar.setSingleMode(displayTitle);
     webBar.startProgress("single");
+    titlebar?.setLoading?.(true);
     setOmnibarText(query);
 
     try {
@@ -482,6 +501,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     activeTab.title = combined;
     dock.updateTabTitle(activeTab.id, combined, activeTab.leftTitle, activeTab.rightTitle);
     webBar.startProgress(pane);
+    titlebar?.setLoading?.(true);
     setOmnibarText(targetUrl);
 
     try {
@@ -517,6 +537,9 @@ async function handleMinimizeWeb() {
 async function handleCloseTab(tabId: string) {
   const isClosingActive = activeTab && activeTab.id === tabId;
   dock.removeTab(tabId);
+  loadingTabViews.delete(tabId);
+  loadingTabViews.delete(`${tabId}_left`);
+  loadingTabViews.delete(`${tabId}_right`);
 
   try {
     await ipc.closeTab(tabId);
@@ -632,6 +655,7 @@ async function handleRestoreTab(tab: MinimizedTab) {
     }
 
     webBar.resetProgress();
+    syncTitlebarLoadingState();
 
     const tabZoom = tab.zoomLevel ?? currentConfig.default_zoom ?? 1.0;
     if (tab.isSplit && tab.leftUrl && tab.rightUrl) {
@@ -1104,6 +1128,7 @@ async function init() {
       } else {
         webBar.startProgress("single");
       }
+      titlebar?.setLoading?.(true);
       ipc.goBack(activeTab.id);
     }
   };
@@ -1115,6 +1140,7 @@ async function init() {
       } else {
         webBar.startProgress("single");
       }
+      titlebar?.setLoading?.(true);
       ipc.goForward(activeTab.id);
     }
   };
@@ -1135,7 +1161,24 @@ async function init() {
       } else {
         webBar.startProgress("single");
       }
+      titlebar?.setLoading?.(true);
       ipc.reload(activeTab.id);
+    }
+  };
+
+  const handleStop = () => {
+    if ((isViewOpen || isSpawning) && activeTab) {
+      loadingTabViews.delete(activeTab.id);
+      loadingTabViews.delete(`${activeTab.id}_left`);
+      loadingTabViews.delete(`${activeTab.id}_right`);
+      titlebar.setLoading?.(false);
+      if (activeTab.isSplit) {
+        webBar.finishProgress("left");
+        webBar.finishProgress("right");
+      } else {
+        webBar.finishProgress("single");
+      }
+      void ipc.stop(activeTab.id);
     }
   };
 
@@ -1284,7 +1327,8 @@ async function init() {
     },
     () => {
       void setForbiddenMode(!isForbiddenMode);
-    }
+    },
+    handleStop
   );
   app.appendChild(titlebar);
 
@@ -1976,7 +2020,16 @@ async function init() {
     "webview-load-progress",
     (event) => {
       const { tab_id, progress, status } = event.payload;
-      if (!isViewOpen || !activeTab) return;
+      if (status === "started" || status === "loading") {
+        loadingTabViews.add(tab_id);
+      } else if (status === "finished" || status === "failed") {
+        loadingTabViews.delete(tab_id);
+      }
+
+      if (!isViewOpen || !activeTab) {
+        syncTitlebarLoadingState();
+        return;
+      }
 
       let targetPane: "single" | "left" | "right" | null = null;
       if (!activeTab.isSplit) {
@@ -1995,6 +2048,7 @@ async function init() {
       } else {
         webBar.setProgress(progress, targetPane);
       }
+      syncTitlebarLoadingState();
     }
   );
 

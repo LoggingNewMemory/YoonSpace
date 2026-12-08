@@ -160,6 +160,7 @@ import {
   webviewGoForward,
   webviewMediaCommand,
   webviewReload,
+  webviewStop,
   webviewZoomIn,
   webviewZoomOut,
   webviewZoomReset,
@@ -492,6 +493,7 @@ function registerIpcHandlers(): void {
   handleCmd("webview_go_back", ({ tabId }) => webviewGoBack(String(tabId)));
   handleCmd("webview_go_forward", ({ tabId }) => webviewGoForward(String(tabId)));
   handleCmd("webview_reload", ({ tabId }) => webviewReload(String(tabId)));
+  handleCmd("webview_stop", ({ tabId }) => webviewStop(String(tabId)));
   handleCmd("hide_webviews", () => hideWebviews());
   handleCmd("set_drag_mode", ({ active }) => setDragMode(Boolean(active)));
   handleCmd("show_tab_view", ({ tabId, bounds }) =>

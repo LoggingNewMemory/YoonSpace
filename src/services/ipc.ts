@@ -238,6 +238,14 @@ export const ipc = {
     }
   },
 
+  async stop(tabId: string): Promise<void> {
+    try {
+      await invoke("webview_stop", { tabId });
+    } catch (e) {
+      console.warn("webview_stop failed:", e);
+    }
+  },
+
   async zoomIn(tabId: string, pane?: "single" | "left" | "right"): Promise<number> {
     try {
       return await invoke<number>("webview_zoom_in", {

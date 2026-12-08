@@ -436,12 +436,15 @@ function createBrowserView(
     menu.popup({ window: win });
   });
 
-  wc.on("did-start-loading", () => {
+  let isMainFrameLoading = false;
+
+  wc.on("dom-ready", () => {
+    if (!isMainFrameLoading) return;
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     emitToUI("webview-load-progress", {
       tab_id: getFullId(meta),
-      progress: 0.15,
-      status: "started",
+      progress: 0.72,
+      status: "loading",
     });
   });
 
@@ -456,9 +459,19 @@ function createBrowserView(
           : entry?.zoomSingle;
     wc.setZoomFactor(targetZoom ?? initialZoom);
     void wc.executeJavaScript(getMediaObserverScript()).catch(() => {});
+
+    if (isMainFrameLoading) {
+      emitToUI("webview-load-progress", {
+        tab_id: getFullId(meta),
+        progress: 0.9,
+        status: "loading",
+      });
+    }
   });
 
   wc.on("did-stop-loading", () => {
+    if (!isMainFrameLoading) return;
+    isMainFrameLoading = false;
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     emitToUI("webview-load-progress", {
       tab_id: getFullId(meta),
@@ -467,7 +480,9 @@ function createBrowserView(
     });
   });
 
-  wc.on("did-fail-load", (_ev, errorCode) => {
+  wc.on("did-fail-load", (_ev, errorCode, _errorDescription, _validatedURL, isMainFrame) => {
+    if (!isMainFrame || !isMainFrameLoading) return;
+    isMainFrameLoading = false;
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     emitToUI("webview-load-progress", {
       tab_id: getFullId(meta),
@@ -505,6 +520,14 @@ function createBrowserView(
     if (!isMainFrame || !navUrl) return;
     if (!isInPlace) {
       const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+      if (navUrl !== "about:blank") {
+        isMainFrameLoading = true;
+        emitToUI("webview-load-progress", {
+          tab_id: getFullId(meta),
+          progress: 0.15,
+          status: "started",
+        });
+      }
       if (mediaStateByView.delete(getFullId(meta))) {
         emitChosenMediaState();
       }
@@ -1117,6 +1140,14 @@ export function webviewReload(tabId: string): void {
   entry.single?.webContents.reload();
   entry.left?.webContents.reload();
   entry.right?.webContents.reload();
+}
+
+export function webviewStop(tabId: string): void {
+  const entry = tabs.get(tabId);
+  if (!entry) return;
+  entry.single?.webContents.stop();
+  entry.left?.webContents.stop();
+  entry.right?.webContents.stop();
 }
 
 export function hideWebviews(): void {

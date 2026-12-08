@@ -34,6 +34,7 @@ export interface TitlebarElement extends HTMLElement {
   toggleFindPopover?: () => void;
   setFindResult?: (activeMatchOrdinal: number, matches: number) => void;
   setForbiddenMode?: (enabled: boolean) => void;
+  setLoading?: (loading: boolean) => void;
 }
 
 export function createTitlebar(
@@ -47,7 +48,8 @@ export function createTitlebar(
   autocompleteContext?: AutocompleteContext,
   onFind?: (text: string, options?: { forward?: boolean; findNext?: boolean }) => void,
   onFindClose?: () => void,
-  onForbiddenToggle?: () => void
+  onForbiddenToggle?: () => void,
+  onStop?: () => void
 ) {
   const container = document.createElement("header");
   container.className =
@@ -432,9 +434,15 @@ export function createTitlebar(
     onForward?.();
   });
   const reloadBtn = container.querySelector("#nav-btn-reload") as HTMLButtonElement | null;
+  const reloadIcon = reloadBtn?.querySelector(".material-symbols-outlined") as HTMLElement | null;
+  let isPageLoading = false;
 
   reloadBtn?.addEventListener("click", () => {
-    onReload?.();
+    if (isPageLoading) {
+      onStop?.();
+    } else {
+      onReload?.();
+    }
   });
 
   const form = container.querySelector("#global-omnibar-form") as HTMLFormElement;
@@ -785,6 +793,19 @@ export function createTitlebar(
   });
 
   const el = container as TitlebarElement;
+  el.setLoading = (loading: boolean) => {
+    isPageLoading = loading;
+    if (!reloadBtn || !reloadIcon) return;
+    if (loading) {
+      reloadIcon.textContent = "close";
+      reloadBtn.title = "Stop loading (Esc)";
+      reloadBtn.setAttribute("aria-label", "Stop loading");
+    } else {
+      reloadIcon.textContent = "refresh";
+      reloadBtn.title = "Reload (Ctrl+R / F5)";
+      reloadBtn.setAttribute("aria-label", "Reload");
+    }
+  };
   el.openFindPopover = openFindPopover;
   el.closeFindPopover = closeFindPopover;
   el.toggleFindPopover = toggleFindPopover;
