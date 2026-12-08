@@ -14,17 +14,329 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { app, dialog, session, shell, type DownloadItem as ElectronDownloadItem } from "electron";
+import { app, dialog, ipcMain, session, shell, type DownloadItem as ElectronDownloadItem } from "electron";
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import type { DownloadItem } from "../src/types";
-import { emitToUI, getUserDataDir } from "./state";
+import { OverlayView } from "./overlayView";
+import { emitToUI, getMainWindow, getUserDataDir } from "./state";
 import { loadConfig, saveConfig } from "./storage";
 
 const downloads = new Map<string, DownloadItem>();
 const activeHandles = new Map<string, ElectronDownloadItem>();
+
+const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #e5e2e1;
+    user-select: none;
+  }
+  .card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: rgba(23, 23, 25, 0.96);
+    border: 1px solid #35353a;
+    border-radius: 12px;
+    padding: 11px 12px 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+    animation: slideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .top {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+  }
+  .icon-wrap {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: rgba(74, 222, 128, 0.14);
+    border: 1px solid rgba(74, 222, 128, 0.32);
+    color: #4ade80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .label {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #4ade80;
+    line-height: 1.2;
+  }
+  .filename {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 2px;
+  }
+  .size {
+    font-size: 10.5px;
+    color: #9c9a98;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    margin-top: 1px;
+  }
+  .close-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: #8e8d91;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .close-btn:hover {
+    background: #2c2c32;
+    color: #ffffff;
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .btn {
+    border: 1px solid #35353c;
+    background: #232327;
+    color: #e5e2e1;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  .btn:hover {
+    background: #2e2e34;
+    border-color: #4b4b54;
+    color: #ffffff;
+  }
+  .btn-primary {
+    background: rgba(248, 94, 42, 0.16);
+    border-color: rgba(248, 94, 42, 0.45);
+    color: #ffb59e;
+  }
+  .btn-primary:hover {
+    background: #f85e2a;
+    border-color: #f85e2a;
+    color: #ffffff;
+  }
+  .timer-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 100%;
+    background: linear-gradient(90deg, #f85e2a, #4ade80);
+    transform-origin: left center;
+  }
+</style>
+</head>
+<body>
+  <div id="card" class="card">
+    <div class="top">
+      <div class="icon-wrap">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+      </div>
+      <div class="meta">
+        <div class="label">Download complete</div>
+        <div id="dl-name" class="filename"></div>
+        <div id="dl-size" class="size"></div>
+      </div>
+      <button id="btn-dismiss" class="close-btn" title="Dismiss" aria-label="Dismiss">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M2 2L10 10M10 2L2 10"/>
+        </svg>
+      </button>
+    </div>
+    <div class="actions">
+      <button id="btn-folder" class="btn">Show in Folder</button>
+      <button id="btn-open" class="btn btn-primary">Open</button>
+    </div>
+    <div id="timer-bar" class="timer-bar"></div>
+  </div>
+<script>
+  let currentId = "";
+  const card = document.getElementById("card");
+  const nameEl = document.getElementById("dl-name");
+  const sizeEl = document.getElementById("dl-size");
+  const timerBar = document.getElementById("timer-bar");
+
+  window.__updateDownloadToast = function(data) {
+    currentId = data.id || "";
+    nameEl.textContent = data.filename || "File downloaded";
+    nameEl.title = data.filename || "";
+    sizeEl.textContent = data.sizeText || "";
+    card.style.animation = "none";
+    void card.offsetWidth;
+    card.style.animation = "slideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards";
+    timerBar.style.transition = "none";
+    timerBar.style.transform = "scaleX(1)";
+    void timerBar.offsetWidth;
+    timerBar.style.transition = "transform 5500ms linear";
+    timerBar.style.transform = "scaleX(0)";
+  };
+
+  document.getElementById("btn-open").addEventListener("click", () => {
+    if (currentId) window.downloadToastBridge?.openFile(currentId);
+  });
+  document.getElementById("btn-folder").addEventListener("click", () => {
+    if (currentId) window.downloadToastBridge?.showInFolder(currentId);
+  });
+  document.getElementById("btn-dismiss").addEventListener("click", () => {
+    window.downloadToastBridge?.dismiss();
+  });
+  card.addEventListener("mouseenter", () => {
+    timerBar.style.transition = "none";
+    window.downloadToastBridge?.setHover(true);
+  });
+  card.addEventListener("mouseleave", () => {
+    timerBar.style.transition = "transform 2500ms linear";
+    timerBar.style.transform = "scaleX(0)";
+    window.downloadToastBridge?.setHover(false);
+  });
+</script>
+</body>
+</html>`;
+
+let downloadToastOverlay: OverlayView | null = null;
+let downloadToastTimer: NodeJS.Timeout | null = null;
+let downloadToastIpcRegistered = false;
+
+function formatToastBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return "";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
+  const val = parseFloat((bytes / Math.pow(k, i)).toFixed(1));
+  return `${val} ${sizes[i]}`;
+}
+
+function getDownloadToastOverlay(): OverlayView {
+  if (!downloadToastOverlay) {
+    downloadToastOverlay = new OverlayView({
+      html: DOWNLOAD_TOAST_HTML,
+      preload: path.join(__dirname, "downloadToastPreload.js"),
+      backgroundColor: "#00000000",
+    });
+  }
+  return downloadToastOverlay;
+}
+
+export function hideDownloadToast(): void {
+  if (downloadToastTimer) {
+    clearTimeout(downloadToastTimer);
+    downloadToastTimer = null;
+  }
+  downloadToastOverlay?.hide();
+}
+
+function scheduleDownloadToastDismiss(ms = 5500): void {
+  if (downloadToastTimer) clearTimeout(downloadToastTimer);
+  downloadToastTimer = setTimeout(() => {
+    downloadToastTimer = null;
+    downloadToastOverlay?.hide();
+  }, ms);
+}
+
+function showDownloadCompleteToast(record: DownloadItem): void {
+  const win = getMainWindow();
+  if (!win || win.isDestroyed()) return;
+  const winBounds = win.getContentBounds();
+  const width = 336;
+  const height = 104;
+  const x = Math.max(12, winBounds.width - width - 16);
+  const y = 88;
+  const sizeBytes = record.received_bytes > 0 ? record.received_bytes : record.total_bytes;
+  const payload = JSON.stringify({
+    id: record.id,
+    filename: record.filename,
+    sizeText: formatToastBytes(sizeBytes),
+  });
+  getDownloadToastOverlay().show(
+    { x, y, width, height },
+    `window.__updateDownloadToast && window.__updateDownloadToast(${payload});`
+  );
+  scheduleDownloadToastDismiss(5500);
+}
+
+function registerDownloadToastIpc(): void {
+  if (downloadToastIpcRegistered) return;
+  downloadToastIpcRegistered = true;
+  ipcMain.on(
+    "yoonspace:download-toast-action",
+    (
+      _event,
+      payload: { type: "open" | "folder" | "dismiss" | "hover"; id?: string; hovering?: boolean }
+    ) => {
+      if (!payload) return;
+      if (payload.type === "dismiss") {
+        hideDownloadToast();
+        return;
+      }
+      if (payload.type === "hover") {
+        if (payload.hovering) {
+          if (downloadToastTimer) {
+            clearTimeout(downloadToastTimer);
+            downloadToastTimer = null;
+          }
+        } else {
+          scheduleDownloadToastDismiss(2500);
+        }
+        return;
+      }
+      if (payload.id) {
+        const rec = downloads.get(payload.id);
+        if (rec?.destination && fs.existsSync(rec.destination)) {
+          if (payload.type === "open") {
+            void shell.openPath(rec.destination);
+          } else if (payload.type === "folder") {
+            shell.showItemInFolder(rec.destination);
+          }
+        }
+      }
+      hideDownloadToast();
+    }
+  );
+}
 
 function getDownloadsHistoryPath(): string {
   return path.join(getUserDataDir(), "downloads.json");
@@ -155,6 +467,7 @@ export function attachDownloadHandlerToSession(
         record.state = "completed";
         record.progress = 1;
         emitToUI("download-completed", { ...record });
+        showDownloadCompleteToast(record);
         if (dlSettings?.open_folder_on_complete && record.destination) {
           shell.showItemInFolder(record.destination);
         }
@@ -175,6 +488,7 @@ export function attachDownloadHandlerToSession(
 
 export function initDownloadHandler(): void {
   loadDownloadsHistory();
+  registerDownloadToastIpc();
   attachDownloadHandlerToSession(session.defaultSession, false);
 }
 

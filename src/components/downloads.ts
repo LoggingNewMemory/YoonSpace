@@ -156,6 +156,28 @@ export function initDownloadsUI(
   const btnSettings = sidebar.querySelector("#btn-downloads-settings") as HTMLButtonElement;
 
   let cachedDownloads: DownloadItem[] = [];
+  let completionPulseTimer: number | null = null;
+  let hasRecentCompletion = false;
+
+  function clearCompletionPulse() {
+    if (completionPulseTimer !== null) {
+      window.clearTimeout(completionPulseTimer);
+      completionPulseTimer = null;
+    }
+    hasRecentCompletion = false;
+  }
+
+  function triggerCompletionPulse() {
+    if (!sidebar.classList.contains("hidden")) return;
+    clearCompletionPulse();
+    hasRecentCompletion = true;
+    updateBadge();
+    completionPulseTimer = window.setTimeout(() => {
+      completionPulseTimer = null;
+      hasRecentCompletion = false;
+      updateBadge();
+    }, 5500);
+  }
 
   function updateFooterDir() {
     ipc.getAppConfig().then((cfg) => {
@@ -180,9 +202,16 @@ export function initDownloadsUI(
 
   function updateBadge() {
     const activeDownloads = cachedDownloads.filter((d) => d.state === "downloading");
+    const isDownloading = activeDownloads.length > 0;
     badge.classList.add("hidden");
     badge.classList.remove("animate-pulse");
-    icon.classList.toggle("text-[#f85e2a]", activeDownloads.length > 0);
+
+    icon.classList.toggle("text-[#f85e2a]", isDownloading);
+    icon.classList.toggle("text-[#4ade80]", !isDownloading && hasRecentCompletion);
+    icon.classList.toggle("animate-pulse", isDownloading || hasRecentCompletion);
+    btn.classList.toggle("ring-1", !isDownloading && hasRecentCompletion);
+    btn.classList.toggle("ring-[#4ade80]/50", !isDownloading && hasRecentCompletion);
+    btn.classList.toggle("bg-[#4ade80]/10", !isDownloading && hasRecentCompletion);
   }
 
   function renderList() {
@@ -364,18 +393,25 @@ export function initDownloadsUI(
 
   function upsertItem(item: DownloadItem): void {
     const idx = cachedDownloads.findIndex((d) => d.id === item.id);
+    const prevState = idx >= 0 ? cachedDownloads[idx].state : null;
     if (idx >= 0) {
       cachedDownloads[idx] = item;
     } else {
       cachedDownloads.unshift(item);
     }
-    updateBadge();
+    if (item.state === "completed" && prevState !== "completed") {
+      triggerCompletionPulse();
+    } else {
+      updateBadge();
+    }
     if (!sidebar.classList.contains("hidden")) {
       renderList();
     }
   }
 
   function showDrawer() {
+    clearCompletionPulse();
+    updateBadge();
     sidebar.classList.remove("hidden");
     btn.classList.add("bg-[#28282b]", "text-[#e5e2e1]");
     onToggle?.(true);
