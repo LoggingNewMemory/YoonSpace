@@ -152,14 +152,16 @@ export function createDock(
     }
 
     if (perfBtn) {
+      const neutralText = isExpanded ? "text-[#c5c2c1]" : "text-[#e2bfb4]";
       if (isPerformanceActiveState) {
         perfBtn.classList.add("bg-[#222224]", "shadow-sm");
         perfBtn.style.color = accentColor;
-        perfBtn.classList.remove("text-[#e2bfb4]");
+        perfBtn.classList.remove("text-[#e2bfb4]", "text-[#c5c2c1]");
       } else {
         perfBtn.classList.remove("bg-[#222224]", "shadow-sm");
         perfBtn.style.color = "";
-        perfBtn.classList.add("text-[#e2bfb4]");
+        perfBtn.classList.remove("text-[#e2bfb4]", "text-[#c5c2c1]");
+        perfBtn.classList.add(neutralText);
       }
     }
 
@@ -176,12 +178,13 @@ export function createDock(
   const updateBookmarkButtonUI = () => {
     const addBtn = aside.querySelector("#dock-btn-add");
     if (!addBtn) return;
+    const neutralText = isExpanded ? "text-[#c5c2c1]" : "text-[#e2bfb4]";
     if (isBookmarkActiveState) {
       addBtn.classList.add("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
-      addBtn.classList.remove("text-[#e2bfb4]");
+      addBtn.classList.remove("text-[#e2bfb4]", "text-[#c5c2c1]");
     } else {
-      addBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
-      addBtn.classList.add("text-[#e2bfb4]");
+      addBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm", "text-[#e2bfb4]", "text-[#c5c2c1]");
+      addBtn.classList.add(neutralText);
     }
   };
 
@@ -190,12 +193,13 @@ export function createDock(
     const icon = aside.querySelector("#dock-media-icon");
 
     if (mediaBtn) {
+      const neutralText = isExpanded ? "text-[#c5c2c1]" : "text-[#e2bfb4]";
       if (isMediaActiveState) {
         mediaBtn.classList.add("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
-        mediaBtn.classList.remove("text-[#e2bfb4]");
+        mediaBtn.classList.remove("text-[#e2bfb4]", "text-[#c5c2c1]");
       } else {
-        mediaBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
-        mediaBtn.classList.add("text-[#e2bfb4]");
+        mediaBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm", "text-[#e2bfb4]", "text-[#c5c2c1]");
+        mediaBtn.classList.add(neutralText);
       }
     }
 
@@ -206,6 +210,7 @@ export function createDock(
   };
 
   const updateShell = () => {
+    aside.dataset.expanded = isExpanded ? "true" : "false";
     if (!isExpanded) {
       aside.className =
         "fixed left-0 top-20 bottom-0 w-16 bg-[#0e0e0e] z-40 flex flex-col py-3.5 justify-between border-r border-[#202020] shadow-[2px_0_12px_rgba(0,0,0,0.4)] select-none overflow-hidden transition-[width] duration-200 ease-out";
@@ -292,7 +297,7 @@ export function createDock(
             <button
               id="dock-btn-workspaces"
               title="YoonSpace"
-              class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[#FFDBD0] bg-[#222224] hover:bg-[#2c2c30] transition-colors cursor-pointer text-xs font-semibold shadow-sm"
+              class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[#e5e2e1] bg-[#222224] hover:bg-[#2c2c30] transition-colors cursor-pointer text-xs font-semibold shadow-sm"
             >
               <span class="material-symbols-outlined text-[19px]">grid_view</span>
               <span>YoonSpace</span>
@@ -311,7 +316,7 @@ export function createDock(
           <button
             id="dock-btn-add"
             title="Bookmarks (Ctrl+D)"
-            class="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] border border-[#2b2b2e] hover:border-[#3d3d42] transition-colors cursor-pointer text-xs font-medium shrink-0"
+            class="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[#c5c2c1] hover:bg-[#202022] hover:text-[#e5e2e1] border border-[#2b2b2e] hover:border-[#3d3d42] transition-colors cursor-pointer text-xs font-medium shrink-0"
           >
             <span class="material-symbols-outlined text-[17px]">bookmarks</span>
             <span class="truncate">Bookmarks</span>
@@ -330,7 +335,7 @@ export function createDock(
           <button
             id="dock-btn-performance"
             title="Yoon Performance"
-            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] transition-colors cursor-pointer text-xs font-medium relative"
+            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#c5c2c1] hover:bg-[#202022] hover:text-[#e5e2e1] transition-colors cursor-pointer text-xs font-medium relative"
           >
             <span id="dock-performance-icon" class="material-symbols-outlined text-[18px]">speed</span>
             <span class="flex-1 text-left truncate">Performance</span>
@@ -340,7 +345,7 @@ export function createDock(
           <button
             id="dock-btn-media"
             title="Music & Media Control"
-            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] transition-colors cursor-pointer text-xs font-medium relative"
+            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#c5c2c1] hover:bg-[#202022] hover:text-[#e5e2e1] transition-colors cursor-pointer text-xs font-medium relative"
           >
             <span id="dock-media-icon" class="material-symbols-outlined text-[18px]">music_note</span>
             <span class="flex-1 text-left truncate">Music &amp; Media</span>
@@ -350,7 +355,7 @@ export function createDock(
           <button
             id="dock-btn-settings"
             title="Browser Settings"
-            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] transition-colors cursor-pointer text-xs font-medium"
+            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#c5c2c1] hover:bg-[#202022] hover:text-[#e5e2e1] transition-colors cursor-pointer text-xs font-medium"
           >
             <span class="material-symbols-outlined text-[18px]">settings</span>
             <span>Settings</span>
@@ -680,7 +685,7 @@ export function createDock(
       pill.id = `dock-tab-${tab.id}`;
       pill.className = `dock-tab-pill relative w-full h-10 px-2 rounded-xl flex items-center cursor-pointer select-none touch-none transition-all duration-150 overflow-hidden ${
         isActive
-          ? "bg-[#f85e2a]/15 border-2 border-[#f85e2a] text-[#e5e2e1] shadow-[0_4px_16px_rgba(248,94,42,0.25)]"
+          ? "bg-[#222226] border-2 border-[#f85e2a] text-[#e5e2e1]"
           : "bg-[#161618] border border-[#262629] text-[#c5c2c1] hover:border-[#38383c] hover:bg-[#202022]"
       }`;
 
@@ -793,36 +798,7 @@ export function createDock(
     }
     updateTabTitle(tab.id, tab.title, tab.leftTitle, tab.rightTitle);
     updateTabIcon(tab.id);
-
-    const activeClasses = [
-      "bg-[#f85e2a]/15",
-      "border-2",
-      "border-[#f85e2a]",
-      "text-[#e5e2e1]",
-      "shadow-[0_0_12px_rgba(248,94,42,0.25)]",
-    ];
-    const inactiveClasses = [
-      "bg-[#1a1a1c]",
-      "border",
-      "border-[#2b2b2e]",
-      "text-[#e2bfb4]",
-      "hover:border-[#3d3d42]",
-      "hover:bg-[#202022]",
-    ];
-
-    tabsContainer.querySelectorAll<HTMLElement>(".dock-tab-wrapper").forEach((wrapper) => {
-      const tabId = wrapper.getAttribute("data-tab-id");
-      const pill = wrapper.querySelector<HTMLElement>(".dock-tab-pill");
-      if (!pill) return;
-      const isActive = tabId === currentActiveTabId;
-      if (isActive) {
-        pill.classList.remove(...inactiveClasses);
-        pill.classList.add(...activeClasses);
-      } else {
-        pill.classList.remove(...activeClasses);
-        pill.classList.add(...inactiveClasses);
-      }
-    });
+    setActiveTabId(currentActiveTabId);
   };
 
   const removeTab = (tabId: string) => {
@@ -839,35 +815,7 @@ export function createDock(
       return;
     }
 
-    const activeClasses = [
-      "bg-[#f85e2a]/15",
-      "border-2",
-      "border-[#f85e2a]",
-      "text-[#e5e2e1]",
-      "shadow-[0_0_12px_rgba(248,94,42,0.25)]",
-    ];
-    const inactiveClasses = [
-      "bg-[#1a1a1c]",
-      "border",
-      "border-[#2b2b2e]",
-      "text-[#e2bfb4]",
-      "hover:border-[#3d3d42]",
-      "hover:bg-[#202022]",
-    ];
-
-    tabsContainer.querySelectorAll<HTMLElement>(".dock-tab-wrapper").forEach((wrapper) => {
-      const tabId = wrapper.getAttribute("data-tab-id");
-      const pill = wrapper.querySelector<HTMLElement>(".dock-tab-pill");
-      if (!pill) return;
-      const isActive = tabId === currentActiveTabId;
-      if (isActive) {
-        pill.classList.remove(...inactiveClasses);
-        pill.classList.add(...activeClasses);
-      } else {
-        pill.classList.remove(...activeClasses);
-        pill.classList.add(...inactiveClasses);
-      }
-    });
+    setActiveTabId(currentActiveTabId);
   };
 
   const updateTabTitle = (tabId: string, title: string, leftTitle?: string, rightTitle?: string) => {
@@ -933,23 +881,26 @@ export function createDock(
 
     const workspacesBtn = aside.querySelector("#dock-btn-workspaces");
     if (workspacesBtn) {
+      const activeText = isExpanded ? "text-[#e5e2e1]" : "text-[#FFDBD0]";
+      const inactiveText = isExpanded ? "text-[#c5c2c1]" : "text-[#e2bfb4]";
       if (!activeId) {
-        workspacesBtn.classList.add("bg-[#222224]", "text-[#FFDBD0]");
-        workspacesBtn.classList.remove("text-[#e2bfb4]", "bg-transparent");
+        workspacesBtn.classList.add("bg-[#222224]", activeText);
+        workspacesBtn.classList.remove("text-[#e2bfb4]", "text-[#c5c2c1]", "bg-transparent");
       } else {
-        workspacesBtn.classList.remove("bg-[#222224]", "text-[#FFDBD0]");
-        workspacesBtn.classList.add("text-[#e2bfb4]", "bg-transparent");
+        workspacesBtn.classList.remove("bg-[#222224]", "text-[#FFDBD0]", "text-[#e5e2e1]");
+        workspacesBtn.classList.add(inactiveText, "bg-transparent");
       }
     }
 
     const settingsBtn = aside.querySelector("#dock-btn-settings");
     if (settingsBtn) {
+      const neutralText = isExpanded ? "text-[#c5c2c1]" : "text-[#e2bfb4]";
       if (activeId === "settings") {
         settingsBtn.classList.add("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
-        settingsBtn.classList.remove("text-[#e2bfb4]");
+        settingsBtn.classList.remove("text-[#e2bfb4]", "text-[#c5c2c1]");
       } else {
-        settingsBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
-        settingsBtn.classList.add("text-[#e2bfb4]");
+        settingsBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm", "text-[#e2bfb4]", "text-[#c5c2c1]");
+        settingsBtn.classList.add(neutralText);
       }
     }
 
@@ -959,27 +910,39 @@ export function createDock(
       return;
     }
 
-    const activeClasses = [
-      "bg-[#f85e2a]/15",
-      "border-2",
-      "border-[#f85e2a]",
-      "text-[#e5e2e1]",
-      "shadow-[0_0_12px_rgba(248,94,42,0.25)]",
-    ];
-    const inactiveClasses = [
-      "bg-[#1a1a1c]",
-      "border",
-      "border-[#2b2b2e]",
-      "text-[#e2bfb4]",
-      "hover:border-[#3d3d42]",
-      "hover:bg-[#202022]",
-    ];
+    const activeClasses = isExpanded
+      ? ["bg-[#222226]", "border-2", "border-[#f85e2a]", "text-[#e5e2e1]"]
+      : [
+          "bg-[#f85e2a]/15",
+          "border-2",
+          "border-[#f85e2a]",
+          "text-[#e5e2e1]",
+          "shadow-[0_0_12px_rgba(248,94,42,0.25)]",
+        ];
+    const inactiveClasses = isExpanded
+      ? [
+          "bg-[#161618]",
+          "border",
+          "border-[#262629]",
+          "text-[#c5c2c1]",
+          "hover:border-[#38383c]",
+          "hover:bg-[#202022]",
+        ]
+      : [
+          "bg-[#1a1a1c]",
+          "border",
+          "border-[#2b2b2e]",
+          "text-[#e2bfb4]",
+          "hover:border-[#3d3d42]",
+          "hover:bg-[#202022]",
+        ];
 
     tabsContainer.querySelectorAll<HTMLElement>(".dock-tab-wrapper").forEach((wrapper) => {
       const tabId = wrapper.getAttribute("data-tab-id");
       const pill = wrapper.querySelector<HTMLElement>(".dock-tab-pill");
       if (!pill) return;
       const isActive = tabId === currentActiveTabId;
+      pill.classList.remove("bg-[#f85e2a]/15", "shadow-[0_0_12px_rgba(248,94,42,0.25)]", "shadow-[0_4px_16px_rgba(248,94,42,0.25)]");
       if (isActive) {
         pill.classList.remove(...inactiveClasses);
         pill.classList.add(...activeClasses);

@@ -217,6 +217,9 @@ html[data-theme]:not([data-theme="default"]) .to-\[\#f85e2a\] {
 html[data-theme]:not([data-theme="default"]) .dock-tab-pill.border-\[\#f85e2a\] {
   box-shadow: 0 0 14px rgba(var(--yt-accent-rgb), 0.32);
 }
+#app-dock[data-expanded="true"] .dock-tab-pill.border-\[\#f85e2a\] {
+  box-shadow: none;
+}
 
 /* Preserve Forbidden Mode's purple omnibar when active */
 html[data-forbidden="true"] #global-omnibar-box {
