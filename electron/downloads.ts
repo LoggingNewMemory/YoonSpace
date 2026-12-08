@@ -81,29 +81,6 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     gap: 10px;
     min-width: 0;
   }
-  .icon-wrap {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    background: rgba(74, 222, 128, 0.14);
-    border: 1px solid rgba(74, 222, 128, 0.32);
-    color: #4ade80;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .icon-wrap.downloading {
-    background: rgba(248, 94, 42, 0.14);
-    border-color: rgba(248, 94, 42, 0.35);
-    color: #f85e2a;
-    animation: pulseIcon 1.4s ease-in-out infinite;
-  }
-  .icon-wrap.failed {
-    background: rgba(255, 84, 73, 0.14);
-    border-color: rgba(255, 84, 73, 0.35);
-    color: #ff5449;
-  }
   .meta {
     flex: 1;
     min-width: 0;
@@ -242,21 +219,6 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     card.dataset.state = "";
     card.innerHTML = \`
       <div class="top">
-        <div class="icon-wrap">
-          <svg class="icon-check" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-          <svg class="icon-dl hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <svg class="icon-err hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
-        </div>
         <div class="meta">
           <div class="label-row">
             <div class="label">Download complete</div>
@@ -330,10 +292,6 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     card.dataset.state = data.state || "completed";
     card.dataset.timeoutMs = String(data.timeoutMs || 0);
 
-    const iconWrap = card.querySelector(".icon-wrap");
-    const iconCheck = card.querySelector(".icon-check");
-    const iconDl = card.querySelector(".icon-dl");
-    const iconErr = card.querySelector(".icon-err");
     const labelEl = card.querySelector(".label");
     const pctEl = card.querySelector(".pct");
     const nameEl = card.querySelector(".filename");
@@ -348,15 +306,9 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     nameEl.title = data.filename || "";
     sizeEl.textContent = data.sizeText || "";
 
-    iconWrap.classList.remove("downloading", "failed");
     labelEl.classList.remove("downloading", "failed");
-    iconCheck.classList.add("hidden");
-    iconDl.classList.add("hidden");
-    iconErr.classList.add("hidden");
 
     if (data.state === "downloading") {
-      iconWrap.classList.add("downloading");
-      iconDl.classList.remove("hidden");
       labelEl.classList.add("downloading");
       labelEl.textContent = "Downloading";
       pctEl.classList.remove("hidden");
@@ -368,8 +320,6 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
       actionsDownloading.classList.remove("hidden");
       timerBar.classList.add("hidden");
     } else if (data.state === "failed") {
-      iconWrap.classList.add("failed");
-      iconErr.classList.remove("hidden");
       labelEl.classList.add("failed");
       labelEl.textContent = "Download failed";
       pctEl.classList.add("hidden");
@@ -378,7 +328,6 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
       actionsDownloading.classList.add("hidden");
       timerBar.classList.toggle("hidden", !(data.timeoutMs > 0));
     } else {
-      iconCheck.classList.remove("hidden");
       labelEl.textContent = "Download complete";
       pctEl.classList.add("hidden");
       progressTrack.style.display = "none";
