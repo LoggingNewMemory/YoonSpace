@@ -601,6 +601,18 @@ export const ipc = {
     await invoke("delete_bookmark", { id });
   },
 
+  async reorderBookmark(
+    draggedId: string,
+    targetId: string,
+    position: "before" | "after"
+  ): Promise<BookmarkItem[]> {
+    return await invoke<BookmarkItem[]>("reorder_bookmark", {
+      draggedId,
+      targetId,
+      position,
+    });
+  },
+
   async getCachedFavicon(url: string): Promise<ResolvedSiteLogo | null> {
     try {
       return await invoke<ResolvedSiteLogo | null>("get_cached_favicon", { url });

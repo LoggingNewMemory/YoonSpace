@@ -115,6 +115,7 @@ import {
   selectWallpaperDir,
   setSavedMediaVolume,
   updateBookmark,
+  reorderBookmark,
   updateHistoryTitle,
 } from "./storage";
 import {
@@ -578,6 +579,9 @@ function registerIpcHandlers(): void {
     )
   );
   handleCmd("delete_bookmark", ({ id }) => deleteBookmark(String(id)));
+  handleCmd("reorder_bookmark", ({ draggedId, targetId, position }) =>
+    reorderBookmark(String(draggedId), String(targetId), position === "after" ? "after" : "before")
+  );
   handleCmd("get_cached_favicon", ({ url }) => getCachedFavicon(String(url)));
   handleCmd("resolve_site_logo", ({ url, candidateIconUrl, title, forceRefresh }) =>
     resolveSiteLogo(

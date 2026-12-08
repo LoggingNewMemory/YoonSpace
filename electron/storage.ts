@@ -329,7 +329,13 @@ function saveBookmarksRaw(items: BookmarkItem[]): void {
 
 export function listBookmarks(): BookmarkItem[] {
   const items = loadBookmarksRaw();
+  const folderIds = new Set(items.filter((b) => b.type === "folder").map((b) => b.id));
+  let repaired = false;
   for (const item of items) {
+    if (item.parent_id && !folderIds.has(item.parent_id)) {
+      item.parent_id = null;
+      repaired = true;
+    }
     if (!item.icon_data_url) {
       const cached = getCachedFavicon(item.url);
       if (cached?.data_url) {
@@ -337,6 +343,9 @@ export function listBookmarks(): BookmarkItem[] {
         item.icon_url = item.icon_url || cached.icon_url;
       }
     }
+  }
+  if (repaired) {
+    saveBookmarksRaw(items);
   }
   return items;
 }
@@ -417,7 +426,11 @@ export async function updateBookmark(
     item.title = title.trim();
   }
   if (parentId !== undefined) {
-    item.parent_id = parentId;
+    if (parentId === null) {
+      item.parent_id = null;
+    } else if (parentId !== id && items.some((b) => b.id === parentId && b.type === "folder")) {
+      item.parent_id = parentId;
+    }
   }
   if ((item.type ?? "bookmark") === "bookmark") {
     const normalized = rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
@@ -433,6 +446,27 @@ export async function updateBookmark(
   item.updated_at = Date.now();
   saveBookmarksRaw(items);
   return item;
+}
+
+export function reorderBookmark(
+  draggedId: string,
+  targetId: string,
+  position: "before" | "after"
+): BookmarkItem[] {
+  if (draggedId === targetId) return loadBookmarksRaw();
+  const items = loadBookmarksRaw();
+  const fromIdx = items.findIndex((b) => b.id === draggedId);
+  if (fromIdx === -1) return items;
+  const [moved] = items.splice(fromIdx, 1);
+  const targetIdx = items.findIndex((b) => b.id === targetId);
+  if (targetIdx === -1) {
+    items.splice(fromIdx, 0, moved);
+    return items;
+  }
+  const insertIdx = position === "after" ? targetIdx + 1 : targetIdx;
+  items.splice(insertIdx, 0, moved);
+  saveBookmarksRaw(items);
+  return items;
 }
 
 export function deleteBookmark(id: string): void {

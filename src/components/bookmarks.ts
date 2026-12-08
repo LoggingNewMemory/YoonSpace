@@ -636,19 +636,26 @@ export function createBookmarksController(
 
         card.addEventListener("dragover", (e) => {
           e.preventDefault();
-          card.classList.add("border-[#f85e2a]", "bg-[#2a2220]");
+          const rect = card.getBoundingClientRect();
+          const isAfter = e.clientY >= rect.top + rect.height / 2;
+          card.classList.toggle("border-t-2", !isAfter);
+          card.classList.toggle("border-t-[#f85e2a]", !isAfter);
+          card.classList.toggle("border-b-2", isAfter);
+          card.classList.toggle("border-b-[#f85e2a]", isAfter);
         });
         card.addEventListener("dragleave", () => {
-          card.classList.remove("border-[#f85e2a]", "bg-[#2a2220]");
+          card.classList.remove("border-t-2", "border-t-[#f85e2a]", "border-b-2", "border-b-[#f85e2a]");
         });
         card.addEventListener("drop", async (e) => {
           e.preventDefault();
-          card.classList.remove("border-[#f85e2a]", "bg-[#2a2220]");
+          const rect = card.getBoundingClientRect();
+          const position: "before" | "after" = e.clientY >= rect.top + rect.height / 2 ? "after" : "before";
+          card.classList.remove("border-t-2", "border-t-[#f85e2a]", "border-b-2", "border-b-[#f85e2a]");
           const draggedId = e.dataTransfer?.getData("text/plain");
           if (!draggedId || draggedId === bm.id) return;
           const dragged = bookmarks.find((x) => x.id === draggedId);
           if (!dragged) return;
-          await ipc.updateBookmark(dragged.id, dragged.url, dragged.title, false, bm.id);
+          await ipc.reorderBookmark(dragged.id, bm.id, position);
           await refresh();
         });
         card.addEventListener("click", (e) => {
