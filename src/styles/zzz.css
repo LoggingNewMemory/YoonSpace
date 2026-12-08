@@ -90,7 +90,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px 0;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.16em;
@@ -118,7 +118,7 @@
 }
 
 .zzz-tile-text {
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: clamp(16px, 2.2vw, 28px);
   font-weight: 900;
   font-style: italic;
@@ -127,7 +127,7 @@
 }
 
 .zzz-tile-sub {
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.22em;
@@ -151,7 +151,7 @@
 .zzz-boo-face {
   position: absolute;
   top: 25px;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 14px;
   font-weight: 900;
   letter-spacing: 0.06em;
@@ -183,7 +183,7 @@
   padding: 3px 10px;
   background: #09090b;
   border: 2px solid #ffffff;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 14px;
   font-weight: 900;
   letter-spacing: 0.16em;
@@ -222,7 +222,7 @@
   left: -18%;
   width: 136%;
   padding: 6px 0;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 12px;
   font-weight: 900;
   font-style: italic;
@@ -332,7 +332,7 @@
   padding: 3px 12px;
   background: var(--zzz-lime);
   color: #09090b;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.18em;
@@ -344,7 +344,7 @@
 }
 
 .zzz-tc {
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.14em;
@@ -395,7 +395,7 @@
   padding: 4px 14px;
   background: var(--zzz-orange);
   color: #09090b;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.16em;

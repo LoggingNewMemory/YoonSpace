@@ -106,6 +106,66 @@
   src: url('../assets/fonts/GoogleSansText-Bold.ttf') format('truetype');
 }
 
+/* Inter (SIL OFL) */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('../assets/fonts/Inter-Variable.woff2') format('woff2');
+}
+
+/* JetBrains Mono (SIL OFL) */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('../assets/fonts/JetBrainsMono-Variable.woff2') format('woff2');
+}
+
+/* Gelasio (SIL OFL metric-compatible Georgia serif) */
+@font-face {
+  font-family: 'Gelasio';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/Gelasio-Variable.woff2') format('woff2');
+}
+
+/* Noto Serif JP / Noto Serif CJK JP (SIL OFL, subsetted for Forbidden Mode CJK/Kana glyphs) */
+@font-face {
+  font-family: 'Noto Serif JP';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/NotoSerifJP-Bold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Noto Serif JP';
+  font-style: normal;
+  font-weight: 800 900;
+  font-display: swap;
+  src: url('../assets/fonts/NotoSerifJP-Black.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Noto Serif CJK JP';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/NotoSerifJP-Bold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Noto Serif CJK JP';
+  font-style: normal;
+  font-weight: 800 900;
+  font-display: swap;
+  src: url('../assets/fonts/NotoSerifJP-Black.woff2') format('woff2');
+}
+
 /* Material Symbols Outlined (Icons) */
 @font-face {
   font-family: 'Material Symbols Outlined';

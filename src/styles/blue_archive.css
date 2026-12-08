@@ -256,7 +256,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-family: ui-monospace, "JetBrains Mono", "Fira Code", monospace;
+  font-family: "JetBrains Mono", ui-monospace, "Fira Code", monospace;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.18em;
@@ -357,7 +357,7 @@
   border-radius: 9999px;
   background: #128afa;
   color: #ffffff;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.2em;
@@ -422,7 +422,7 @@
 }
 
 .ba-sub {
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.16em;

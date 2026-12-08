@@ -96,7 +96,7 @@
   position: relative;
   z-index: 1;
   padding: 12px 32px;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.3em;
@@ -183,7 +183,7 @@
 
 .ef-corner {
   position: absolute;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.24em;
@@ -251,7 +251,7 @@
   padding: 10px 24px;
   background: #141518;
   color: var(--ef-paper);
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.2em;
@@ -315,7 +315,7 @@
 }
 
 .ef-title {
-  font-family: ui-monospace, "JetBrains Mono", "Inter", monospace;
+  font-family: "JetBrains Mono", ui-monospace, "Inter", monospace;
   font-size: clamp(20px, 3vw, 34px);
   font-weight: 900;
   letter-spacing: 0.08em;
@@ -327,7 +327,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -363,7 +363,7 @@
 }
 
 .ef-serial {
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.24em;

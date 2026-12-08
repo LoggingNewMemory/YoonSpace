@@ -195,7 +195,7 @@ export const FORBIDDEN_ANIMATIONS: ForbiddenAnimationOption[] = [
         <div class="absolute inset-0" style="background: radial-gradient(circle at 50% 50%, rgba(251,191,36,0.34) 0%, rgba(124,58,237,0.18) 46%, transparent 78%);"></div>
         <div class="absolute w-24 h-24 rounded-full border border-[#fde68a]/55"></div>
         <div class="absolute top-3 right-6 w-20 h-[2px] bg-gradient-to-l from-white via-[#fde68a] to-transparent shadow-[0_0_12px_#fbbf24]" style="transform: rotate(-32deg);"></div>
-        <div class="relative text-center" style="font-family: Georgia, serif;">
+        <div class="relative text-center" style="font-family: 'Gelasio', Georgia, serif;">
           <div class="text-[11px] text-[#fde047] tracking-[0.22em] leading-none mb-1">✦ ✦ ✦ ✦ ✦</div>
           <div class="text-xs font-bold tracking-[0.18em] text-[#fffdf5]" style="text-shadow: 0 0 12px rgba(251,191,36,0.75);">FORBIDDEN MODE</div>
           <div class="mt-1.5 flex items-center justify-center gap-1.5">

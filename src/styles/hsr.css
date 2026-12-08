@@ -208,7 +208,7 @@
 /* Corner Express HUD */
 .hsr-hud {
   position: absolute;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.24em;
@@ -285,7 +285,7 @@
 }
 
 .hsr-stub-kicker {
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 9px;
   font-weight: 900;
   letter-spacing: 0.16em;
@@ -298,7 +298,7 @@
 }
 
 .hsr-stub-code {
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.14em;
@@ -358,7 +358,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.22em;
@@ -395,7 +395,7 @@
   gap: 14px;
   padding-top: 10px;
   border-top: 1px solid rgba(243, 208, 130, 0.28);
-  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.14em;
