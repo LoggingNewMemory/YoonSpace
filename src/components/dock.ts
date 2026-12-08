@@ -139,20 +139,16 @@ export function createDock(
   const updatePerformanceButtonUI = () => {
     const perfBtn = aside.querySelector("#dock-btn-performance") as HTMLElement | null;
     const icon = aside.querySelector("#dock-performance-icon") as HTMLElement | null;
-    const badge = aside.querySelector("#dock-performance-badge") as HTMLElement | null;
 
     let accentColor = "#38bdf8"; // Balanced (cyan/blue)
     let iconName = "speed";
-    let label = "Balanced";
 
     if (currentPerformancePreset === "battery") {
       accentColor = "#4ade80"; // Green
       iconName = "battery_saver";
-      label = "Battery";
     } else if (currentPerformancePreset === "performance") {
       accentColor = "#f85e2a"; // Orange
       iconName = "speed";
-      label = "Performance";
     }
 
     if (perfBtn) {
@@ -173,17 +169,6 @@ export function createDock(
         icon.style.color = accentColor;
       } else {
         icon.style.color = "";
-      }
-    }
-
-    if (badge) {
-      badge.textContent = label;
-      if (currentPerformancePreset === "battery") {
-        badge.className = "px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-[#14291e] text-[#4ade80] border border-[#235338]";
-      } else if (currentPerformancePreset === "performance") {
-        badge.className = "px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-[#351a14] text-[#f85e2a] border border-[#6b2c1d]";
-      } else {
-        badge.className = "px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-[#132838] text-[#38bdf8] border border-[#1e4868]";
       }
     }
   };
@@ -349,7 +334,6 @@ export function createDock(
           >
             <span id="dock-performance-icon" class="material-symbols-outlined text-[18px]">speed</span>
             <span class="flex-1 text-left truncate">Performance</span>
-            <span id="dock-performance-badge" class="px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-[#132838] text-[#38bdf8] border border-[#1e4868]">Balanced</span>
           </button>
 
           <!-- Music / Media Control Button -->
