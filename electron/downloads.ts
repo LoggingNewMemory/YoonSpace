@@ -55,11 +55,17 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     justify-content: space-between;
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
     overflow: hidden;
+  }
+  .card.animate-in {
     animation: slideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
   @keyframes slideIn {
     from { opacity: 0; transform: translateY(-8px) scale(0.97); }
     to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes pulseIcon {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
   }
   .top {
     display: flex;
@@ -79,9 +85,26 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     justify-content: center;
     flex-shrink: 0;
   }
+  .icon-wrap.downloading {
+    background: rgba(248, 94, 42, 0.14);
+    border-color: rgba(248, 94, 42, 0.35);
+    color: #f85e2a;
+    animation: pulseIcon 1.4s ease-in-out infinite;
+  }
+  .icon-wrap.failed {
+    background: rgba(255, 84, 73, 0.14);
+    border-color: rgba(255, 84, 73, 0.35);
+    color: #ff5449;
+  }
   .meta {
     flex: 1;
     min-width: 0;
+  }
+  .label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
   }
   .label {
     font-size: 10.5px;
@@ -90,6 +113,14 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     text-transform: uppercase;
     color: #4ade80;
     line-height: 1.2;
+  }
+  .label.downloading { color: #f85e2a; }
+  .label.failed { color: #ff5449; }
+  .pct {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #ffb59e;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   .filename {
     font-size: 12.5px;
@@ -124,6 +155,22 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     background: #2c2c32;
     color: #ffffff;
   }
+  .progress-track {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: #2a2a30;
+    overflow: hidden;
+    margin-top: 6px;
+    display: none;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #f85e2a, #ff8a5b);
+    border-radius: 999px;
+    transition: width 140ms ease-out;
+  }
   .actions {
     display: flex;
     align-items: center;
@@ -157,6 +204,12 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     border-color: #f85e2a;
     color: #ffffff;
   }
+  .btn-danger:hover {
+    background: rgba(255, 84, 73, 0.18);
+    border-color: rgba(255, 84, 73, 0.5);
+    color: #ffb4ab;
+  }
+  .hidden { display: none !important; }
   .timer-bar {
     position: absolute;
     left: 0;
@@ -171,48 +224,126 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
 <body>
   <div id="card" class="card">
     <div class="top">
-      <div class="icon-wrap">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <div id="icon-wrap" class="icon-wrap">
+        <svg id="icon-check" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        <svg id="icon-dl" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <svg id="icon-err" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
         </svg>
       </div>
       <div class="meta">
-        <div class="label">Download complete</div>
+        <div class="label-row">
+          <div id="dl-label" class="label">Download complete</div>
+          <div id="dl-pct" class="pct hidden">0%</div>
+        </div>
         <div id="dl-name" class="filename"></div>
         <div id="dl-size" class="size"></div>
       </div>
-      <button id="btn-dismiss" class="close-btn" title="Dismiss" aria-label="Dismiss">
+      <button id="btn-dismiss" class="close-btn" title="Hide" aria-label="Hide">
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
           <path d="M2 2L10 10M10 2L2 10"/>
         </svg>
       </button>
     </div>
-    <div class="actions">
+    <div id="progress-track" class="progress-track">
+      <div id="progress-fill" class="progress-fill"></div>
+    </div>
+    <div id="actions-completed" class="actions">
       <button id="btn-folder" class="btn">Show in Folder</button>
       <button id="btn-open" class="btn btn-primary">Open</button>
+    </div>
+    <div id="actions-downloading" class="actions hidden">
+      <button id="btn-hide" class="btn">Hide</button>
+      <button id="btn-cancel" class="btn btn-danger">Cancel</button>
     </div>
     <div id="timer-bar" class="timer-bar"></div>
   </div>
 <script>
   let currentId = "";
+  let currentState = "";
   const card = document.getElementById("card");
+  const iconWrap = document.getElementById("icon-wrap");
+  const iconCheck = document.getElementById("icon-check");
+  const iconDl = document.getElementById("icon-dl");
+  const iconErr = document.getElementById("icon-err");
+  const labelEl = document.getElementById("dl-label");
+  const pctEl = document.getElementById("dl-pct");
   const nameEl = document.getElementById("dl-name");
   const sizeEl = document.getElementById("dl-size");
+  const progressTrack = document.getElementById("progress-track");
+  const progressFill = document.getElementById("progress-fill");
+  const actionsCompleted = document.getElementById("actions-completed");
+  const actionsDownloading = document.getElementById("actions-downloading");
   const timerBar = document.getElementById("timer-bar");
 
   window.__updateDownloadToast = function(data) {
+    const isNewCard = data.id !== currentId || data.state !== currentState;
     currentId = data.id || "";
-    nameEl.textContent = data.filename || "File downloaded";
+    currentState = data.state || "completed";
+
+    nameEl.textContent = data.filename || "File download";
     nameEl.title = data.filename || "";
     sizeEl.textContent = data.sizeText || "";
-    card.style.animation = "none";
-    void card.offsetWidth;
-    card.style.animation = "slideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards";
-    timerBar.style.transition = "none";
-    timerBar.style.transform = "scaleX(1)";
-    void timerBar.offsetWidth;
-    timerBar.style.transition = "transform 5500ms linear";
-    timerBar.style.transform = "scaleX(0)";
+
+    iconWrap.classList.remove("downloading", "failed");
+    labelEl.classList.remove("downloading", "failed");
+    iconCheck.classList.add("hidden");
+    iconDl.classList.add("hidden");
+    iconErr.classList.add("hidden");
+
+    if (currentState === "downloading") {
+      iconWrap.classList.add("downloading");
+      iconDl.classList.remove("hidden");
+      labelEl.classList.add("downloading");
+      labelEl.textContent = "Downloading";
+      pctEl.classList.remove("hidden");
+      const pct = Math.max(0, Math.min(100, Math.round((data.progress || 0) * 100)));
+      pctEl.textContent = data.hasTotal ? pct + "%" : "";
+      progressTrack.style.display = "block";
+      progressFill.style.width = (data.hasTotal ? Math.max(4, pct) : 35) + "%";
+      actionsCompleted.classList.add("hidden");
+      actionsDownloading.classList.remove("hidden");
+      timerBar.classList.add("hidden");
+    } else if (currentState === "failed") {
+      iconWrap.classList.add("failed");
+      iconErr.classList.remove("hidden");
+      labelEl.classList.add("failed");
+      labelEl.textContent = "Download failed";
+      pctEl.classList.add("hidden");
+      progressTrack.style.display = "none";
+      actionsCompleted.classList.add("hidden");
+      actionsDownloading.classList.add("hidden");
+      timerBar.classList.remove("hidden");
+    } else {
+      iconCheck.classList.remove("hidden");
+      labelEl.textContent = "Download complete";
+      pctEl.classList.add("hidden");
+      progressTrack.style.display = "none";
+      actionsCompleted.classList.remove("hidden");
+      actionsDownloading.classList.add("hidden");
+      timerBar.classList.remove("hidden");
+    }
+
+    if (isNewCard) {
+      card.classList.remove("animate-in");
+      void card.offsetWidth;
+      card.classList.add("animate-in");
+      if (currentState !== "downloading") {
+        timerBar.style.transition = "none";
+        timerBar.style.transform = "scaleX(1)";
+        void timerBar.offsetWidth;
+        timerBar.style.transition = "transform 5500ms linear";
+        timerBar.style.transform = "scaleX(0)";
+      }
+    }
   };
 
   document.getElementById("btn-open").addEventListener("click", () => {
@@ -221,17 +352,27 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
   document.getElementById("btn-folder").addEventListener("click", () => {
     if (currentId) window.downloadToastBridge?.showInFolder(currentId);
   });
+  document.getElementById("btn-cancel").addEventListener("click", () => {
+    if (currentId) window.downloadToastBridge?.cancelDownload(currentId);
+  });
+  document.getElementById("btn-hide").addEventListener("click", () => {
+    window.downloadToastBridge?.dismiss(currentId);
+  });
   document.getElementById("btn-dismiss").addEventListener("click", () => {
-    window.downloadToastBridge?.dismiss();
+    window.downloadToastBridge?.dismiss(currentId);
   });
   card.addEventListener("mouseenter", () => {
-    timerBar.style.transition = "none";
-    window.downloadToastBridge?.setHover(true);
+    if (currentState !== "downloading") {
+      timerBar.style.transition = "none";
+      window.downloadToastBridge?.setHover(true);
+    }
   });
   card.addEventListener("mouseleave", () => {
-    timerBar.style.transition = "transform 2500ms linear";
-    timerBar.style.transform = "scaleX(0)";
-    window.downloadToastBridge?.setHover(false);
+    if (currentState !== "downloading") {
+      timerBar.style.transition = "transform 2500ms linear";
+      timerBar.style.transform = "scaleX(0)";
+      window.downloadToastBridge?.setHover(false);
+    }
   });
 </script>
 </body>
@@ -240,6 +381,9 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
 let downloadToastOverlay: OverlayView | null = null;
 let downloadToastTimer: NodeJS.Timeout | null = null;
 let downloadToastIpcRegistered = false;
+let currentToastDownloadId: string | null = null;
+let lastProgressToastPushMs = 0;
+const dismissedProgressToastIds = new Set<string>();
 
 function formatToastBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "";
@@ -266,6 +410,7 @@ export function hideDownloadToast(): void {
     clearTimeout(downloadToastTimer);
     downloadToastTimer = null;
   }
+  currentToastDownloadId = null;
   downloadToastOverlay?.hide();
 }
 
@@ -273,29 +418,62 @@ function scheduleDownloadToastDismiss(ms = 5500): void {
   if (downloadToastTimer) clearTimeout(downloadToastTimer);
   downloadToastTimer = setTimeout(() => {
     downloadToastTimer = null;
+    currentToastDownloadId = null;
     downloadToastOverlay?.hide();
   }, ms);
 }
 
-function showDownloadCompleteToast(record: DownloadItem): void {
+function showDownloadToast(record: DownloadItem, force = false): void {
   const win = getMainWindow();
   if (!win || win.isDestroyed()) return;
+
+  if (record.state === "downloading") {
+    if (dismissedProgressToastIds.has(record.id)) return;
+    const now = Date.now();
+    if (!force && now - lastProgressToastPushMs < 120) return;
+    lastProgressToastPushMs = now;
+    if (downloadToastTimer) {
+      clearTimeout(downloadToastTimer);
+      downloadToastTimer = null;
+    }
+  } else {
+    dismissedProgressToastIds.delete(record.id);
+  }
+
   const winBounds = win.getContentBounds();
   const width = 336;
-  const height = 104;
+  const height = record.state === "downloading" ? 114 : 104;
   const x = Math.max(12, winBounds.width - width - 16);
   const y = 88;
-  const sizeBytes = record.received_bytes > 0 ? record.received_bytes : record.total_bytes;
+  const hasTotal = record.total_bytes > 0;
+  let sizeText = "";
+  if (record.state === "downloading") {
+    const recStr = formatToastBytes(record.received_bytes) || "0 B";
+    sizeText = hasTotal ? `${recStr} of ${formatToastBytes(record.total_bytes)}` : recStr;
+  } else if (record.state === "failed") {
+    sizeText = record.error || "Download interrupted";
+  } else {
+    const sizeBytes = record.received_bytes > 0 ? record.received_bytes : record.total_bytes;
+    sizeText = formatToastBytes(sizeBytes);
+  }
+
+  currentToastDownloadId = record.id;
   const payload = JSON.stringify({
     id: record.id,
+    state: record.state,
     filename: record.filename,
-    sizeText: formatToastBytes(sizeBytes),
+    progress: record.progress,
+    hasTotal,
+    sizeText,
   });
   getDownloadToastOverlay().show(
     { x, y, width, height },
     `window.__updateDownloadToast && window.__updateDownloadToast(${payload});`
   );
-  scheduleDownloadToastDismiss(5500);
+
+  if (record.state !== "downloading") {
+    scheduleDownloadToastDismiss(5500);
+  }
 }
 
 function registerDownloadToastIpc(): void {
@@ -305,10 +483,21 @@ function registerDownloadToastIpc(): void {
     "yoonspace:download-toast-action",
     (
       _event,
-      payload: { type: "open" | "folder" | "dismiss" | "hover"; id?: string; hovering?: boolean }
+      payload: { type: "open" | "folder" | "cancel" | "dismiss" | "hover"; id?: string; hovering?: boolean }
     ) => {
       if (!payload) return;
       if (payload.type === "dismiss") {
+        if (payload.id) {
+          dismissedProgressToastIds.add(payload.id);
+        }
+        hideDownloadToast();
+        return;
+      }
+      if (payload.type === "cancel") {
+        if (payload.id) {
+          dismissedProgressToastIds.add(payload.id);
+          cancelDownload(payload.id);
+        }
         hideDownloadToast();
         return;
       }
@@ -318,8 +507,11 @@ function registerDownloadToastIpc(): void {
             clearTimeout(downloadToastTimer);
             downloadToastTimer = null;
           }
-        } else {
-          scheduleDownloadToastDismiss(2500);
+        } else if (currentToastDownloadId) {
+          const rec = downloads.get(currentToastDownloadId);
+          if (!rec || rec.state !== "downloading") {
+            scheduleDownloadToastDismiss(2500);
+          }
         }
         return;
       }
@@ -442,6 +634,7 @@ export function attachDownloadHandlerToSession(
     }
     activeHandles.set(id, item);
     emitToUI("download-started", { ...record });
+    showDownloadToast(record, true);
 
     item.on("updated", (_ev, state) => {
       record.destination = item.getSavePath() || record.destination;
@@ -455,6 +648,7 @@ export function attachDownloadHandlerToSession(
 
       if (state === "progressing") {
         emitToUI("download-progress", { ...record });
+        showDownloadToast(record, false);
       }
     });
 
@@ -467,17 +661,22 @@ export function attachDownloadHandlerToSession(
         record.state = "completed";
         record.progress = 1;
         emitToUI("download-completed", { ...record });
-        showDownloadCompleteToast(record);
+        showDownloadToast(record, true);
         if (dlSettings?.open_folder_on_complete && record.destination) {
           shell.showItemInFolder(record.destination);
         }
       } else if (state === "cancelled") {
         record.state = "cancelled";
+        dismissedProgressToastIds.delete(id);
+        if (currentToastDownloadId === id) {
+          hideDownloadToast();
+        }
         emitToUI("download-cancelled", { ...record });
       } else {
         record.state = "failed";
         record.error = `Download ${state}`;
         emitToUI("download-failed", { ...record });
+        showDownloadToast(record, true);
       }
       if (!ephemeral) {
         persistDownloadsHistory();

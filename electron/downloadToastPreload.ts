@@ -23,8 +23,11 @@ contextBridge.exposeInMainWorld("downloadToastBridge", {
   showInFolder: (id: string) => {
     ipcRenderer.send("yoonspace:download-toast-action", { type: "folder", id });
   },
-  dismiss: () => {
-    ipcRenderer.send("yoonspace:download-toast-action", { type: "dismiss" });
+  cancelDownload: (id: string) => {
+    ipcRenderer.send("yoonspace:download-toast-action", { type: "cancel", id });
+  },
+  dismiss: (id?: string) => {
+    ipcRenderer.send("yoonspace:download-toast-action", { type: "dismiss", id });
   },
   setHover: (hovering: boolean) => {
     ipcRenderer.send("yoonspace:download-toast-action", { type: "hover", hovering });
