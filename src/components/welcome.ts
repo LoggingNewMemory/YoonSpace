@@ -32,7 +32,7 @@ export function createWelcomeScreen(
   autocompleteContext?: AutocompleteContext
 ): WelcomeScreenElement {
   const container = document.createElement("div") as WelcomeScreenElement;
-  container.className = "w-full max-w-3xl flex flex-col items-center gap-7 mx-auto";
+  container.className = "relative z-10 w-full max-w-3xl flex flex-col items-center gap-7 mx-auto";
 
   let currentConfig = config;
   let activeEngine = config.active_search_engine;

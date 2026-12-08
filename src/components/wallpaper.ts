@@ -68,7 +68,7 @@ export function createHomepageWallpaper(
   const layerElement = document.createElement("div");
   layerElement.id = "homepage-wallpaper-layer";
   layerElement.className =
-    "absolute inset-0 pointer-events-none overflow-hidden z-0 hidden select-none";
+    "fixed top-20 left-16 right-0 bottom-0 pointer-events-none overflow-hidden z-0 hidden select-none";
 
   const surfaceA = document.createElement("div");
   surfaceA.className =
