@@ -37,14 +37,14 @@ License: [GPL-3.0](LICENSE)
 - **YoonSpace Themes & Interface**:
   - Collapsible Arc-style vertical dock (`64px` compact icon rail ↔ `220px` expanded sidebar via `Ctrl+B`) with drag-to-reorder tabs and Reload/Stop (`×`) navigation control.
   - Full-screen theme picker under **Settings -> Interface -> YoonSpace Theme** with 9 accent themes (`Default (YoonSpace)` / *Nam Ha-Yoon*, `Nekopara`, `Blue Archive`, `Arknights`, `Arknights: Endfield`, `Zenless Zone Zero`, `Genshin Impact`, `Honkai: Star Rail`, and `Umamusume: Pretty Derby`) preserving YoonSpace's flat dark surfaces.
-  - Configurable UI Scale (`75%`–`150%`, default `100%`) and custom homepage wallpaper folder (`wallpaper://` protocol) with ordering, auto-cycle timer, and transparency controls.
+  - Configurable UI Scale (`75%`–`150%`, default `100%`), custom homepage wallpaper folder (`wallpaper://` protocol) with ordering, auto-cycle timer, and transparency controls, and 100% offline bundled local fonts (`Google Sans`, `Inter`, `JetBrains Mono`, `Gelasio`, `Noto Serif JP`, `Material Symbols Outlined`).
 - **Music & Media Control**:
   - Controls HTML5 audio/video across both the active tab and background playing tabs (play/pause, seek, +/-10s, mute, remembered volume, Picture-in-Picture toggle, and cropped 1:1 cover artwork when available).
 - **Chrome Extensions & Site Permissions**:
   - Install extensions directly from a Chrome Web Store URL / extension ID (automatic CRX3 unpacking) or load an unpacked folder from **Settings -> Chrome Extensions**, and pin/unpin icons with auto-sized popups.
   - Per-origin site permission prompts, omnibar popover, and centralized management under **Settings -> Site Permissions**.
 - **Downloads, Bookmarks, Rust-Indexed History & Storage**:
-  - Built-in download manager (`will-download`) with floating live progress & completion notification overlays (Hide/Cancel/Open/Show in Folder), pulsing titlebar indicator, folder selection, and automatic cleanup of deleted files.
+  - Built-in download manager (`will-download`) with KDE Plasma-style stacked, theme-colored notification overlays for live progress & completion (Hide/Cancel/Open/Show in Folder), configurable auto-dismiss (`3s` / `5s` / `Never` under **Settings -> Downloads**), pulsing titlebar indicator, folder selection, and automatic cleanup of deleted files.
   - Bookmarks with cached site logos, folders with animated FLIP grid expansion, drag-in/drag-out folder management, and sidebar drag-to-reorder; fast Rust-indexed browsing history with fuzzy search and debounced atomic persistence; parallel async cache directory inspection/clearing and persistent cookie clearing under **Settings -> User Data**.
 
 ---
@@ -139,6 +139,16 @@ Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.loc
 - **App Data** (`$XDG_DATA_HOME/yoonspace`): `~/.local/share/yoonspace/` (`bookmarks.json`, `history.json`, `downloads.json`, `extensions/`)
 - **Cache** (`$XDG_CACHE_HOME/yoonspace`): `~/.cache/yoonspace/` (`shield/` compiled `adblock-rust` `.dat` engines and `favicons/`)
 - **Installed App** (via `./install.sh`): `~/.local/share/yoonspace-app/`, `~/.local/bin/yoonspace`, `~/.local/share/applications/yoonspace.desktop`
+
+---
+
+## Rules for Adding a Forbidden Mode Animation
+
+When contributing or adding a new Forbidden Mode transition animation:
+
+1. **Bundle all fonts locally as `.woff2`**: Every font family referenced by the animation **must** be bundled locally as `.woff2` inside `src/assets/fonts/` and declared via `@font-face` in `src/styles/fonts.css` (use open-source/redistributable fonts such as SIL OFL, and subset CJK/special-glyph fonts to keep bundle size small). **Never** load fonts from external APIs/CDNs (e.g. Google Fonts) or rely on unbundled OS fonts.
+2. **Keep animations lazy-loaded**: Place the implementation in `src/components/<name>_transition.ts` and `src/styles/<name>.css`, and register it via dynamic `import()` in `src/components/forbidden_animations_registry.ts`.
+3. **Support both enter and exit cleanly**: Implement matched enter/exit transitions and remove all temporary DOM elements, timers, and listeners once the animation completes.
 
 ---
 
