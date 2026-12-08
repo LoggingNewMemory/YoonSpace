@@ -957,6 +957,27 @@ export function createWelcomeBookmarksSection(
     folderTimers.set(menu, timer);
   };
 
+  const closeAllFolderMenusInstant = () => {
+    section.querySelectorAll<HTMLElement>("[data-folder-menu]").forEach((m) => {
+      const prevTimer = folderTimers.get(m);
+      if (prevTimer) {
+        window.clearTimeout(prevTimer);
+        folderTimers.delete(m);
+      }
+      m.dataset.open = "false";
+      m.classList.add("hidden");
+      m.style.height = "";
+      m.style.opacity = "";
+      m.style.transform = "";
+      m.style.transition = "";
+      const fid = m.getAttribute("data-folder-menu");
+      const btn = fid
+        ? section.querySelector<HTMLElement>(`.welcome-folder-card[data-folder-id="${CSS.escape(fid)}"]`)
+        : null;
+      setFolderButtonState(btn, false);
+    });
+  };
+
   const closeAllFolderMenus = (exceptMenu?: HTMLElement | null) => {
     section.querySelectorAll<HTMLElement>("[data-folder-menu]").forEach((m) => {
       if (m === exceptMenu) return;
@@ -969,7 +990,11 @@ export function createWelcomeBookmarksSection(
   };
 
   document.addEventListener("click", () => {
-    closeAllFolderMenus();
+    if (section.offsetParent === null) {
+      closeAllFolderMenusInstant();
+    } else {
+      closeAllFolderMenus();
+    }
   });
 
   const render = (bookmarks: BookmarkItem[]) => {
@@ -1092,6 +1117,7 @@ export function createWelcomeBookmarksSection(
         const url = card.getAttribute("data-bm-url");
         const title = card.getAttribute("data-bm-title") || undefined;
         if (url) {
+          closeAllFolderMenusInstant();
           onOpenBookmark(url, title);
         }
       });
