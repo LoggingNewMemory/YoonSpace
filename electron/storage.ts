@@ -78,6 +78,7 @@ function defaultConfig(): AppConfig {
       download_dir: downloadsDir,
       ask_where_to_save: false,
       open_folder_on_complete: false,
+      notification_timeout_secs: 5,
     },
     wallpaper_settings: {
       folder_path: "",

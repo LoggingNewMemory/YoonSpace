@@ -37,15 +37,23 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     width: 100%;
     height: 100%;
     background: transparent;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     color: #e5e2e1;
     user-select: none;
   }
+  body::-webkit-scrollbar { width: 0; height: 0; }
+  #stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0;
+    width: 100%;
+  }
   .card {
     position: relative;
     width: 100%;
-    height: 100%;
     background: rgba(23, 23, 25, 0.96);
     border: 1px solid #35353a;
     border-radius: 12px;
@@ -53,15 +61,15 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
     overflow: hidden;
+    flex-shrink: 0;
   }
   .card.animate-in {
     animation: slideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
   @keyframes slideIn {
-    from { opacity: 0; transform: translateY(-8px) scale(0.97); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from { opacity: 0; transform: translateX(18px) scale(0.97); }
+    to { opacity: 1; transform: translateX(0) scale(1); }
   }
   @keyframes pulseIcon {
     0%, 100% { opacity: 1; }
@@ -222,72 +230,119 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
 </style>
 </head>
 <body>
-  <div id="card" class="card">
-    <div class="top">
-      <div id="icon-wrap" class="icon-wrap">
-        <svg id="icon-check" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-        <svg id="icon-dl" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-        <svg id="icon-err" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="8" x2="12" y2="12"></line>
-          <line x1="12" y1="16" x2="12.01" y2="16"></line>
-        </svg>
-      </div>
-      <div class="meta">
-        <div class="label-row">
-          <div id="dl-label" class="label">Download complete</div>
-          <div id="dl-pct" class="pct hidden">0%</div>
-        </div>
-        <div id="dl-name" class="filename"></div>
-        <div id="dl-size" class="size"></div>
-      </div>
-      <button id="btn-dismiss" class="close-btn" title="Hide" aria-label="Hide">
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-          <path d="M2 2L10 10M10 2L2 10"/>
-        </svg>
-      </button>
-    </div>
-    <div id="progress-track" class="progress-track">
-      <div id="progress-fill" class="progress-fill"></div>
-    </div>
-    <div id="actions-completed" class="actions">
-      <button id="btn-folder" class="btn">Show in Folder</button>
-      <button id="btn-open" class="btn btn-primary">Open</button>
-    </div>
-    <div id="actions-downloading" class="actions hidden">
-      <button id="btn-hide" class="btn">Hide</button>
-      <button id="btn-cancel" class="btn btn-danger">Cancel</button>
-    </div>
-    <div id="timer-bar" class="timer-bar"></div>
-  </div>
+  <div id="stack"></div>
 <script>
-  let currentId = "";
-  let currentState = "";
-  const card = document.getElementById("card");
-  const iconWrap = document.getElementById("icon-wrap");
-  const iconCheck = document.getElementById("icon-check");
-  const iconDl = document.getElementById("icon-dl");
-  const iconErr = document.getElementById("icon-err");
-  const labelEl = document.getElementById("dl-label");
-  const pctEl = document.getElementById("dl-pct");
-  const nameEl = document.getElementById("dl-name");
-  const sizeEl = document.getElementById("dl-size");
-  const progressTrack = document.getElementById("progress-track");
-  const progressFill = document.getElementById("progress-fill");
-  const actionsCompleted = document.getElementById("actions-completed");
-  const actionsDownloading = document.getElementById("actions-downloading");
-  const timerBar = document.getElementById("timer-bar");
+  const stackEl = document.getElementById("stack");
+  const cardMap = new Map();
 
-  window.__updateDownloadToast = function(data) {
-    const isNewCard = data.id !== currentId || data.state !== currentState;
-    currentId = data.id || "";
-    currentState = data.state || "completed";
+  function createCard(id) {
+    const card = document.createElement("div");
+    card.className = "card animate-in";
+    card.dataset.id = id;
+    card.dataset.state = "";
+    card.innerHTML = \`
+      <div class="top">
+        <div class="icon-wrap">
+          <svg class="icon-check" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <svg class="icon-dl hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <svg class="icon-err hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+        </div>
+        <div class="meta">
+          <div class="label-row">
+            <div class="label">Download complete</div>
+            <div class="pct hidden">0%</div>
+          </div>
+          <div class="filename"></div>
+          <div class="size"></div>
+        </div>
+        <button class="close-btn" title="Hide" aria-label="Hide">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M2 2L10 10M10 2L2 10"/>
+          </svg>
+        </button>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill"></div>
+      </div>
+      <div class="actions actions-completed">
+        <button class="btn btn-folder">Show in Folder</button>
+        <button class="btn btn-primary btn-open">Open</button>
+      </div>
+      <div class="actions actions-downloading hidden">
+        <button class="btn btn-hide">Hide</button>
+        <button class="btn btn-danger btn-cancel">Cancel</button>
+      </div>
+      <div class="timer-bar hidden"></div>
+    \`;
+
+    card.querySelector(".btn-open").addEventListener("click", () => {
+      window.downloadToastBridge?.openFile(id);
+    });
+    card.querySelector(".btn-folder").addEventListener("click", () => {
+      window.downloadToastBridge?.showInFolder(id);
+    });
+    card.querySelector(".btn-cancel").addEventListener("click", () => {
+      window.downloadToastBridge?.cancelDownload(id);
+    });
+    card.querySelector(".btn-hide").addEventListener("click", () => {
+      window.downloadToastBridge?.dismiss(id);
+    });
+    card.querySelector(".close-btn").addEventListener("click", () => {
+      window.downloadToastBridge?.dismiss(id);
+    });
+    card.addEventListener("mouseenter", () => {
+      const st = card.dataset.state;
+      const timeoutMs = Number(card.dataset.timeoutMs || "0");
+      if (st !== "downloading" && timeoutMs > 0) {
+        const bar = card.querySelector(".timer-bar");
+        if (bar) bar.style.transition = "none";
+        window.downloadToastBridge?.setHover(id, true);
+      }
+    });
+    card.addEventListener("mouseleave", () => {
+      const st = card.dataset.state;
+      const timeoutMs = Number(card.dataset.timeoutMs || "0");
+      if (st !== "downloading" && timeoutMs > 0) {
+        const bar = card.querySelector(".timer-bar");
+        if (bar) {
+          bar.style.transition = "transform 2000ms linear";
+          bar.style.transform = "scaleX(0)";
+        }
+        window.downloadToastBridge?.setHover(id, false);
+      }
+    });
+    return card;
+  }
+
+  function updateCard(card, data) {
+    const prevState = card.dataset.state;
+    const stateChanged = prevState !== data.state;
+    card.dataset.state = data.state || "completed";
+    card.dataset.timeoutMs = String(data.timeoutMs || 0);
+
+    const iconWrap = card.querySelector(".icon-wrap");
+    const iconCheck = card.querySelector(".icon-check");
+    const iconDl = card.querySelector(".icon-dl");
+    const iconErr = card.querySelector(".icon-err");
+    const labelEl = card.querySelector(".label");
+    const pctEl = card.querySelector(".pct");
+    const nameEl = card.querySelector(".filename");
+    const sizeEl = card.querySelector(".size");
+    const progressTrack = card.querySelector(".progress-track");
+    const progressFill = card.querySelector(".progress-fill");
+    const actionsCompleted = card.querySelector(".actions-completed");
+    const actionsDownloading = card.querySelector(".actions-downloading");
+    const timerBar = card.querySelector(".timer-bar");
 
     nameEl.textContent = data.filename || "File download";
     nameEl.title = data.filename || "";
@@ -299,7 +354,7 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
     iconDl.classList.add("hidden");
     iconErr.classList.add("hidden");
 
-    if (currentState === "downloading") {
+    if (data.state === "downloading") {
       iconWrap.classList.add("downloading");
       iconDl.classList.remove("hidden");
       labelEl.classList.add("downloading");
@@ -312,7 +367,7 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
       actionsCompleted.classList.add("hidden");
       actionsDownloading.classList.remove("hidden");
       timerBar.classList.add("hidden");
-    } else if (currentState === "failed") {
+    } else if (data.state === "failed") {
       iconWrap.classList.add("failed");
       iconErr.classList.remove("hidden");
       labelEl.classList.add("failed");
@@ -321,7 +376,7 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
       progressTrack.style.display = "none";
       actionsCompleted.classList.add("hidden");
       actionsDownloading.classList.add("hidden");
-      timerBar.classList.remove("hidden");
+      timerBar.classList.toggle("hidden", !(data.timeoutMs > 0));
     } else {
       iconCheck.classList.remove("hidden");
       labelEl.textContent = "Download complete";
@@ -329,61 +384,66 @@ const DOWNLOAD_TOAST_HTML = `<!DOCTYPE html>
       progressTrack.style.display = "none";
       actionsCompleted.classList.remove("hidden");
       actionsDownloading.classList.add("hidden");
-      timerBar.classList.remove("hidden");
+      timerBar.classList.toggle("hidden", !(data.timeoutMs > 0));
     }
 
-    if (isNewCard) {
-      card.classList.remove("animate-in");
-      void card.offsetWidth;
-      card.classList.add("animate-in");
-      if (currentState !== "downloading") {
-        timerBar.style.transition = "none";
-        timerBar.style.transform = "scaleX(1)";
-        void timerBar.offsetWidth;
-        timerBar.style.transition = "transform 5500ms linear";
-        timerBar.style.transform = "scaleX(0)";
+    if (stateChanged && data.state !== "downloading" && data.timeoutMs > 0) {
+      timerBar.style.transition = "none";
+      timerBar.style.transform = "scaleX(1)";
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (card.dataset.state !== "downloading" && Number(card.dataset.timeoutMs || "0") > 0) {
+            timerBar.style.transition = "transform " + data.timeoutMs + "ms linear";
+            timerBar.style.transform = "scaleX(0)";
+          }
+        });
+      });
+    }
+  }
+
+  window.__syncDownloadToasts = function(items) {
+    const activeIds = new Set(items.map((it) => it.id));
+    for (const [id, el] of Array.from(cardMap.entries())) {
+      if (!activeIds.has(id)) {
+        el.remove();
+        cardMap.delete(id);
       }
     }
+    items.forEach((item, index) => {
+      let card = cardMap.get(item.id);
+      if (!card) {
+        card = createCard(item.id);
+        cardMap.set(item.id, card);
+      }
+      const currentAtIndex = stackEl.children[index];
+      if (currentAtIndex !== card) {
+        stackEl.insertBefore(card, currentAtIndex || null);
+      }
+      updateCard(card, item);
+    });
   };
-
-  document.getElementById("btn-open").addEventListener("click", () => {
-    if (currentId) window.downloadToastBridge?.openFile(currentId);
-  });
-  document.getElementById("btn-folder").addEventListener("click", () => {
-    if (currentId) window.downloadToastBridge?.showInFolder(currentId);
-  });
-  document.getElementById("btn-cancel").addEventListener("click", () => {
-    if (currentId) window.downloadToastBridge?.cancelDownload(currentId);
-  });
-  document.getElementById("btn-hide").addEventListener("click", () => {
-    window.downloadToastBridge?.dismiss(currentId);
-  });
-  document.getElementById("btn-dismiss").addEventListener("click", () => {
-    window.downloadToastBridge?.dismiss(currentId);
-  });
-  card.addEventListener("mouseenter", () => {
-    if (currentState !== "downloading") {
-      timerBar.style.transition = "none";
-      window.downloadToastBridge?.setHover(true);
-    }
-  });
-  card.addEventListener("mouseleave", () => {
-    if (currentState !== "downloading") {
-      timerBar.style.transition = "transform 2500ms linear";
-      timerBar.style.transform = "scaleX(0)";
-      window.downloadToastBridge?.setHover(false);
-    }
-  });
 </script>
 </body>
 </html>`;
 
+interface ToastEntry {
+  record: DownloadItem;
+  timer: NodeJS.Timeout | null;
+  timeoutMs: number;
+  lastPushMs: number;
+}
+
 let downloadToastOverlay: OverlayView | null = null;
-let downloadToastTimer: NodeJS.Timeout | null = null;
 let downloadToastIpcRegistered = false;
-let currentToastDownloadId: string | null = null;
-let lastProgressToastPushMs = 0;
+const toastEntries = new Map<string, ToastEntry>();
 const dismissedProgressToastIds = new Set<string>();
+
+function getNotificationTimeoutMs(): number {
+  const secs = loadConfig().download_settings?.notification_timeout_secs;
+  if (secs === 0) return 0;
+  if (secs === 3) return 3000;
+  return 5000;
+}
 
 function formatToastBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "";
@@ -405,21 +465,87 @@ function getDownloadToastOverlay(): OverlayView {
   return downloadToastOverlay;
 }
 
-export function hideDownloadToast(): void {
-  if (downloadToastTimer) {
-    clearTimeout(downloadToastTimer);
-    downloadToastTimer = null;
+function renderDownloadToastStack(): void {
+  const win = getMainWindow();
+  if (!win || win.isDestroyed() || toastEntries.size === 0) {
+    downloadToastOverlay?.hide();
+    return;
   }
-  currentToastDownloadId = null;
+
+  const ordered = Array.from(toastEntries.values()).reverse();
+  const payloadItems = ordered.map((entry) => {
+    const rec = entry.record;
+    const hasTotal = rec.total_bytes > 0;
+    let sizeText = "";
+    if (rec.state === "downloading") {
+      const recStr = formatToastBytes(rec.received_bytes) || "0 B";
+      sizeText = hasTotal ? `${recStr} of ${formatToastBytes(rec.total_bytes)}` : recStr;
+    } else if (rec.state === "failed") {
+      sizeText = rec.error || "Download interrupted";
+    } else {
+      const sizeBytes = rec.received_bytes > 0 ? rec.received_bytes : rec.total_bytes;
+      sizeText = formatToastBytes(sizeBytes);
+    }
+    return {
+      id: rec.id,
+      state: rec.state,
+      filename: rec.filename,
+      progress: rec.progress,
+      hasTotal,
+      sizeText,
+      timeoutMs: entry.timeoutMs,
+    };
+  });
+
+  const winBounds = win.getContentBounds();
+  const width = 336;
+  const gap = 8;
+  let contentHeight = 0;
+  for (let i = 0; i < payloadItems.length; i++) {
+    const item = payloadItems[i];
+    const cardH = item.state === "downloading" ? 114 : item.state === "failed" ? 76 : 104;
+    contentHeight += cardH + (i > 0 ? gap : 0);
+  }
+  const maxHeight = Math.max(120, winBounds.height - 104);
+  const height = Math.min(contentHeight, maxHeight);
+  const x = Math.max(12, winBounds.width - width - 16);
+  const y = 88;
+
+  getDownloadToastOverlay().show(
+    { x, y, width, height },
+    `window.__syncDownloadToasts && window.__syncDownloadToasts(${JSON.stringify(payloadItems)});`
+  );
+}
+
+function removeToastEntry(id: string): void {
+  const entry = toastEntries.get(id);
+  if (!entry) return;
+  if (entry.timer) {
+    clearTimeout(entry.timer);
+    entry.timer = null;
+  }
+  toastEntries.delete(id);
+  renderDownloadToastStack();
+}
+
+export function hideDownloadToast(): void {
+  for (const entry of toastEntries.values()) {
+    if (entry.timer) clearTimeout(entry.timer);
+  }
+  toastEntries.clear();
   downloadToastOverlay?.hide();
 }
 
-function scheduleDownloadToastDismiss(ms = 5500): void {
-  if (downloadToastTimer) clearTimeout(downloadToastTimer);
-  downloadToastTimer = setTimeout(() => {
-    downloadToastTimer = null;
-    currentToastDownloadId = null;
-    downloadToastOverlay?.hide();
+function scheduleToastEntryDismiss(id: string, ms: number): void {
+  const entry = toastEntries.get(id);
+  if (!entry) return;
+  if (entry.timer) {
+    clearTimeout(entry.timer);
+    entry.timer = null;
+  }
+  if (ms <= 0) return;
+  entry.timer = setTimeout(() => {
+    removeToastEntry(id);
   }, ms);
 }
 
@@ -427,52 +553,42 @@ function showDownloadToast(record: DownloadItem, force = false): void {
   const win = getMainWindow();
   if (!win || win.isDestroyed()) return;
 
+  const existing = toastEntries.get(record.id);
+
   if (record.state === "downloading") {
     if (dismissedProgressToastIds.has(record.id)) return;
     const now = Date.now();
-    if (!force && now - lastProgressToastPushMs < 120) return;
-    lastProgressToastPushMs = now;
-    if (downloadToastTimer) {
-      clearTimeout(downloadToastTimer);
-      downloadToastTimer = null;
+    if (!force && existing && now - existing.lastPushMs < 120) return;
+    if (existing?.timer) {
+      clearTimeout(existing.timer);
+      existing.timer = null;
     }
-  } else {
-    dismissedProgressToastIds.delete(record.id);
+    const entry: ToastEntry = existing
+      ? { ...existing, record: { ...record }, timeoutMs: 0, lastPushMs: now }
+      : { record: { ...record }, timer: null, timeoutMs: 0, lastPushMs: now };
+    toastEntries.set(record.id, entry);
+    renderDownloadToastStack();
+    return;
   }
 
-  const winBounds = win.getContentBounds();
-  const width = 336;
-  const height = record.state === "downloading" ? 114 : 104;
-  const x = Math.max(12, winBounds.width - width - 16);
-  const y = 88;
-  const hasTotal = record.total_bytes > 0;
-  let sizeText = "";
-  if (record.state === "downloading") {
-    const recStr = formatToastBytes(record.received_bytes) || "0 B";
-    sizeText = hasTotal ? `${recStr} of ${formatToastBytes(record.total_bytes)}` : recStr;
-  } else if (record.state === "failed") {
-    sizeText = record.error || "Download interrupted";
-  } else {
-    const sizeBytes = record.received_bytes > 0 ? record.received_bytes : record.total_bytes;
-    sizeText = formatToastBytes(sizeBytes);
+  dismissedProgressToastIds.delete(record.id);
+  const timeoutMs = getNotificationTimeoutMs();
+  if (existing?.timer) {
+    clearTimeout(existing.timer);
   }
+  // Re-insert so newly completed/failed notifications move to the top of the stack
+  toastEntries.delete(record.id);
+  const entry: ToastEntry = {
+    record: { ...record },
+    timer: null,
+    timeoutMs,
+    lastPushMs: Date.now(),
+  };
+  toastEntries.set(record.id, entry);
+  renderDownloadToastStack();
 
-  currentToastDownloadId = record.id;
-  const payload = JSON.stringify({
-    id: record.id,
-    state: record.state,
-    filename: record.filename,
-    progress: record.progress,
-    hasTotal,
-    sizeText,
-  });
-  getDownloadToastOverlay().show(
-    { x, y, width, height },
-    `window.__updateDownloadToast && window.__updateDownloadToast(${payload});`
-  );
-
-  if (record.state !== "downloading") {
-    scheduleDownloadToastDismiss(5500);
+  if (timeoutMs > 0) {
+    scheduleToastEntryDismiss(record.id, timeoutMs);
   }
 }
 
@@ -488,30 +604,35 @@ function registerDownloadToastIpc(): void {
       if (!payload) return;
       if (payload.type === "dismiss") {
         if (payload.id) {
-          dismissedProgressToastIds.add(payload.id);
+          const entry = toastEntries.get(payload.id);
+          if (entry?.record.state === "downloading") {
+            dismissedProgressToastIds.add(payload.id);
+          }
+          removeToastEntry(payload.id);
+        } else {
+          hideDownloadToast();
         }
-        hideDownloadToast();
         return;
       }
       if (payload.type === "cancel") {
         if (payload.id) {
           dismissedProgressToastIds.add(payload.id);
           cancelDownload(payload.id);
+          removeToastEntry(payload.id);
         }
-        hideDownloadToast();
         return;
       }
       if (payload.type === "hover") {
+        if (!payload.id) return;
+        const entry = toastEntries.get(payload.id);
+        if (!entry || entry.record.state === "downloading" || entry.timeoutMs <= 0) return;
         if (payload.hovering) {
-          if (downloadToastTimer) {
-            clearTimeout(downloadToastTimer);
-            downloadToastTimer = null;
+          if (entry.timer) {
+            clearTimeout(entry.timer);
+            entry.timer = null;
           }
-        } else if (currentToastDownloadId) {
-          const rec = downloads.get(currentToastDownloadId);
-          if (!rec || rec.state !== "downloading") {
-            scheduleDownloadToastDismiss(2500);
-          }
+        } else {
+          scheduleToastEntryDismiss(payload.id, 2000);
         }
         return;
       }
@@ -524,8 +645,8 @@ function registerDownloadToastIpc(): void {
             shell.showItemInFolder(rec.destination);
           }
         }
+        removeToastEntry(payload.id);
       }
-      hideDownloadToast();
     }
   );
 }
@@ -668,9 +789,7 @@ export function attachDownloadHandlerToSession(
       } else if (state === "cancelled") {
         record.state = "cancelled";
         dismissedProgressToastIds.delete(id);
-        if (currentToastDownloadId === id) {
-          hideDownloadToast();
-        }
+        removeToastEntry(id);
         emitToUI("download-cancelled", { ...record });
       } else {
         record.state = "failed";
@@ -762,6 +881,7 @@ export async function selectDownloadDir(): Promise<string | null> {
     download_dir: chosen,
     ask_where_to_save: cfg.download_settings?.ask_where_to_save ?? false,
     open_folder_on_complete: cfg.download_settings?.open_folder_on_complete ?? false,
+    notification_timeout_secs: cfg.download_settings?.notification_timeout_secs ?? 5,
   };
   saveConfig(cfg);
   return chosen;

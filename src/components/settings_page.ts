@@ -864,6 +864,43 @@ export function createSettingsPage(
               <div class="absolute left-0 top-0 w-6 h-6 bg-white rounded-full shadow-sm transition-transform duration-200 ease-in-out translate-x-0 peer-checked:translate-x-5 pointer-events-none"></div>
             </div>
           </label>
+
+          <div class="w-full h-px bg-[#232328]"></div>
+
+          <!-- Download Notification Auto-Dismiss -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
+            <div class="flex flex-col pr-4">
+              <span class="text-xs font-semibold text-neutral-200">
+                Download notification auto-dismiss
+              </span>
+              <span class="text-[11px] text-[#8e8d91] mt-0.5">
+                Choose how long completed download notifications stay on screen.
+              </span>
+            </div>
+            <div id="settings-dl-timeout-group" class="inline-flex items-center gap-1 p-1 rounded-xl bg-[#121215] border border-[#28282e] shrink-0">
+              <button
+                type="button"
+                data-dl-timeout="3"
+                class="dl-timeout-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-colors cursor-pointer"
+              >
+                3s
+              </button>
+              <button
+                type="button"
+                data-dl-timeout="5"
+                class="dl-timeout-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-colors cursor-pointer"
+              >
+                5s
+              </button>
+              <button
+                type="button"
+                data-dl-timeout="0"
+                class="dl-timeout-btn px-3 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-colors cursor-pointer"
+              >
+                Never
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1064,6 +1101,7 @@ export function createSettingsPage(
   const btnOpenDownloadDir = container.querySelector("#btn-settings-open-download-dir") as HTMLButtonElement;
   const btnChangeDownloadDir = container.querySelector("#btn-settings-change-download-dir") as HTMLButtonElement;
   const optOpenCompleteInput = container.querySelector("#settings-opt-open-complete") as HTMLInputElement;
+  const dlTimeoutButtons = Array.from(container.querySelectorAll<HTMLButtonElement>(".dl-timeout-btn"));
 
   function setupDropdown<T extends string | number>(opts: {
     dropdown: HTMLElement | null;
@@ -1455,6 +1493,15 @@ export function createSettingsPage(
     if (optOpenCompleteInput) {
       optOpenCompleteInput.checked = Boolean(ds?.open_folder_on_complete);
     }
+    const currentTimeout = ds?.notification_timeout_secs ?? 5;
+    dlTimeoutButtons.forEach((btn) => {
+      const val = Number(btn.getAttribute("data-dl-timeout"));
+      const isSelected = val === currentTimeout;
+      btn.classList.toggle("bg-[#f85e2a]", isSelected);
+      btn.classList.toggle("text-white", isSelected);
+      btn.classList.toggle("shadow-sm", isSelected);
+      btn.classList.toggle("text-neutral-400", !isSelected);
+    });
   }
 
   function renderHistorySettings() {
@@ -1745,6 +1792,26 @@ export function createSettingsPage(
     }
     await ipc.updateAppConfig(config);
     onConfigUpdated(config);
+  });
+
+  dlTimeoutButtons.forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const raw = Number(btn.getAttribute("data-dl-timeout"));
+      const nextTimeout: 0 | 3 | 5 = raw === 0 ? 0 : raw === 3 ? 3 : 5;
+      if (!config.download_settings) {
+        config.download_settings = {
+          download_dir: "~/Downloads",
+          ask_where_to_save: false,
+          open_folder_on_complete: false,
+          notification_timeout_secs: nextTimeout,
+        };
+      } else {
+        config.download_settings.notification_timeout_secs = nextTimeout;
+      }
+      renderDownloadSettings();
+      await ipc.updateAppConfig(config);
+      onConfigUpdated(config);
+    });
   });
 
   // Forbidden Mode Settings

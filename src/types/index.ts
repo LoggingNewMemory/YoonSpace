@@ -58,10 +58,13 @@ export interface SplitPreset {
   right_url: string;
 }
 
+export type DownloadNotificationTimeout = 0 | 3 | 5;
+
 export interface DownloadSettings {
   download_dir: string;
   ask_where_to_save: boolean;
   open_folder_on_complete: boolean;
+  notification_timeout_secs?: DownloadNotificationTimeout;
 }
 
 export type WallpaperOrder = "a_z" | "z_a" | "randomized";

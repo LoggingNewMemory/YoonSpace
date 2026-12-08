@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld("downloadToastBridge", {
   dismiss: (id?: string) => {
     ipcRenderer.send("yoonspace:download-toast-action", { type: "dismiss", id });
   },
-  setHover: (hovering: boolean) => {
-    ipcRenderer.send("yoonspace:download-toast-action", { type: "hover", hovering });
+  setHover: (id: string, hovering: boolean) => {
+    ipcRenderer.send("yoonspace:download-toast-action", { type: "hover", id, hovering });
   },
 });
