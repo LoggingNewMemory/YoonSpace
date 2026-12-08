@@ -43,9 +43,6 @@ export function createDragSplitOverlay(): DragSplitOverlayController {
       </div>
       <div class="text-center px-4">
         <div class="text-lg font-semibold text-[#e5e2e1]">Tile Left</div>
-        <div id="drag-drop-left-subtitle" class="text-xs text-[#a09e9d] mt-1 max-w-xs truncate">
-          Snap to left half of screen
-        </div>
       </div>
     </div>
 
@@ -59,17 +56,12 @@ export function createDragSplitOverlay(): DragSplitOverlayController {
       </div>
       <div class="text-center px-4">
         <div class="text-lg font-semibold text-[#e5e2e1]">Tile Right</div>
-        <div id="drag-drop-right-subtitle" class="text-xs text-[#a09e9d] mt-1 max-w-xs truncate">
-          Snap to right half of screen
-        </div>
       </div>
     </div>
   `;
 
   const leftZone = overlay.querySelector("#drag-drop-left") as HTMLElement;
   const rightZone = overlay.querySelector("#drag-drop-right") as HTMLElement;
-  const leftSubtitle = overlay.querySelector("#drag-drop-left-subtitle") as HTMLElement;
-  const rightSubtitle = overlay.querySelector("#drag-drop-right-subtitle") as HTMLElement;
 
   let activeZone: "left" | "right" | "none" = "none";
 
@@ -97,11 +89,9 @@ export function createDragSplitOverlay(): DragSplitOverlayController {
     setZoneHover(rightZone, false);
   }
 
-  function show(tabTitle: string, bounds: SplitBounds) {
+  function show(_tabTitle: string, bounds: SplitBounds) {
     reset();
     updateBounds(bounds);
-    if (leftSubtitle) leftSubtitle.textContent = `Tile "${tabTitle}" on the left`;
-    if (rightSubtitle) rightSubtitle.textContent = `Tile "${tabTitle}" on the right`;
     overlay.classList.remove("hidden");
     overlay.classList.add("flex");
   }
