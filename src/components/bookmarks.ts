@@ -781,6 +781,169 @@ export function createWelcomeBookmarksSection(
   section.id = "welcome-bookmarks-section";
   section.className = "w-full flex flex-col mt-1 hidden";
 
+  const folderTimers = new WeakMap<HTMLElement, number>();
+  const tileFlipTimers = new WeakMap<HTMLElement, number>();
+
+  const animateGridTilesFlip = (mutateLayout: () => void) => {
+    const tiles = Array.from(
+      section.querySelectorAll<HTMLElement>(".welcome-folder-card, .welcome-bookmark-card")
+    );
+    const firstRects = new Map<HTMLElement, DOMRect>();
+    for (const tile of tiles) {
+      firstRects.set(tile, tile.getBoundingClientRect());
+    }
+
+    // Clear any in-flight transform before measuring final layout positions
+    for (const tile of tiles) {
+      const prevTimer = tileFlipTimers.get(tile);
+      if (prevTimer) window.clearTimeout(prevTimer);
+      tile.style.transition = "none";
+      tile.style.transform = "";
+    }
+
+    mutateLayout();
+
+    const movedTiles: HTMLElement[] = [];
+    for (const tile of tiles) {
+      const first = firstRects.get(tile);
+      if (!first) continue;
+      const last = tile.getBoundingClientRect();
+      const dx = first.left - last.left;
+      const dy = first.top - last.top;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+        tile.style.willChange = "transform";
+        tile.style.position = "relative";
+        tile.style.zIndex = "10";
+        tile.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+        movedTiles.push(tile);
+      } else {
+        tile.style.transition = "";
+      }
+    }
+
+    if (movedTiles.length === 0) return;
+
+    void section.offsetHeight;
+
+    for (const tile of movedTiles) {
+      tile.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+      tile.style.transform = "translate3d(0, 0, 0)";
+      const timer = window.setTimeout(() => {
+        tile.style.transition = "";
+        tile.style.transform = "";
+        tile.style.willChange = "";
+        tile.style.position = "";
+        tile.style.zIndex = "";
+        tileFlipTimers.delete(tile);
+      }, 300);
+      tileFlipTimers.set(tile, timer);
+    }
+  };
+
+  const setFolderButtonState = (btn: HTMLElement | null, isOpen: boolean) => {
+    if (!btn) return;
+    const arrow = btn.querySelector<HTMLElement>(".welcome-folder-arrow");
+    const icon = btn.querySelector<HTMLElement>(".welcome-folder-icon");
+    if (arrow) {
+      arrow.classList.toggle("rotate-180", isOpen);
+      arrow.classList.toggle("text-[#f85e2a]", isOpen);
+      arrow.classList.toggle("text-[#8e8d91]", !isOpen);
+    }
+    if (icon) {
+      icon.textContent = isOpen ? "folder_open" : "folder";
+    }
+    btn.classList.toggle("border-[#f85e2a]/60", isOpen);
+    btn.classList.toggle("bg-[#262324]", isOpen);
+  };
+
+  const openFolderMenu = (menu: HTMLElement, btn: HTMLElement | null) => {
+    const prevTimer = folderTimers.get(menu);
+    if (prevTimer) window.clearTimeout(prevTimer);
+
+    menu.dataset.open = "true";
+    setFolderButtonState(btn, true);
+
+    let targetHeight = 0;
+    animateGridTilesFlip(() => {
+      menu.classList.remove("hidden");
+      menu.style.transition = "none";
+      menu.style.height = "0px";
+      menu.style.opacity = "0";
+      menu.style.transform = "translateY(-6px) scale(0.985)";
+      targetHeight = menu.scrollHeight;
+    });
+
+    void menu.offsetHeight;
+
+    menu.style.transition =
+      "height 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 190ms ease-out, transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+    menu.style.height = `${targetHeight}px`;
+    menu.style.opacity = "1";
+    menu.style.transform = "translateY(0) scale(1)";
+
+    const timer = window.setTimeout(() => {
+      if (menu.dataset.open === "true") {
+        menu.style.height = "auto";
+        menu.style.transition = "";
+      }
+      folderTimers.delete(menu);
+    }, 250);
+    folderTimers.set(menu, timer);
+  };
+
+  const closeFolderMenu = (menu: HTMLElement, btn: HTMLElement | null) => {
+    if (menu.classList.contains("hidden") && menu.dataset.open !== "true") {
+      setFolderButtonState(btn, false);
+      return;
+    }
+
+    const prevTimer = folderTimers.get(menu);
+    if (prevTimer) window.clearTimeout(prevTimer);
+
+    menu.dataset.open = "false";
+    setFolderButtonState(btn, false);
+
+    const currentHeight = menu.getBoundingClientRect().height;
+    menu.style.transition = "none";
+    menu.style.height = `${currentHeight}px`;
+    void menu.offsetHeight;
+
+    menu.style.transition =
+      "height 160ms cubic-bezier(0.4, 0, 0.2, 1), opacity 130ms ease-in, transform 160ms cubic-bezier(0.4, 0, 0.2, 1)";
+    menu.style.height = "0px";
+    menu.style.opacity = "0";
+    menu.style.transform = "translateY(-6px) scale(0.985)";
+
+    const timer = window.setTimeout(() => {
+      if (menu.dataset.open === "false") {
+        animateGridTilesFlip(() => {
+          menu.classList.add("hidden");
+          menu.style.height = "";
+          menu.style.opacity = "";
+          menu.style.transform = "";
+          menu.style.transition = "";
+        });
+      }
+      folderTimers.delete(menu);
+    }, 170);
+    folderTimers.set(menu, timer);
+  };
+
+  const closeAllFolderMenus = (exceptMenu?: HTMLElement | null) => {
+    section.querySelectorAll<HTMLElement>("[data-folder-menu]").forEach((m) => {
+      if (m === exceptMenu) return;
+      const fid = m.getAttribute("data-folder-menu");
+      const btn = fid
+        ? section.querySelector<HTMLElement>(`.welcome-folder-card[data-folder-id="${CSS.escape(fid)}"]`)
+        : null;
+      closeFolderMenu(m, btn);
+    });
+  };
+
+  document.addEventListener("click", () => {
+    closeAllFolderMenus();
+  });
+
   const render = (bookmarks: BookmarkItem[]) => {
     if (!bookmarks || bookmarks.length === 0) {
       section.classList.add("hidden");
@@ -826,17 +989,18 @@ export function createWelcomeBookmarksSection(
                       class="welcome-folder-card w-full flex items-center gap-2.5 p-2.5 rounded-xl bg-[#202020] hover:bg-[#2a2a2e] border border-[#353535]/50 hover:border-[#f85e2a]/50 transition-all cursor-pointer text-left group shadow-sm min-w-0"
                     >
                       <div class="w-7 h-7 rounded-lg bg-[#28282b] flex items-center justify-center shrink-0 text-[#f85e2a]">
-                        <span class="material-symbols-outlined text-[16px]">folder</span>
+                        <span class="welcome-folder-icon material-symbols-outlined text-[16px]">folder</span>
                       </div>
                       <div class="min-w-0 flex-1">
                         <div class="text-xs font-semibold text-[#e5e2e1] group-hover:text-white truncate">${escapeHtml(bm.title)}</div>
                       </div>
-                      <span class="material-symbols-outlined text-[16px] text-[#8e8d91] shrink-0">keyboard_arrow_down</span>
+                      <span class="welcome-folder-arrow material-symbols-outlined text-[16px] text-[#8e8d91] shrink-0 transition-transform duration-200">keyboard_arrow_down</span>
                     </button>
                     <div
                       data-folder-menu="${escapeHtml(bm.id)}"
-                      class="hidden col-span-full -mx-[5px] rounded-xl bg-[#171718] border border-[#2e2e30] shadow-xl p-2"
+                      class="hidden col-span-full -mx-[5px] overflow-hidden origin-top"
                     >
+                      <div class="rounded-xl bg-[#171718] border border-[#2e2e30] shadow-xl p-2">
                       ${
                         count === 0
                           ? `<div class="px-2.5 py-3 text-[11px] text-[#8e8d91] text-center">Empty folder</div>`
@@ -860,6 +1024,7 @@ export function createWelcomeBookmarksSection(
                                 .join("")}
                             </div>`
                       }
+                      </div>
                     </div>
                   </div>
                 `;
@@ -937,16 +1102,24 @@ export function createWelcomeBookmarksSection(
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         const folderId = btn.getAttribute("data-folder-id");
-        const menu = section.querySelector(`[data-folder-menu="${folderId}"]`);
-        section.querySelectorAll("[data-folder-menu]").forEach((m) => {
-          if (m !== menu) m.classList.add("hidden");
-        });
-        menu?.classList.toggle("hidden");
+        const menu = folderId
+          ? section.querySelector<HTMLElement>(`[data-folder-menu="${CSS.escape(folderId)}"]`)
+          : null;
+        if (!menu) return;
+        const isCurrentlyOpen = menu.dataset.open === "true";
+        closeAllFolderMenus(menu);
+        if (isCurrentlyOpen) {
+          closeFolderMenu(menu, btn as HTMLElement);
+        } else {
+          openFolderMenu(menu, btn as HTMLElement);
+        }
       });
     });
 
-    document.addEventListener("click", () => {
-      section.querySelectorAll("[data-folder-menu]").forEach((m) => m.classList.add("hidden"));
+    section.querySelectorAll<HTMLElement>("[data-folder-menu]").forEach((menu) => {
+      menu.addEventListener("click", (e) => {
+        e.stopPropagation();
+      });
     });
   };
 
