@@ -254,26 +254,134 @@ export function saveFaviconToCache(
   return entry;
 }
 
-export async function fetchAsDataUrl(targetUrl: string): Promise<string | null> {
+function sniffImageMime(buf: Buffer): string | null {
+  if (buf.length < 4) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "image/png";
+  if (buf[0] === 0xff && buf[1] === 0xd8) return "image/jpeg";
+  if (buf.slice(0, 3).toString("latin1") === "GIF") return "image/gif";
+  if (buf[0] === 0 && buf[1] === 0 && buf[2] === 1 && buf[3] === 0) return "image/x-icon";
+  if (buf.slice(0, 4).toString("latin1") === "RIFF" && buf.slice(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  if (buf.slice(4, 12).toString("latin1").startsWith("ftypavif")) return "image/avif";
+  if (buf.slice(0, 2).toString("latin1") === "BM") return "image/bmp";
+  const head = buf.slice(0, 512).toString("utf-8").toLowerCase();
+  if (head.includes("<svg")) return "image/svg+xml";
+  return null;
+}
+
+export async function fetchAsDataUrl(targetUrl: string, referer?: string): Promise<string | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      const res = await fetch(targetUrl, {
+        signal: controller.signal,
+        redirect: "follow",
+        headers: {
+          "User-Agent": getCleanChromeUa(),
+          Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+          ...(referer ? { Referer: referer } : {}),
+        },
+      });
+      clearTimeout(timer);
+      if (!res.ok) {
+        if (res.status >= 500 && attempt === 0) continue;
+        return null;
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length === 0 || buf.length > 1024 * 1024) return null;
+      // Trust the bytes, not Content-Type (many servers send octet-stream/text for .ico and 200-HTML for missing icons).
+      const mime = sniffImageMime(buf);
+      if (!mime) return null;
+      return `data:${mime};base64,${buf.toString("base64")}`;
+    } catch {
+      if (attempt === 1) return null;
+    }
+  }
+  return null;
+}
+
+async function discoverIconsFromHtml(pageUrl: string): Promise<string[]> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(targetUrl, {
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const res = await fetch(pageUrl, {
       signal: controller.signal,
-      headers: { "User-Agent": getCleanChromeUa() },
+      headers: { "User-Agent": getCleanChromeUa(), Accept: "text/html,*/*;q=0.5" },
     });
     clearTimeout(timer);
-    if (!res.ok) return null;
-    const ct = res.headers.get("content-type") || "image/png";
-    if (!ct.startsWith("image/") && !ct.includes("icon") && !ct.includes("svg")) {
-      return null;
+    if (!res.ok) return [];
+    const html = (await res.text()).slice(0, 262144);
+    const base = res.url || pageUrl;
+    const found: { url: string; score: number }[] = [];
+    for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
+      const tag = m[0];
+      const rel = /\brel\s*=\s*["']?([^"'>]+)/i.exec(tag)?.[1]?.toLowerCase() ?? "";
+      if (!/\b(icon|apple-touch-icon(-precomposed)?)\b/.test(rel)) continue;
+      const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+      const raw = href?.[1] ?? href?.[2] ?? href?.[3];
+      if (!raw) continue;
+      let abs: string;
+      try {
+        abs = new URL(raw.replace(/&amp;/g, "&"), base).href;
+      } catch {
+        continue;
+      }
+      const size = /\bsizes\s*=\s*["']?(\d+)x\d+/i.exec(tag)?.[1];
+      found.push({ url: abs, score: size ? Number(size) : rel.includes("apple") ? 180 : 16 });
     }
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length === 0 || buf.length > 512 * 1024) return null;
-    return `data:${ct.split(";")[0]};base64,${buf.toString("base64")}`;
+    return found.sort((x, y) => iconScore(y.score) - iconScore(x.score)).map((f) => f.url);
   } catch {
-    return null;
+    return [];
   }
+}
+
+// Same idea as Chromium's favicon selection: prefer ~32px (2x of 16 DIP), penalise tiny and huge icons.
+function iconScore(size: number): number {
+  return -Math.abs(Math.log2(Math.max(size, 1) / 32));
+}
+
+const iconUrlCache = new Map<string, string>();
+
+/** Resolve the best icon for a live page into a data URL (never throws). */
+export async function resolvePageIcon(
+  pageUrl: string,
+  candidates: string[],
+  persist: boolean
+): Promise<string | null> {
+  const norm = normalizeSiteOrigin(pageUrl);
+  if (!norm) return null;
+  const referer = `${norm.origin}/`;
+  const list: string[] = [];
+  const add = (u?: string) => {
+    if (u && !list.includes(u)) list.push(u);
+  };
+  candidates.forEach(add);
+  add(`${norm.origin}/favicon.ico`);
+
+  const tryList = async (urls: string[]): Promise<string | null> => {
+    for (const cand of urls) {
+      if (cand.startsWith("data:image/")) return cand;
+      const hit = iconUrlCache.get(cand);
+      if (hit) return hit;
+      const data = await fetchAsDataUrl(cand, referer);
+      if (data) {
+        if (iconUrlCache.size > 300) iconUrlCache.delete(iconUrlCache.keys().next().value as string);
+        iconUrlCache.set(cand, data);
+        return data;
+      }
+    }
+    return null;
+  };
+
+  let data = await tryList(list);
+  if (!data) {
+    const discovered = (await discoverIconsFromHtml(pageUrl)).filter((u) => !list.includes(u));
+    data = await tryList(discovered.concat(`${norm.origin}/apple-touch-icon.png`));
+  }
+  if (data && persist && !getCachedFavicon(pageUrl)) {
+    saveFaviconToCache(pageUrl, data, candidates[0], undefined);
+  }
+  return data;
 }
 
 export async function resolveSiteLogo(
@@ -300,11 +408,13 @@ export async function resolveSiteLogo(
     if (cand.startsWith("data:image/")) {
       return saveFaviconToCache(rawUrl, cand, cand, title);
     }
-    const dataUrl = await fetchAsDataUrl(cand);
+    const dataUrl = await fetchAsDataUrl(cand, `${norm.origin}/`);
     if (dataUrl) {
       return saveFaviconToCache(rawUrl, dataUrl, cand, title);
     }
   }
+  const discovered = await resolvePageIcon(rawUrl, [], true);
+  if (discovered) return saveFaviconToCache(rawUrl, discovered, undefined, title);
   return null;
 }
 

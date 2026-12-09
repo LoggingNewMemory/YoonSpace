@@ -45,6 +45,7 @@ import {
 import {
   getSavedMediaVolume,
   loadConfig,
+  resolvePageIcon,
 } from "./storage";
 
 const MIN_SPLIT_RATIO = 0.3;
@@ -608,15 +609,27 @@ function createBrowserView(
   });
 
   wc.on("page-favicon-updated", (_ev, favicons) => {
-    const iconUrl = favicons?.[0];
-    if (!iconUrl) return;
+    const candidates = (favicons ?? []).filter(Boolean);
+    if (candidates.length === 0) return;
+    const gen = navGeneration;
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
-    faviconStateByWc.set(wcId, { iconUrl, navGen: navGeneration });
-    emitToUI("webview-favicon-updated", {
-      tab_id: getFullId(meta),
-      icon_url: iconUrl,
-      nav_gen: navGeneration,
-    });
+    const publish = (iconUrl: string): void => {
+      if (gen !== navGeneration) return; // user already navigated elsewhere
+      faviconStateByWc.set(wcId, { iconUrl, navGen: gen });
+      emitToUI("webview-favicon-updated", {
+        tab_id: getFullId(meta),
+        icon_url: iconUrl,
+        nav_gen: gen,
+      });
+    };
+    // Show the page's own icon immediately, then replace with a verified, locally-fetched data URL
+    // (hotlink protection / blocked remote <img> is what made icons randomly go missing).
+    publish(candidates[0]);
+    void resolvePageIcon(wc.getURL(), candidates, !isForbidden)
+      .then((data) => {
+        if (data && data !== candidates[0]) publish(data);
+      })
+      .catch(() => {});
   });
 
   wc.on("found-in-page", (_ev, result) => {

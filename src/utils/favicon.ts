@@ -18,16 +18,8 @@ import { ipc } from "../services/ipc";
 import type { BookmarkItem } from "../types";
 
 const faviconDataCache = new Map<string, string>();
-const noIconOrigins = new Set<string>();
 const pendingFaviconRequests = new Map<string, Promise<string>>();
 const faviconListeners = new Set<(origin: string, dataUrl: string) => void>();
-
-export function markFaviconFailed(rawUrl?: string): void {
-  const origin = getOriginKey(rawUrl);
-  if (origin) {
-    noIconOrigins.add(origin);
-  }
-}
 
 export function normalizeUrlForCache(rawUrl?: string): string {
   if (!rawUrl) return "";
@@ -93,14 +85,12 @@ export function getCachedFaviconSync(rawUrl?: string): string {
 export function setCachedFaviconDataUrl(rawUrl: string, dataUrl: string): void {
   const origin = getOriginKey(rawUrl);
   if (!origin || !dataUrl) return;
-  noIconOrigins.delete(origin);
   const prev = faviconDataCache.get(origin);
   faviconDataCache.set(origin, dataUrl);
   try {
     const u = new URL(origin);
     const altHost = u.hostname.startsWith("www.") ? u.hostname.slice(4) : `www.${u.hostname}`;
     const altOrigin = `${u.protocol}//${altHost}${u.port ? `:${u.port}` : ""}`;
-    noIconOrigins.delete(altOrigin);
     if (!faviconDataCache.has(altOrigin)) {
       faviconDataCache.set(altOrigin, dataUrl);
     }
@@ -165,7 +155,6 @@ export async function resolveAndCacheFavicon(
         setCachedFaviconDataUrl(rawUrl, resolved.data_url);
         return resolved.data_url;
       }
-      noIconOrigins.add(origin);
       return "";
     } finally {
       pendingFaviconRequests.delete(origin);
@@ -180,9 +169,6 @@ export function getFaviconUrl(rawUrl?: string): string {
   if (!rawUrl) return "";
   const cached = getCachedFaviconSync(rawUrl);
   if (cached) return cached;
-
-  const origin = getOriginKey(rawUrl);
-  if (origin && noIconOrigins.has(origin)) return "";
 
   // Trigger background detection & persistent caching once
   void resolveAndCacheFavicon(rawUrl);
