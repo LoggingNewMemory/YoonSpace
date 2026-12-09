@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { execFileSync } from "child_process";
+import { execFileSync, spawn, type ChildProcess } from "child_process";
 import { app } from "electron";
 import * as fs from "fs";
 import * as os from "os";
@@ -24,6 +24,7 @@ import type {
   PerformancePreset,
 } from "../src/types";
 import { getNativeAddon } from "./nativeAddon";
+import { emitToUI } from "./state";
 
 let currentPreset: PerformancePreset = "balanced";
 let prevCpuSample: { total: number; idle: number } | null = null;
@@ -116,6 +117,97 @@ function presetToProfile(preset: PerformancePreset): string {
   if (preset === "battery") return "power-saver";
   if (preset === "performance") return "performance";
   return "balanced";
+}
+
+// ---------- Event-Driven D-Bus Power Profile Watcher ----------
+let powerProfileMonitor: ChildProcess | null = null;
+let powerProfileWatcherStopped = false;
+
+const POWER_PROFILE_DBUS_TARGETS = [
+  { dest: "org.freedesktop.UPower.PowerProfiles", path: "/org/freedesktop/UPower/PowerProfiles" },
+  { dest: "net.hadess.PowerProfiles", path: "/net/hadess/PowerProfiles" },
+] as const;
+
+function handleExternalProfileUpdate(profile: string): void {
+  const nextPreset = profileToPreset(profile);
+  const prevProfile = cachedPowerProfile?.active;
+  cachedPowerProfile = {
+    at: Date.now(),
+    active: profile,
+    available: cachedPowerProfile?.available ?? ["power-saver", "balanced", "performance"],
+  };
+  const changed = nextPreset !== currentPreset || prevProfile !== profile;
+  currentPreset = nextPreset;
+  if (changed) {
+    emitToUI("performance-preset-changed", {
+      preset: nextPreset,
+      system_profile: profile,
+    });
+  }
+}
+
+function spawnGdbusPowerMonitor(targetIndex = 0): void {
+  if (powerProfileWatcherStopped || process.platform !== "linux") return;
+  const target = POWER_PROFILE_DBUS_TARGETS[targetIndex];
+  if (!target) return;
+
+  try {
+    const child = spawn(
+      "gdbus",
+      ["monitor", "--system", "--dest", target.dest, "--object-path", target.path],
+      { stdio: ["ignore", "pipe", "pipe"] }
+    );
+    powerProfileMonitor = child;
+
+    let stdoutBuf = "";
+    let receivedValidSignal = false;
+
+    child.stdout?.on("data", (chunk: Buffer) => {
+      stdoutBuf += chunk.toString("utf-8");
+      const lines = stdoutBuf.split("\n");
+      stdoutBuf = lines.pop() ?? "";
+      for (const line of lines) {
+        if (line.includes("PropertiesChanged") || line.includes("ActiveProfile")) {
+          receivedValidSignal = true;
+        }
+        const match = line.match(/['"]ActiveProfile['"]\s*:\s*<['"]?(power-saver|balanced|performance)['"]?>/);
+        if (match?.[1]) {
+          handleExternalProfileUpdate(match[1]);
+        }
+      }
+    });
+
+    child.on("error", () => {
+      if (powerProfileMonitor === child) powerProfileMonitor = null;
+    });
+
+    child.on("exit", () => {
+      if (powerProfileMonitor === child) powerProfileMonitor = null;
+      if (powerProfileWatcherStopped) return;
+      // Fall back to legacy net.hadess.PowerProfiles if modern UPower target failed immediately
+      if (!receivedValidSignal && targetIndex + 1 < POWER_PROFILE_DBUS_TARGETS.length) {
+        spawnGdbusPowerMonitor(targetIndex + 1);
+      }
+    });
+  } catch {
+    powerProfileMonitor = null;
+  }
+}
+
+export function startPowerProfileWatcher(): void {
+  if (powerProfileMonitor || process.platform !== "linux") return;
+  powerProfileWatcherStopped = false;
+  spawnGdbusPowerMonitor(0);
+}
+
+export function stopPowerProfileWatcher(): void {
+  powerProfileWatcherStopped = true;
+  if (powerProfileMonitor) {
+    try {
+      powerProfileMonitor.kill();
+    } catch {}
+    powerProfileMonitor = null;
+  }
 }
 
 function getSeedPids(): number[] {

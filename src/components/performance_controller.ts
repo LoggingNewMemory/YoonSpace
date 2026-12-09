@@ -289,6 +289,31 @@ export function createPerformanceController(
     });
   });
 
+  // Event-driven sync when system power profile changes outside YoonSpace (e.g. GNOME/KDE/powerprofilesctl)
+  let unsubscribePresetSync: (() => void) | null = null;
+  void ipc
+    .listen<{ preset?: PerformancePreset; system_profile?: string }>(
+      "performance-preset-changed",
+      (event) => {
+        const preset = event.payload?.preset;
+        if (!preset) return;
+        if (currentInfo) {
+          currentInfo.current_preset = preset;
+          if (event.payload?.system_profile) {
+            currentInfo.system_profile = event.payload.system_profile;
+          }
+        }
+        updatePresetUI(preset);
+        onPresetChange?.(preset);
+        if (isDrawerVisible) {
+          void loadData();
+        }
+      }
+    )
+    .then((unlisten) => {
+      unsubscribePresetSync = unlisten;
+    });
+
   // Prime performance data once in background so opening the drawer is instant
   void loadData();
 
@@ -337,6 +362,8 @@ export function createPerformanceController(
     },
     destroy() {
       stopPolling();
+      unsubscribePresetSync?.();
+      unsubscribePresetSync = null;
       sidebar.remove();
     },
   };

@@ -124,6 +124,8 @@ import {
   isDefaultBrowser,
   setAsDefaultBrowser,
   setPerformancePreset,
+  startPowerProfileWatcher,
+  stopPowerProfileWatcher,
 } from "./system";
 import {
   clearPersistentCookies,
@@ -823,10 +825,12 @@ app.whenReady().then(async () => {
   applyDnsSettings(startupConfig.dns_settings);
   registerIpcHandlers();
   initDownloadHandler();
+  startPowerProfileWatcher();
   createMainWindow();
 });
 
 app.on("before-quit", () => {
+  stopPowerProfileWatcher();
   flushHistory();
 });
 
