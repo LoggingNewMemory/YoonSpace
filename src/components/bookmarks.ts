@@ -265,7 +265,7 @@ export function createBookmarksController(
       .map((site, idx) => {
         const existing = findBookmarkForUrl(site.url);
         const displayUrl = site.url.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "") || site.url;
-        const cachedLogo = existing?.icon_data_url || getCachedFaviconSync(site.url);
+        const cachedLogo = getCachedFaviconSync(site.url) || existing?.icon_data_url;
         if (!cachedLogo) {
           void resolveAndCacheFavicon(site.url, undefined, site.title);
         }
@@ -590,7 +590,7 @@ export function createBookmarksController(
         });
       } else {
         const displayUrl = bm.url.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "") || bm.url;
-        const cachedDataUrl = bm.icon_data_url || getCachedFaviconSync(bm.url);
+        const cachedDataUrl = getCachedFaviconSync(bm.url) || bm.icon_data_url;
         if (!cachedDataUrl) {
           void resolveAndCacheFavicon(bm.url, bm.icon_url, bm.title);
         }
@@ -1061,7 +1061,7 @@ export function createWelcomeBookmarksSection(
                               ${bookmarks
                                 .filter((x) => (x.parent_id ?? null) === bm.id && (x.type ?? "bookmark") === "bookmark")
                                 .map((child) => {
-                                  const childLogo = child.icon_data_url || getCachedFaviconSync(child.url);
+                                  const childLogo = getCachedFaviconSync(child.url) || child.icon_data_url;
                                   return `
                                     <button
                                       type="button"
@@ -1085,7 +1085,7 @@ export function createWelcomeBookmarksSection(
                   </div>
                 `;
               }
-              const cachedLogo = bm.icon_data_url || getCachedFaviconSync(bm.url);
+              const cachedLogo = getCachedFaviconSync(bm.url) || bm.icon_data_url;
               return `
                 <button
                   type="button"

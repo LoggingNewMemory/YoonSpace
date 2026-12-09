@@ -43,6 +43,7 @@ import {
 import {
   normalizeUrlForCache,
   onFaviconCached,
+  setCachedFaviconDataUrl,
 } from "./utils/favicon";
 import { recordSearchHistory } from "./utils/autocomplete";
 import {
@@ -1910,11 +1911,15 @@ async function init() {
   });
 
   // 5c. Live tab favicon updates directly from native WebViews
-  ipc.listen<{ tab_id?: string; icon_url?: string | null; nav_gen?: number }>(
+  ipc.listen<{ tab_id?: string; icon_url?: string | null; nav_gen?: number; page_url?: string }>(
     "webview-favicon-updated",
     (event) => {
-      const { tab_id, icon_url, nav_gen } = event.payload || {};
+      const { tab_id, icon_url, nav_gen, page_url } = event.payload || {};
       if (!tab_id) return;
+      // The icon the live tab actually shows is the source of truth for bookmarks too.
+      if (icon_url && page_url && icon_url.startsWith("data:image/")) {
+        setCachedFaviconDataUrl(page_url, icon_url);
+      }
       const paneMatch = tab_id.match(/_(left|right)$/);
       const pane = paneMatch ? (paneMatch[1] as "left" | "right") : undefined;
       const rootTabId = tab_id.replace(/_(left|right)$/, "");
