@@ -133,7 +133,7 @@ export function createPerformanceController(
             class="perf-preset-btn w-full p-3 rounded-xl border border-[#2b2b2e] bg-[#1a1a1c] hover:bg-[#222225] hover:border-[#3d3d42] text-left transition-all cursor-pointer group relative overflow-hidden"
           >
             <div class="flex items-start gap-3">
-              <div class="w-8 h-8 rounded-lg bg-[#351a14] border border-[#6b2c1d] text-[#f85e2a] flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+              <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 border border-[#f85e2a]/40 text-[#f85e2a] flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
                 <span class="material-symbols-outlined text-[20px]">speed</span>
               </div>
               <div class="flex-1 min-w-0">
