@@ -1466,7 +1466,10 @@ async function init() {
   // Welcome screen bookmarks quick-access section
   const welcomeBookmarks = createWelcomeBookmarksSection(
     (url, title) => handleOpenBookmark(url, title),
-    () => handleBookmarkToggle(true)
+    () => handleBookmarkToggle(true),
+    () => {
+      void bookmarksController?.refresh();
+    }
   );
 
   // Bookmarks Drawer (Left Drawer adjacent to Dock, triggered by + button)
