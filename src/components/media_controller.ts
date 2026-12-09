@@ -216,7 +216,7 @@ export function createMediaController(
                 No active tab media
               </h3>
               <p id="now-playing-sub" class="text-xs text-neutral-400 truncate mt-1">
-                Open YouTube, Spotify, or any media site
+                Open any media site
               </p>
             </div>
           </div>
@@ -788,7 +788,7 @@ export function createMediaController(
     }
     if (!tab) {
       if (npTitle) npTitle.textContent = "No active tab media";
-      if (npSub) npSub.textContent = "Open YouTube, Spotify, or any media site";
+      if (npSub) npSub.textContent = "Open any media site";
       if (npDomain) npDomain.textContent = "Browser Media";
       if (npIcon) npIcon.textContent = "web";
       return;
