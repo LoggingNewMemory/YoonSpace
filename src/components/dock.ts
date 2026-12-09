@@ -145,39 +145,23 @@ export function createDock(
   const updatePerformanceButtonUI = () => {
     const perfBtn = aside.querySelector("#dock-btn-performance") as HTMLElement | null;
     const icon = aside.querySelector("#dock-performance-icon") as HTMLElement | null;
-
-    let accentColor = "#38bdf8"; // Balanced (cyan/blue)
-    let iconName = "speed";
-
-    if (currentPerformancePreset === "battery") {
-      accentColor = "#4ade80"; // Green
-      iconName = "battery_saver";
-    } else if (currentPerformancePreset === "performance") {
-      accentColor = "#f85e2a"; // Orange
-      iconName = "speed";
-    }
+    const iconName = currentPerformancePreset === "battery" ? "battery_saver" : "speed";
 
     if (perfBtn) {
       const neutralText = isExpanded ? "text-[#c5c2c1]" : "text-[#e2bfb4]";
+      perfBtn.style.color = "";
       if (isPerformanceActiveState) {
-        perfBtn.classList.add("bg-[#222224]", "shadow-sm");
-        perfBtn.style.color = accentColor;
+        perfBtn.classList.add("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
         perfBtn.classList.remove("text-[#e2bfb4]", "text-[#c5c2c1]");
       } else {
-        perfBtn.classList.remove("bg-[#222224]", "shadow-sm");
-        perfBtn.style.color = "";
-        perfBtn.classList.remove("text-[#e2bfb4]", "text-[#c5c2c1]");
+        perfBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm", "text-[#e2bfb4]", "text-[#c5c2c1]");
         perfBtn.classList.add(neutralText);
       }
     }
 
     if (icon) {
       icon.textContent = iconName;
-      if (isPerformanceActiveState) {
-        icon.style.color = accentColor;
-      } else {
-        icon.style.color = "";
-      }
+      icon.style.color = "";
     }
   };
 

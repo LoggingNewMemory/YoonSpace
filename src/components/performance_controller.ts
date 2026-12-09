@@ -193,19 +193,14 @@ export function createPerformanceController(
   const batteryIcon = sidebar.querySelector("#perf-battery-icon") as HTMLElement;
   const batteryBadge = sidebar.querySelector("#perf-battery-badge") as HTMLElement;
 
-  const PRESET_ACTIVE_CLASSES: Record<PerformancePreset, string[]> = {
-    battery: ["ring-1", "ring-[#4ade80]", "bg-[#18261e]/70", "border-[#235338]"],
-    balanced: ["ring-1", "ring-[#38bdf8]", "bg-[#132838]/70", "border-[#1e4868]"],
-    performance: ["ring-1", "ring-[#f85e2a]", "bg-[#351a14]/70", "border-[#6b2c1d]"],
-  };
-  const ALL_ACTIVE_CLASSES = Object.values(PRESET_ACTIVE_CLASSES).flat();
+  const ACTIVE_PRESET_CLASSES = ["bg-[#222226]", "border-[#f85e2a]", "ring-1", "ring-[#f85e2a]"];
 
   function updatePresetUI(preset: PerformancePreset) {
     sidebar.querySelectorAll(".perf-preset-btn").forEach((btn) => {
       const p = btn.getAttribute("data-preset") as PerformancePreset;
-      btn.classList.remove(...ALL_ACTIVE_CLASSES, "border-[#2b2b2e]", "bg-[#1a1a1c]");
+      btn.classList.remove(...ACTIVE_PRESET_CLASSES, "border-[#2b2b2e]", "bg-[#1a1a1c]");
       if (p === preset) {
-        btn.classList.add(...PRESET_ACTIVE_CLASSES[p]);
+        btn.classList.add(...ACTIVE_PRESET_CLASSES);
       } else {
         btn.classList.add("border-[#2b2b2e]", "bg-[#1a1a1c]");
       }
