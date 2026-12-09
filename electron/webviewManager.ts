@@ -45,7 +45,6 @@ import {
 import {
   getSavedMediaVolume,
   loadConfig,
-  resolvePageIcon,
 } from "./storage";
 
 const MIN_SPLIT_RATIO = 0.3;
@@ -608,28 +607,45 @@ function createBrowserView(
     if (isMainFrame) handleNav(url);
   });
 
-  wc.on("page-favicon-updated", (_ev, favicons) => {
-    const candidates = (favicons ?? []).filter(Boolean);
-    if (candidates.length === 0) return;
-    const gen = navGeneration;
+  const emitFavicon = (iconUrl: string): void => {
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
-    const publish = (iconUrl: string): void => {
-      if (gen !== navGeneration) return; // user already navigated elsewhere
-      faviconStateByWc.set(wcId, { iconUrl, navGen: gen });
-      emitToUI("webview-favicon-updated", {
-        tab_id: getFullId(meta),
-        icon_url: iconUrl,
-        nav_gen: gen,
-      });
-    };
-    // Show the page's own icon immediately, then replace with a verified, locally-fetched data URL
-    // (hotlink protection / blocked remote <img> is what made icons randomly go missing).
-    publish(candidates[0]);
-    void resolvePageIcon(wc.getURL(), candidates, !isForbidden)
-      .then((data) => {
-        if (data && data !== candidates[0]) publish(data);
+    faviconStateByWc.set(wcId, { iconUrl, navGen: navGeneration });
+    emitToUI("webview-favicon-updated", {
+      tab_id: getFullId(meta),
+      icon_url: iconUrl,
+      nav_gen: navGeneration,
+    });
+  };
+
+  wc.on("page-favicon-updated", (_ev, favicons) => {
+    const iconUrl = favicons?.[0];
+    if (!iconUrl) return;
+    emitFavicon(iconUrl);
+  });
+
+  // Safety net: Chromium can skip the favicon event on cross-site navigations (e.g. Drive -> Docs),
+  // which left the previous page's icon cleared. If this navigation never reported an icon, read it
+  // from the page itself.
+  const ensureFavicon = (): void => {
+    if (wc.isDestroyed()) return;
+    const gen = navGeneration;
+    if (faviconStateByWc.get(wcId)?.navGen === gen) return;
+    const pageUrl = wc.getURL();
+    if (!/^https?:\/\//i.test(pageUrl)) return;
+    void wc
+      .executeJavaScript(
+        `(() => { const l = [...document.querySelectorAll('link[rel~="icon"],link[rel="apple-touch-icon"]')].map(e => e.href).filter(Boolean); return l[0] || ""; })()`
+      )
+      .then((href: string) => {
+        if (wc.isDestroyed() || gen !== navGeneration) return;
+        if (faviconStateByWc.get(wcId)?.navGen === gen) return;
+        emitFavicon(href || new URL("/favicon.ico", pageUrl).href);
       })
       .catch(() => {});
+  };
+  wc.on("did-finish-load", () => {
+    ensureFavicon();
+    setTimeout(ensureFavicon, 1500);
   });
 
   wc.on("found-in-page", (_ev, result) => {
