@@ -134,21 +134,15 @@ if (isHttpPage) {
     try {
       const navProto = Object.getPrototypeOf(navigator);
       if (/^(accounts|myaccount|consent|gds)\\.(google|youtube)\\./i.test(location.hostname)) {
-        const ffUa = "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0";
-        if (navProto) {
-          if (!navigator.userAgent.includes("Firefox/")) {
-            Object.defineProperty(navProto, "userAgent", { get: () => ffUa, configurable: true });
-          }
-          Object.defineProperty(navProto, "appVersion", { get: () => "5.0 (X11)", configurable: true });
-          Object.defineProperty(navProto, "vendor", { get: () => "", configurable: true });
-          Object.defineProperty(navProto, "userAgentData", { get: () => undefined, configurable: true });
-        }
+        // Present as a regular Chrome: provide the window.chrome surface that real Chrome exposes.
         try {
-          if ("chrome" in window) {
-            Object.defineProperty(window, "chrome", { get: () => undefined, configurable: true });
-          }
+          if (!window.chrome) Object.defineProperty(window, "chrome", { value: {}, configurable: true, writable: true });
+          const c = window.chrome;
+          if (!c.runtime) c.runtime = {};
+          if (!c.loadTimes) c.loadTimes = function () { const t = Date.now() / 1000; return { requestTime: t, startLoadTime: t, commitLoadTime: t, finishDocumentLoadTime: t, finishLoadTime: t, firstPaintTime: t, firstPaintAfterLoadTime: 0, navigationType: "Other", wasFetchedViaSpdy: true, wasNpnNegotiated: true, npnNegotiatedProtocol: "h2", wasAlternateProtocolAvailable: false, connectionInfo: "h2" }; };
+          if (!c.csi) c.csi = function () { return { startE: Date.now(), onloadT: Date.now(), pageT: performance.now(), tran: 15 }; };
+          if (!c.app) c.app = { isInstalled: false, InstallState: { DISABLED: "disabled", INSTALLED: "installed", NOT_INSTALLED: "not_installed" }, RunningState: { CANNOT_RUN: "cannot_run", READY_TO_RUN: "ready_to_run", RUNNING: "running" } };
         } catch (_) {}
-        return;
       }
       const uad = navigator.userAgentData;
       if (uad && Array.isArray(uad.brands) && navProto) {

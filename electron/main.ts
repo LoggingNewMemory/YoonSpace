@@ -84,7 +84,6 @@ import {
 } from "./shield";
 import {
   emitToUI,
-  FIREFOX_AUTH_UA,
   getChromeVersionFull,
   getChromeVersionMajor,
   getMainWindow,
@@ -300,17 +299,6 @@ function configureSessionHeaders(
 
     const uaKey = Object.keys(headers).find((k) => k.toLowerCase() === "user-agent") ?? "User-Agent";
 
-    if (isGoogleAuth) {
-      headers[uaKey] = FIREFOX_AUTH_UA;
-      for (const key of Object.keys(headers)) {
-        const lower = key.toLowerCase();
-        if (lower.startsWith("sec-ch-ua") || lower === "x-client-data") {
-          delete headers[key];
-        }
-      }
-      callback({ requestHeaders: headers });
-      return;
-    }
 
     if (headers[uaKey]) {
       headers[uaKey] = headers[uaKey]

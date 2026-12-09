@@ -40,6 +40,7 @@ import {
   getUIView,
   isAuthFlowUrl,
   isGoogleAuthUrl,
+  getCleanChromeUa,
 } from "./state";
 import {
   getSavedMediaVolume,
@@ -540,8 +541,44 @@ function createBrowserView(
     }
   };
 
+  // Keep navigator.userAgent (main world + workers) consistent with the HTTP header on Google sign-in.
+  let authRetries = 0;
+  const applyAuthUa = (navUrl: string): void => {
+    try {
+      if (wc.isDestroyed()) return;
+      void navUrl;
+      const want = getCleanChromeUa();
+      if (wc.getUserAgent() !== want) wc.setUserAgent(want);
+    } catch {}
+  };
+  wc.on("will-navigate", (_ev, navUrl) => applyAuthUa(navUrl));
+  wc.on("will-redirect", (_ev, navUrl) => applyAuthUa(navUrl));
+
+  // Google intermittently shows "This browser or app may not be secure"; auto-retry transparently.
+  const retryIfBlocked = (): void => {
+    try {
+      if (wc.isDestroyed() || !isGoogleAuthUrl(wc.getURL()) || authRetries >= 3) return;
+      void wc
+        .executeJavaScript(
+          `/may not be secure|couldn.t sign you in/i.test(document.body ? document.body.innerText : "")`
+        )
+        .then((blocked: boolean) => {
+          if (blocked && !wc.isDestroyed()) {
+            authRetries += 1;
+            setTimeout(() => {
+              if (!wc.isDestroyed()) wc.reloadIgnoringCache();
+            }, 400 * authRetries);
+          }
+        })
+        .catch(() => {});
+    } catch {}
+  };
+  wc.on("did-finish-load", retryIfBlocked);
+
   wc.on("did-start-navigation", (_ev, navUrl, isInPlace, isMainFrame) => {
     if (!isMainFrame || !navUrl) return;
+    applyAuthUa(navUrl);
+    if (!isInPlace && !isGoogleAuthUrl(navUrl)) authRetries = 0;
     if (!isInPlace) {
       navGeneration += 1;
       faviconStateByWc.delete(wcId);
