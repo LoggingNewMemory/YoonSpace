@@ -43,8 +43,11 @@ import {
   getCleanChromeUa,
 } from "./state";
 import {
+  fetchAsDataUrl,
+  getCachedFavicon,
   getSavedMediaVolume,
   loadConfig,
+  resolveSiteLogo,
 } from "./storage";
 
 const MIN_SPLIT_RATIO = 0.3;
@@ -86,6 +89,18 @@ const tabs = new Map<string, TabEntry>();
 const splitRatios = new Map<string, number>();
 const viewMeta = new Map<number, ViewMeta>();
 const mediaStateByView = new Map<string, { rootTabId: string; state: MediaState }>();
+// origin -> last icon URL seen on that site, so a new navigation can show it before the page loads.
+const knownIconByOrigin = new Map<string, string>();
+
+function originOf(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.origin : "";
+  } catch {
+    return "";
+  }
+}
+
 const faviconStateByWc = new Map<number, { iconUrl: string; navGen: number }>();
 let lastEmittedMediaTabId: string | null = null;
 let activeTabId: string | null = null;
@@ -585,11 +600,30 @@ function createBrowserView(
       const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
       if (navUrl !== "about:blank") {
         isMainFrameLoading = true;
+        // Show the site's known icon immediately instead of an empty slot until the page loads.
+        const origin = originOf(navUrl);
+        const known = origin
+          ? (knownIconByOrigin.get(origin) ?? getCachedFavicon(navUrl)?.data_url ?? null)
+          : null;
         emitToUI("webview-favicon-updated", {
           tab_id: getFullId(meta),
-          icon_url: null,
+          icon_url: known,
           nav_gen: navGeneration,
         });
+        // Unknown site: fetch /favicon.ico in parallel with the page load so the icon can
+        // appear before the page finishes. The page's own icon always overrides this guess.
+        if (!known && origin) {
+          const gen = navGeneration;
+          void fetchAsDataUrl(`${origin}/favicon.ico`).then((data) => {
+            if (!data || wc.isDestroyed() || gen !== navGeneration) return;
+            if (faviconStateByWc.get(wcId)?.navGen === gen) return;
+            emitToUI("webview-favicon-updated", {
+              tab_id: getFullId(meta),
+              icon_url: data,
+              nav_gen: gen,
+            });
+          });
+        }
         emitToUI("webview-load-progress", {
           tab_id: getFullId(meta),
           progress: 0.15,
@@ -610,6 +644,17 @@ function createBrowserView(
   const emitFavicon = (iconUrl: string): void => {
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     faviconStateByWc.set(wcId, { iconUrl, navGen: navGeneration });
+    if (!isForbidden) {
+      const origin = originOf(wc.getURL());
+      if (origin) knownIconByOrigin.set(origin, iconUrl);
+      // Persist so the next visit (even after restart) shows this icon instantly.
+      if (/^https?:\/\//i.test(iconUrl) || iconUrl.startsWith("data:image/")) {
+        const cached = getCachedFavicon(wc.getURL());
+        if (!cached || cached.icon_url !== iconUrl) {
+          void resolveSiteLogo(wc.getURL(), iconUrl, undefined, true).catch(() => {});
+        }
+      }
+    }
     emitToUI("webview-favicon-updated", {
       tab_id: getFullId(meta),
       icon_url: iconUrl,
