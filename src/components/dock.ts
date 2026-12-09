@@ -184,13 +184,12 @@ export function createDock(
   const updateBookmarkButtonUI = () => {
     const addBtn = aside.querySelector("#dock-btn-add");
     if (!addBtn) return;
-    const neutralText = isExpanded ? "text-[#c5c2c1]" : "text-[#e2bfb4]";
     if (isBookmarkActiveState) {
       addBtn.classList.add("bg-[#222224]", "text-[#f85e2a]", "shadow-sm");
       addBtn.classList.remove("text-[#e2bfb4]", "text-[#c5c2c1]");
     } else {
-      addBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm", "text-[#e2bfb4]", "text-[#c5c2c1]");
-      addBtn.classList.add(neutralText);
+      addBtn.classList.remove("bg-[#222224]", "text-[#f85e2a]", "shadow-sm", "text-[#c5c2c1]");
+      addBtn.classList.add("text-[#e2bfb4]");
     }
   };
 
@@ -322,7 +321,7 @@ export function createDock(
           <button
             id="dock-btn-add"
             title="Bookmarks (Ctrl+D)"
-            class="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[#c5c2c1] hover:bg-[#202022] hover:text-[#e5e2e1] border border-[#2b2b2e] hover:border-[#3d3d42] transition-colors cursor-pointer text-xs font-medium shrink-0"
+            class="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] border border-[#2b2b2e] hover:border-[#3d3d42] transition-colors cursor-pointer text-xs font-medium shrink-0"
           >
             <span class="material-symbols-outlined text-[17px]">bookmarks</span>
             <span class="truncate">Bookmarks</span>
