@@ -14,15 +14,25 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { app, session } from "electron";
-import * as fs from "fs";
-import * as path from "path";
+import { session } from "electron";
 import type { VaultStats } from "../src/types";
 import { formatBytes, getUserDataDir } from "./state";
 
-export function getVaultStats(): VaultStats {
-  const cookiesPath = path.join(app.getPath("userData"), "Cookies");
-  const cookiesBytes = fs.existsSync(cookiesPath) ? fs.statSync(cookiesPath).size : 0;
+export async function getVaultStats(): Promise<VaultStats> {
+  let cookiesBytes = 0;
+  try {
+    const cookies = await session.defaultSession.cookies.get({});
+    if (cookies.length > 0) {
+      for (const c of cookies) {
+        cookiesBytes += Buffer.byteLength(
+          `${c.name || ""}=${c.value || ""};domain=${c.domain || ""};path=${c.path || ""}`,
+          "utf8"
+        );
+      }
+    }
+  } catch {
+    cookiesBytes = 0;
+  }
   return {
     is_encrypted: true,
     encryption_algorithm: "AES-256-GCM",
@@ -37,4 +47,6 @@ export function getVaultStats(): VaultStats {
 
 export async function clearPersistentCookies(): Promise<void> {
   await session.defaultSession.clearStorageData({ storages: ["cookies"] });
+  await session.defaultSession.clearAuthCache();
+  await session.defaultSession.cookies.flushStore();
 }

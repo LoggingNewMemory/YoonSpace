@@ -43,6 +43,7 @@ function listen<T = unknown>(
 import type {
   AppConfig,
   BookmarkItem,
+  CacheClearScope,
   CacheInfo,
   DnsTestResult,
   DownloadItem,
@@ -486,7 +487,7 @@ export const ipc = {
     return invoke<CacheInfo>("get_cache_info");
   },
 
-  async clearBrowserCache(scope: "http_cache" | "site_data" | "favicons" | "all" = "all"): Promise<CacheInfo> {
+  async clearBrowserCache(scope: CacheClearScope = "all"): Promise<CacheInfo> {
     return invoke<CacheInfo>("clear_browser_cache", { scope });
   },
 

@@ -40,6 +40,7 @@ import {
   getUserDataDir,
 } from "./state";
 import { getNativeAddon } from "./nativeAddon";
+import { clearPersistentCookies, getVaultStats } from "./vault";
 
 // ---------- Config ----------
 let configCache: AppConfig | null = null;
@@ -134,7 +135,6 @@ export function loadConfig(): AppConfig {
     }
   }
   configCache = def;
-  saveConfig(def);
   return def;
 }
 
@@ -609,11 +609,55 @@ export function readWallpaperBytes(filePath: string): { mime: string; data: Buff
   return { mime, data };
 }
 
+function fileSizeSafe(filePath: string): number {
+  try {
+    return fs.existsSync(filePath) ? fs.statSync(filePath).size : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function unlinkSafe(filePath: string): void {
+  try {
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  } catch {}
+}
+
+function rmDirSafe(dirPath: string): void {
+  try {
+    if (fs.existsSync(dirPath)) fs.rmSync(dirPath, { recursive: true, force: true });
+  } catch {}
+}
+
+function resetYoonSpaceAppData(): void {
+  // Reset in-memory caches and remove persisted user settings/data files
+  configCache = null;
+  sitePermissionsCache = {};
+  unlinkSafe(getConfigPath());
+  unlinkSafe(getSitePermissionsPath());
+
+  // Clear browsing history (in-memory index + disk)
+  try {
+    clearHistory("all");
+  } catch {}
+  unlinkSafe(path.join(getUserDataDir(), "history.json"));
+
+  // Remove bookmarks & downloads records
+  unlinkSafe(path.join(getUserDataDir(), "bookmarks.json"));
+  unlinkSafe(path.join(getUserDataDir(), "downloads.json"));
+
+  // Clear YoonShield downloaded filter cache
+  rmDirSafe(path.join(getCacheDir(), "shield"));
+}
+
 // ---------- Cache Management ----------
 export async function getCacheInfo(): Promise<CacheInfo> {
   const ses = session.defaultSession;
   const userDataDir = app.getPath("userData");
-  const siteDataDir = path.join(userDataDir, "Local Storage");
+  const localStorageDir = path.join(userDataDir, "Local Storage");
+  const indexedDbDir = path.join(userDataDir, "IndexedDB");
+  const swDir = path.join(userDataDir, "Service Worker");
+  const cacheStorageDir = path.join(userDataDir, "CacheStorage");
   const favDir = getFaviconCacheDir();
   const shieldDir = path.join(getCacheDir(), "shield");
 
@@ -622,25 +666,45 @@ export async function getCacheInfo(): Promise<CacheInfo> {
     throw new Error("Native addon (native/yoonshield.node) is not available. Run `npm run build:shield`.");
   }
 
-  const [httpBytes, scannedDirs] = await Promise.all([
+  const [httpBytes, vaultStats, scannedDirs] = await Promise.all([
     ses.getCacheSize().catch(() => 0),
-    addon.scanDirsStats([siteDataDir, favDir, shieldDir]),
+    getVaultStats().catch(() => ({ cookies_size_bytes: 0 })),
+    addon.scanDirsStats([localStorageDir, indexedDbDir, swDir, cacheStorageDir, favDir, shieldDir]),
   ]);
 
   const empty = { bytes: 0, count: 0 };
-  const siteDataStats = scannedDirs[0] ?? empty;
-  const favStats = scannedDirs[1] ?? empty;
-  const shieldStats = scannedDirs[2] ?? empty;
+  const siteDataBytes =
+    (scannedDirs[0]?.bytes ?? 0) +
+    (scannedDirs[1]?.bytes ?? 0) +
+    (scannedDirs[2]?.bytes ?? 0) +
+    (scannedDirs[3]?.bytes ?? 0);
+  const siteDataCount =
+    (scannedDirs[0]?.count ?? 0) +
+    (scannedDirs[1]?.count ?? 0) +
+    (scannedDirs[2]?.count ?? 0) +
+    (scannedDirs[3]?.count ?? 0);
+  const favStats = scannedDirs[4] ?? empty;
+  const shieldStats = scannedDirs[5] ?? empty;
+  const cookiesBytes = vaultStats.cookies_size_bytes ?? 0;
 
-  const total = httpBytes + siteDataStats.bytes + favStats.bytes + shieldStats.bytes;
+  const yoonspaceFiles = [
+    getConfigPath(),
+    getSitePermissionsPath(),
+    path.join(getUserDataDir(), "bookmarks.json"),
+    path.join(getUserDataDir(), "history.json"),
+    path.join(getUserDataDir(), "downloads.json"),
+  ];
+  const yoonspaceDataBytes = yoonspaceFiles.reduce((acc, fp) => acc + fileSizeSafe(fp), 0);
+
+  const total = httpBytes + siteDataBytes + cookiesBytes + favStats.bytes + yoonspaceDataBytes;
 
   return {
     size_bytes: total,
     formatted_size: formatBytes(total),
     http_cache_bytes: httpBytes,
     http_cache_formatted: formatBytes(httpBytes),
-    site_data_bytes: siteDataStats.bytes,
-    site_data_formatted: formatBytes(siteDataStats.bytes),
+    site_data_bytes: siteDataBytes,
+    site_data_formatted: formatBytes(siteDataBytes),
     favicon_cache_bytes: favStats.bytes,
     favicon_cache_formatted: formatBytes(favStats.bytes),
     shield_cache_bytes: shieldStats.bytes,
@@ -661,11 +725,21 @@ export async function getCacheInfo(): Promise<CacheInfo> {
       {
         id: "site_data",
         label: "Site Storage & Service Workers",
-        description: "IndexedDB, LocalStorage, and CacheStorage",
-        size_bytes: siteDataStats.bytes,
-        formatted_size: formatBytes(siteDataStats.bytes),
-        file_count: siteDataStats.count,
-        path: path.join(userDataDir, "Local Storage"),
+        description: "IndexedDB, LocalStorage, Service Workers, and CacheStorage",
+        size_bytes: siteDataBytes,
+        formatted_size: formatBytes(siteDataBytes),
+        file_count: siteDataCount,
+        path: localStorageDir,
+        clearable: true,
+      },
+      {
+        id: "cookies",
+        label: "Cookies & Active Sessions",
+        description: "Website cookies, auth tokens, and active logins",
+        size_bytes: cookiesBytes,
+        formatted_size: formatBytes(cookiesBytes),
+        file_count: 0,
+        path: path.join(userDataDir, "Cookies"),
         clearable: true,
       },
       {
@@ -678,22 +752,45 @@ export async function getCacheInfo(): Promise<CacheInfo> {
         path: getFaviconCacheDir(),
         clearable: true,
       },
+      {
+        id: "yoonspace_data",
+        label: "YoonSpace Settings & Data",
+        description: "Settings, bookmarks, history, downloads, and site permissions",
+        size_bytes: yoonspaceDataBytes,
+        formatted_size: formatBytes(yoonspaceDataBytes),
+        file_count: yoonspaceFiles.filter((fp) => fs.existsSync(fp)).length,
+        path: getConfigDir(),
+        clearable: true,
+      },
     ],
   };
 }
 
 export async function clearBrowserCache(scope: CacheClearScope = "all"): Promise<CacheInfo> {
   const ses = session.defaultSession;
+  const userDataDir = app.getPath("userData");
   if (scope === "http_cache" || scope === "all") {
     await ses.clearCache();
+    await ses.clearCodeCaches({}).catch(() => {});
   }
   if (scope === "site_data" || scope === "all") {
     await ses.clearStorageData({
       storages: ["indexdb", "localstorage", "serviceworkers", "cachestorage"],
     });
+    // Remove leftover empty LevelDB/storage scaffolding directories so disk usage drops to 0 B
+    rmDirSafe(path.join(userDataDir, "Local Storage"));
+    rmDirSafe(path.join(userDataDir, "IndexedDB"));
+    rmDirSafe(path.join(userDataDir, "Service Worker"));
+    rmDirSafe(path.join(userDataDir, "CacheStorage"));
+  }
+  if (scope === "cookies" || scope === "all") {
+    await clearPersistentCookies();
   }
   if (scope === "favicons" || scope === "all") {
     clearFaviconCache();
+  }
+  if (scope === "yoonspace_data" || scope === "all") {
+    resetYoonSpaceAppData();
   }
   return getCacheInfo();
 }

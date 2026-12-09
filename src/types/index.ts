@@ -278,7 +278,13 @@ export interface CacheInfo {
   categories: StorageCategoryInfo[];
 }
 
-export type CacheClearScope = "http_cache" | "site_data" | "favicons" | "all";
+export type CacheClearScope =
+  | "http_cache"
+  | "site_data"
+  | "cookies"
+  | "favicons"
+  | "yoonspace_data"
+  | "all";
 
 export interface VaultStats {
   is_encrypted: boolean;

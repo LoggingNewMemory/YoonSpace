@@ -558,7 +558,7 @@ export function createSettingsPage(
         </div>
       </section>
 
-      <!-- 1. Browser Cache & Storage Section -->
+      <!-- 1. YoonSpace Cache & Storage Section -->
       <section class="flex flex-col gap-3.5">
         <div class="flex items-center justify-between gap-2.5">
           <div class="flex items-center gap-2.5">
@@ -566,7 +566,7 @@ export function createSettingsPage(
               <span class="material-symbols-outlined text-lg">hard_drive</span>
             </div>
             <div>
-              <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">Browser Cache & Storage</h2>
+              <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">YoonSpace Cache & Storage</h2>
             </div>
           </div>
 
@@ -592,7 +592,7 @@ export function createSettingsPage(
             <div class="flex items-center gap-2 min-h-[24px]">
               <div id="settings-cache-feedback" class="hidden text-xs text-[#8e8d91] flex items-center gap-1.5"></div>
               <span id="settings-cache-note" class="text-[11px] text-[#76757a]">
-                Clearing cache keeps your saved passwords, vault tokens, and cookies intact.
+                Clear All resets everything: cache, site storage, cookies, favicons, YoonSpace settings, bookmarks, and history.
               </span>
             </div>
 
@@ -602,7 +602,7 @@ export function createSettingsPage(
               class="px-4 py-2 rounded-xl bg-[#25252b] hover:bg-[#93000a]/50 text-[#ffb4ab] border border-[#383842] hover:border-[#ff5449] text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm shrink-0"
             >
               <span class="material-symbols-outlined text-base">delete_sweep</span>
-              <span id="btn-settings-clear-cache-label">Clear All Browsing Cache</span>
+              <span id="btn-settings-clear-cache-label">Clear All</span>
             </button>
           </div>
         </div>
@@ -626,44 +626,7 @@ export function createSettingsPage(
         </div>
       </section>
 
-      <!-- 3. User Data -->
-      <section class="flex flex-col gap-3.5">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
-            <span class="material-symbols-outlined text-lg">enhanced_encryption</span>
-          </div>
-          <div>
-            <h2 class="text-sm font-bold text-[#e5e2e1] uppercase tracking-wider">User Data</h2>
-          </div>
-        </div>
-
-        <div class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-          <div class="max-w-xl">
-            <div class="text-sm font-semibold text-[#e5e2e1]">Persistent Website Storage (Cookies & Sessions)</div>
-            <p class="text-xs text-[#a09e9d] mt-1 leading-relaxed">
-              Auth tokens, session state, and website cookies persist locally across browser sessions so you remain logged in across restarts.
-            </p>
-          </div>
-
-          <div class="flex items-center gap-3 shrink-0">
-            <div class="text-right">
-              <span class="text-[10px] text-[#8e8d91] uppercase tracking-wider block">Cookies Size</span>
-              <span id="vault-cookies-size" class="text-xs font-mono font-bold text-[#ffb59e]">0 B</span>
-            </div>
-            <button
-              type="button"
-              id="btn-clear-cookies"
-              class="px-3 py-1.5 rounded-xl bg-[#28282e] hover:bg-[#93000a]/40 text-[#ffb4ab] border border-[#383842] hover:border-[#ff5449] text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5"
-              title="Wipe persistent cookies database"
-            >
-              <span class="material-symbols-outlined text-sm">cookie_off</span>
-              <span>Clear Cookies</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 4. Browsing History Section -->
+      <!-- 3. Browsing History Section -->
       <section class="flex flex-col gap-3.5">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
@@ -1032,10 +995,6 @@ export function createSettingsPage(
   const cacheFeedback = container.querySelector("#settings-cache-feedback") as HTMLElement;
   const cacheNote = container.querySelector("#settings-cache-note") as HTMLElement;
   const engineListEl = container.querySelector("#settings-page-engine-list") as HTMLElement;
-
-  // User Data Elements
-  const vaultCookiesSizeEl = container.querySelector("#vault-cookies-size") as HTMLElement;
-  const btnClearCookies = container.querySelector("#btn-clear-cookies") as HTMLButtonElement;
 
   // History Settings Elements
   const historyEnabledInput = container.querySelector("#settings-history-enabled") as HTMLInputElement | null;
@@ -1565,9 +1524,9 @@ export function createSettingsPage(
   const CATEGORY_COLORS: Record<string, string> = {
     http_cache: "#f85e2a",
     site_data: "#60a5fa",
+    cookies: "#f59e0b",
     favicons: "#34d399",
-    history: "#f59e0b",
-    shield_cache: "#a78bfa",
+    yoonspace_data: "#a78bfa",
   };
 
   function renderCacheInfo(info: CacheInfo) {
@@ -1603,12 +1562,33 @@ export function createSettingsPage(
         btn.type = "button";
         btn.className =
           "px-2.5 py-1 rounded-lg bg-[#222227] hover:bg-[#93000a]/40 text-[#e2bfb4] hover:text-[#ffb4ab] border border-[#32323a] hover:border-[#ff5449] text-[11px] font-medium transition-all cursor-pointer disabled:opacity-50";
-        btn.textContent = cat.id === "http_cache" ? "Clear Cache" : cat.id === "site_data" ? "Clear Site Data" : "Clear Icons";
+        btn.textContent =
+          cat.id === "http_cache"
+            ? "Clear Cache"
+            : cat.id === "site_data"
+              ? "Clear Site Data"
+              : cat.id === "cookies"
+                ? "Clear Cookies"
+                : cat.id === "yoonspace_data"
+                  ? "Reset Data"
+                  : "Clear Icons";
         btn.disabled = cat.size_bytes === 0;
         btn.addEventListener("click", () => {
           if (
             cat.id === "site_data" &&
             !confirm("Clear all Site Data (IndexedDB, LocalStorage, Service Workers)? Offline web app state will be reset.")
+          ) {
+            return;
+          }
+          if (
+            cat.id === "cookies" &&
+            !confirm("Clear all persistent cookies? You will be logged out of active website accounts.")
+          ) {
+            return;
+          }
+          if (
+            cat.id === "yoonspace_data" &&
+            !confirm("Reset all YoonSpace settings, bookmarks, history, site permissions, and YoonShield cache to defaults?")
           ) {
             return;
           }
@@ -1640,6 +1620,15 @@ export function createSettingsPage(
   }
 
   async function handleClearCache(scope: CacheClearScope = "all", triggerBtn?: HTMLButtonElement) {
+    if (scope === "all") {
+      if (
+        !confirm(
+          "Reset everything? This will clear all cache, site storage, cookies (logging you out of all websites), favicons, YoonSpace settings, bookmarks, history, and permissions."
+        )
+      ) {
+        return;
+      }
+    }
     clearCacheBtn.disabled = true;
     if (triggerBtn) triggerBtn.disabled = true;
     if (scope === "all") {
@@ -1649,7 +1638,7 @@ export function createSettingsPage(
     cacheFeedback.classList.remove("hidden");
     cacheFeedback.innerHTML = `
       <span class="material-symbols-outlined text-sm text-[#f85e2a] animate-spin">refresh</span>
-      <span class="text-[#ffb59e]">Purging ${scope === "all" ? "all browsing cache" : scope.replace("_", " ")}...</span>
+      <span class="text-[#ffb59e]">Purging ${scope === "all" ? "all YoonSpace data & cache" : scope.replace("_", " ")}...</span>
     `;
 
     // Allow browser frame paint so spinner and text update immediately
@@ -1658,6 +1647,13 @@ export function createSettingsPage(
     try {
       const res = await ipc.clearBrowserCache(scope);
       renderCacheInfo(res);
+      if (scope === "yoonspace_data" || scope === "all") {
+        try {
+          localStorage.clear();
+        } catch {}
+        window.location.reload();
+        return;
+      }
       cacheFeedback.innerHTML = `
         <span class="material-symbols-outlined text-sm text-[#71d98d]">done_all</span>
         <span class="text-[#71d98d] font-semibold">Cleared successfully!</span>
@@ -1676,31 +1672,13 @@ export function createSettingsPage(
     } finally {
       clearCacheBtn.disabled = false;
       if (triggerBtn) triggerBtn.disabled = false;
-      clearCacheLabel.textContent = "Clear All Browsing Cache";
+      clearCacheLabel.textContent = "Clear All";
     }
   }
 
-  // Persistent Website Storage Stats
   async function refreshVault() {
-    try {
-      const stats = await ipc.getVaultStats();
-      vaultCookiesSizeEl.textContent = stats.cookies_formatted_size;
-    } catch (e) {
-      console.error("Failed to refresh user data stats:", e);
-    }
+    await refreshCacheSize();
   }
-
-  btnClearCookies.addEventListener("click", async () => {
-    if (!confirm("Are you sure you want to clear all persistent cookies? You will be logged out of active website accounts.")) {
-      return;
-    }
-    try {
-      await ipc.clearPersistentCookies();
-      await refreshVault();
-    } catch (e) {
-      console.error("Failed to clear persistent cookies:", e);
-    }
-  });
 
   clearCacheBtn.addEventListener("click", () => handleClearCache("all"));
   backBtn.addEventListener("click", onBack);
