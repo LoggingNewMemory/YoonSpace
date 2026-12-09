@@ -248,9 +248,9 @@ export function createDock(
             <button
               id="dock-btn-toggle"
               title="Expand Sidebar (Ctrl+B)"
-              class="dock-item w-11 h-6 rounded-md flex items-center justify-center text-[#707076] hover:text-[#e5e2e1] hover:bg-[#202022] transition-colors cursor-pointer shrink-0"
+              class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
             >
-              <span class="material-symbols-outlined text-[17px]">dock_to_right</span>
+              <span class="material-symbols-outlined text-[22px]">dock_to_right</span>
             </button>
           </nav>
 
@@ -312,7 +312,7 @@ export function createDock(
             <button
               id="dock-btn-toggle"
               title="Collapse Sidebar (Ctrl+B)"
-              class="w-7 h-7 rounded-lg flex items-center justify-center text-[#88888e] hover:text-[#e5e2e1] hover:bg-[#202022] transition-colors cursor-pointer"
+              class="w-7 h-7 rounded-lg flex items-center justify-center text-[#e2bfb4] hover:text-[#e5e2e1] hover:bg-[#202022] transition-colors cursor-pointer"
             >
               <span class="material-symbols-outlined text-[18px]">dock_to_left</span>
             </button>
