@@ -620,7 +620,6 @@ function createBrowserView(
         tab_id: getFullId(meta),
         icon_url: iconUrl,
         nav_gen: gen,
-        page_url: wc.getURL(),
       });
     };
     // Show the page's own icon immediately, then replace with a verified, locally-fetched data URL

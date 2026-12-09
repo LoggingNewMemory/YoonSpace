@@ -378,7 +378,7 @@ export async function resolvePageIcon(
     const discovered = (await discoverIconsFromHtml(pageUrl)).filter((u) => !list.includes(u));
     data = await tryList(discovered.concat(`${norm.origin}/apple-touch-icon.png`));
   }
-  if (data && persist && getCachedFavicon(pageUrl)?.data_url !== data) {
+  if (data && persist && !getCachedFavicon(pageUrl)) {
     saveFaviconToCache(pageUrl, data, candidates[0], undefined);
   }
   return data;
