@@ -21,7 +21,14 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import type { ExtensionItem } from "../src/types";
-import { emitToUI, ensureDir, getMainWindow, getUserDataDir } from "./state";
+import {
+  emitToUI,
+  ensureDir,
+  getChromeVersionFull,
+  getCleanChromeUa,
+  getMainWindow,
+  getUserDataDir,
+} from "./state";
 
 let chromeExtInstance: ElectronChromeExtensions | null = null;
 
@@ -375,12 +382,11 @@ export async function installWebStoreExtension(urlOrId: string): Promise<Extensi
     throw new Error("Invalid Chrome Web Store URL or extension ID");
   }
 
-  const crxUrl = `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=134.0.0.0&acceptformat=crx2,crx3&x=id%3D${extId}%26uc`;
+  const crxUrl = `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=${encodeURIComponent(getChromeVersionFull())}&acceptformat=crx2,crx3&x=id%3D${extId}%26uc`;
   const res = await fetch(crxUrl, {
     redirect: "follow",
     headers: {
-      "User-Agent":
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
+      "User-Agent": getCleanChromeUa(),
     },
   });
   if (!res.ok) {

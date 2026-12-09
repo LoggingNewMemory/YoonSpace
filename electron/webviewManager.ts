@@ -117,6 +117,22 @@ function isLiveView(v?: WebContentsView | null): v is WebContentsView {
   return Boolean(v && v.webContents && !v.webContents.isDestroyed());
 }
 
+function syncUserAgentForUrl(wc: WebContents, url?: string): void {
+  if (!url || wc.isDestroyed()) return;
+  try {
+    const desired = isGoogleAuthUrl(url) ? FIREFOX_AUTH_UA : getCleanChromeUa();
+    if (wc.getUserAgent() !== desired) {
+      wc.setUserAgent(desired);
+    }
+  } catch {}
+}
+
+function loadTabUrl(wc: WebContents, rawUrl: string): void {
+  const norm = normalizeUrl(rawUrl);
+  syncUserAgentForUrl(wc, norm);
+  void wc.loadURL(norm);
+}
+
 function setViewMeta(v: WebContentsView, tabId: string, pane: "single" | "left" | "right"): void {
   const meta: ViewMeta = { tabId, pane };
   viewMeta.set(v.webContents.id, meta);
@@ -345,6 +361,18 @@ function createBrowserView(
     return { action: "deny" };
   });
 
+  // Ensure OAuth popups (e.g. "Sign in with Google") also get consistent UA switching
+  wc.on("did-create-window", (childWin, details) => {
+    const childWc = childWin.webContents;
+    syncUserAgentForUrl(childWc, details.url);
+    childWc.on("did-start-navigation", (_ev, navUrl, _isInPlace, isMainFrame) => {
+      if (isMainFrame && navUrl) syncUserAgentForUrl(childWc, navUrl);
+    });
+    childWc.on("did-redirect-navigation", (_ev, navUrl, _isInPlace, isMainFrame) => {
+      if (isMainFrame && navUrl) syncUserAgentForUrl(childWc, navUrl);
+    });
+  });
+
   // Native right-click context menu for webviews
   wc.on("context-menu", (_ev, params) => {
     const win = getMainWindow();
@@ -473,7 +501,9 @@ function createBrowserView(
           ? entry?.zoomRight
           : entry?.zoomSingle;
     wc.setZoomFactor(targetZoom ?? initialZoom);
-    void wc.executeJavaScript(getMediaObserverScript()).catch(() => {});
+    if (!isGoogleAuthUrl(wc.getURL())) {
+      void wc.executeJavaScript(getMediaObserverScript()).catch(() => {});
+    }
 
     if (isMainFrameLoading) {
       emitToUI("webview-load-progress", {
@@ -554,9 +584,12 @@ function createBrowserView(
         emitChosenMediaState();
       }
     }
-    try {
-      wc.setUserAgent(isGoogleAuthUrl(navUrl) ? FIREFOX_AUTH_UA : getCleanChromeUa());
-    } catch {}
+    syncUserAgentForUrl(wc, navUrl);
+  });
+
+  wc.on("did-redirect-navigation", (_ev, navUrl, _isInPlace, isMainFrame) => {
+    if (!isMainFrame || !navUrl) return;
+    syncUserAgentForUrl(wc, navUrl);
   });
 
   wc.on("did-navigate", (_ev, url) => handleNav(url));
@@ -987,7 +1020,7 @@ export function spawnSingleView(
     layoutActiveViews();
     const norm = normalizeUrl(url);
     if (existing.single.webContents.getURL() !== norm) {
-      void existing.single.webContents.loadURL(norm);
+      loadTabUrl(existing.single.webContents, norm);
     }
     return;
   }
@@ -1014,7 +1047,7 @@ export function spawnSingleView(
   });
   activeTabId = tabId;
   layoutActiveViews();
-  void single.webContents.loadURL(normalizeUrl(url));
+  loadTabUrl(single.webContents, url);
 }
 
 export function spawnSplit(
@@ -1056,8 +1089,8 @@ export function spawnSplit(
   });
   activeTabId = tabId;
   layoutActiveViews();
-  void left.webContents.loadURL(normalizeUrl(leftUrl));
-  void right.webContents.loadURL(normalizeUrl(rightUrl));
+  loadTabUrl(left.webContents, leftUrl);
+  loadTabUrl(right.webContents, rightUrl);
 }
 
 export function updateSplitLayout(bounds: SplitBounds): void {
@@ -1127,7 +1160,7 @@ export function navigateSplit(pane: "left" | "right", url: string): void {
   const target = pane === "left" ? entry.left : entry.right;
   if (target) {
     selectExtensionTab(target.webContents);
-    void target.webContents.loadURL(normalizeUrl(url));
+    loadTabUrl(target.webContents, url);
   }
 }
 
@@ -1136,7 +1169,7 @@ export function navigateTab(tabId: string, url: string): void {
   if (!entry) return;
   const target = entry.single || entry.left;
   if (target) {
-    void target.webContents.loadURL(normalizeUrl(url));
+    loadTabUrl(target.webContents, url);
   }
 }
 
@@ -1312,7 +1345,7 @@ export function createPopoutWebView(url: string, isForbidden: boolean): WebConte
   const z = getDefaultZoom();
   const view = createBrowserView(`popout-${Date.now()}`, "single", z, isForbidden);
   viewMeta.delete(view.webContents.id);
-  void view.webContents.loadURL(normalizeUrl(url));
+  loadTabUrl(view.webContents, url);
   return view;
 }
 

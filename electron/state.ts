@@ -85,10 +85,17 @@ export function getResourcePath(...segments: string[]): string {
 }
 
 export const FIREFOX_AUTH_UA =
-  "Mozilla/5.0 (X11; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0";
+  "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0";
 
-let cleanChromeUa =
-  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
+export function getChromeVersionFull(): string {
+  return process.versions.chrome || "140.0.0.0";
+}
+
+export function getChromeVersionMajor(): string {
+  return getChromeVersionFull().split(".")[0] || "140";
+}
+
+let cleanChromeUa = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${getChromeVersionFull()} Safari/537.36`;
 
 export function setCleanChromeUa(ua: string): void {
   cleanChromeUa = ua;
@@ -101,7 +108,7 @@ export function getCleanChromeUa(): string {
 export function isGoogleAuthUrl(rawUrl: string): boolean {
   try {
     const u = new URL(rawUrl);
-    return /^(accounts|myaccount)\.(google|youtube)\./i.test(u.hostname);
+    return /^(accounts|myaccount|consent|gds|ogs)\.(google|youtube)\./i.test(u.hostname);
   } catch {
     return false;
   }

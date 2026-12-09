@@ -34,6 +34,7 @@ import type {
 import {
   formatBytes,
   getCacheDir,
+  getCleanChromeUa,
   getConfigDir,
   getFaviconCacheDir,
   getUserDataDir,
@@ -259,7 +260,7 @@ export async function fetchAsDataUrl(targetUrl: string): Promise<string | null> 
     const timer = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(targetUrl, {
       signal: controller.signal,
-      headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/134.0.0.0 Safari/537.36" },
+      headers: { "User-Agent": getCleanChromeUa() },
     });
     clearTimeout(timer);
     if (!res.ok) return null;

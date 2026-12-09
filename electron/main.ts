@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { app, BaseWindow, ipcMain, protocol, session, WebContentsView } from "electron";
+import { app, BaseWindow, ipcMain, protocol, session, webContents, WebContentsView } from "electron";
 import * as fs from "fs";
 import * as path from "path";
 import type {
@@ -85,6 +85,8 @@ import {
 import {
   emitToUI,
   FIREFOX_AUTH_UA,
+  getChromeVersionFull,
+  getChromeVersionMajor,
   getMainWindow,
   getResourcePath,
   getUIView,
@@ -178,6 +180,13 @@ app.commandLine.appendSwitch("enable-zero-copy");
 app.commandLine.appendSwitch("disable-blink-features", "AutomationControlled");
 app.commandLine.appendSwitch("disable-features", "WaylandWpColorManager,WaylandColorManagement");
 
+// Strip Electron/yoonspace tokens as early as possible before any session or worker starts
+if (app.userAgentFallback) {
+  app.userAgentFallback = app.userAgentFallback
+    .replace(/\s*yoonspace\/[^\s]+/gi, "")
+    .replace(/\s*Electron\/[^\s]+/gi, "");
+}
+
 function extractExternalUrl(argv: string[]): string | null {
   return argv.find((a) => /^(https?:\/\/|file:\/\/)/i.test(a)) ?? null;
 }
@@ -233,8 +242,16 @@ function applyUiScale(scalePct?: number): void {
 let forbiddenModeActive = false;
 let forbiddenSessionInitialized = false;
 let cachedCleanUa = "";
-let cachedChromeMajor = "134";
-let cachedChromeFull = "134.0.0.0";
+let cachedChromeMajor = getChromeVersionMajor();
+let cachedChromeFull = getChromeVersionFull();
+
+function sanitizeSecChUaHeader(raw: string, targetVersion: string): string {
+  // Preserve Chromium's real GREASE brand/version so HTTP headers match JS navigator.userAgentData 1:1
+  return raw.replace(
+    /"[^"]*(?:electron|yoonspace)[^"]*"\s*;\s*v="[^"]*"/gi,
+    `"Google Chrome";v="${targetVersion}"`
+  );
+}
 
 function configureSessionHeaders(
   ses: Electron.Session,
@@ -247,46 +264,68 @@ function configureSessionHeaders(
   ses.webRequest.onBeforeSendHeaders({ urls: ["*://*/*"] }, (details, callback) => {
     const headers = { ...details.requestHeaders };
 
-    if (isForbidden) {
-      delete headers["X-Client-Data"];
-      const refHeaderKey = Object.keys(headers).find((k) => k.toLowerCase() === "referer");
-      if (refHeaderKey && headers[refHeaderKey]) {
-        try {
-          const refUrl = new URL(headers[refHeaderKey]);
-          const reqUrl = new URL(details.url);
-          if (refUrl.origin !== reqUrl.origin) {
-            headers[refHeaderKey] = `${refUrl.origin}/`;
-          }
-        } catch {
-          delete headers[refHeaderKey];
+    let tabUrl = "";
+    if (typeof details.webContentsId === "number") {
+      try {
+        const wc = webContents.fromId(details.webContentsId);
+        if (wc && !wc.isDestroyed()) {
+          tabUrl = wc.getURL();
         }
-      }
+      } catch {}
     }
 
     const isGoogleAuth =
       isGoogleAuthUrl(details.url) ||
-      Boolean(details.referrer && isGoogleAuthUrl(details.referrer));
+      Boolean(details.referrer && isGoogleAuthUrl(details.referrer)) ||
+      Boolean(tabUrl && isGoogleAuthUrl(tabUrl));
+
+    if (isForbidden) {
+      delete headers["X-Client-Data"];
+      // Keep Referer intact on Google Auth flows so cross-domain OAuth redirects don't fail CSRF checks
+      if (!isGoogleAuth) {
+        const refHeaderKey = Object.keys(headers).find((k) => k.toLowerCase() === "referer");
+        if (refHeaderKey && headers[refHeaderKey]) {
+          try {
+            const refUrl = new URL(headers[refHeaderKey]);
+            const reqUrl = new URL(details.url);
+            if (refUrl.origin !== reqUrl.origin) {
+              headers[refHeaderKey] = `${refUrl.origin}/`;
+            }
+          } catch {
+            delete headers[refHeaderKey];
+          }
+        }
+      }
+    }
+
+    const uaKey = Object.keys(headers).find((k) => k.toLowerCase() === "user-agent") ?? "User-Agent";
 
     if (isGoogleAuth) {
-      headers["User-Agent"] = FIREFOX_AUTH_UA;
-      delete headers["Sec-CH-UA"];
-      delete headers["Sec-CH-UA-Mobile"];
-      delete headers["Sec-CH-UA-Platform"];
-      delete headers["Sec-CH-UA-Full-Version-List"];
+      headers[uaKey] = FIREFOX_AUTH_UA;
+      for (const key of Object.keys(headers)) {
+        const lower = key.toLowerCase();
+        if (lower.startsWith("sec-ch-ua") || lower === "x-client-data") {
+          delete headers[key];
+        }
+      }
       callback({ requestHeaders: headers });
       return;
     }
 
-    if (headers["User-Agent"]) {
-      headers["User-Agent"] = headers["User-Agent"]
+    if (headers[uaKey]) {
+      headers[uaKey] = headers[uaKey]
         .replace(/\s*yoonspace\/[^\s]+/gi, "")
         .replace(/\s*Electron\/[^\s]+/gi, "");
     }
-    if (headers["Sec-CH-UA"]) {
-      headers["Sec-CH-UA"] = `"Chromium";v="${chromeMajor}", "Google Chrome";v="${chromeMajor}", "Not:A-Brand";v="24"`;
+    const chUaKey = Object.keys(headers).find((k) => k.toLowerCase() === "sec-ch-ua");
+    if (chUaKey && headers[chUaKey]) {
+      headers[chUaKey] = sanitizeSecChUaHeader(headers[chUaKey], chromeMajor);
     }
-    if (headers["Sec-CH-UA-Full-Version-List"]) {
-      headers["Sec-CH-UA-Full-Version-List"] = `"Chromium";v="${chromeFull}", "Google Chrome";v="${chromeFull}", "Not:A-Brand";v="24.0.0.0"`;
+    const chFullKey = Object.keys(headers).find(
+      (k) => k.toLowerCase() === "sec-ch-ua-full-version-list"
+    );
+    if (chFullKey && headers[chFullKey]) {
+      headers[chFullKey] = sanitizeSecChUaHeader(headers[chFullKey], chromeFull);
     }
     callback({ requestHeaders: headers });
   });
@@ -789,8 +828,8 @@ app.whenReady().then(async () => {
   // Strip Electron/yoonspace tokens so sites like WhatsApp Web & Google Sign-In recognize Chromium as standard Chrome
   const rawUa = session.defaultSession.getUserAgent();
   const chromeMatch = rawUa.match(/Chrome\/(\d+)\.[\d.]+/);
-  const chromeMajor = chromeMatch ? chromeMatch[1] : "134";
-  const chromeFull = chromeMatch ? chromeMatch[0].replace("Chrome/", "") : "134.0.0.0";
+  const chromeMajor = chromeMatch ? chromeMatch[1] : getChromeVersionMajor();
+  const chromeFull = chromeMatch ? chromeMatch[0].replace("Chrome/", "") : getChromeVersionFull();
   const cleanUa = rawUa
     .replace(/\s*yoonspace\/[^\s]+/gi, "")
     .replace(/\s*Electron\/[^\s]+/gi, "");

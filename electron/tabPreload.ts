@@ -16,36 +16,50 @@
 
 import { ipcRenderer, webFrame } from "electron";
 
-// Fingerprinting Protection (Farbling)
-try {
-  void webFrame.executeJavaScript(`(() => {
-    if (window.__yoonFarbled) return;
-    window.__yoonFarbled = true;
-    const seed = Math.floor(Math.random() * 2147483647) || 1337;
-    const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
-    CanvasRenderingContext2D.prototype.getImageData = function(sx, sy, sw, sh) {
-      const data = origGetImageData.apply(this, arguments);
-      if (data && data.data && data.data.length > 4) {
-        data.data[0] = (data.data[0] ^ (seed & 1)) & 255;
-      }
-      return data;
-    };
-    const origGetChannelData = AudioBuffer.prototype.getChannelData;
-    AudioBuffer.prototype.getChannelData = function() {
-      const ch = origGetChannelData.apply(this, arguments);
-      if (ch && ch.length > 0) {
-        ch[0] = ch[0] + ((seed % 7) - 3) * 1e-7;
-      }
-      return ch;
-    };
-    try {
-      Object.defineProperty(navigator, "hardwareConcurrency", {
-        get: () => (seed % 2 === 0 ? 4 : 8),
-        configurable: true,
-      });
-    } catch {}
-  })();`);
-} catch {}
+const pageUrl = location.href;
+const isHttpPage = pageUrl.startsWith("http://") || pageUrl.startsWith("https://");
+const isGoogleAuthHost =
+  isHttpPage &&
+  /^(accounts|myaccount|consent|gds|ogs)\.(google|youtube)\./i.test(location.hostname);
+const isAuthFlowPage =
+  isGoogleAuthHost ||
+  (isHttpPage &&
+    (/^(login|auth|oauth|sso|accounts|signin)\./i.test(location.hostname) ||
+      /\/(oauth2?|signin|login\/oauth|auth\/login)/i.test(location.pathname)));
+
+// Fingerprinting Protection (Farbling) — disabled on auth/OAuth pages so
+// anti-bot checks (e.g. Google BotGuard) do not flag tampered native prototypes.
+if (!isAuthFlowPage) {
+  try {
+    void webFrame.executeJavaScript(`(() => {
+      if (window.__yoonFarbled) return;
+      window.__yoonFarbled = true;
+      const seed = Math.floor(Math.random() * 2147483647) || 1337;
+      const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+      CanvasRenderingContext2D.prototype.getImageData = function(sx, sy, sw, sh) {
+        const data = origGetImageData.apply(this, arguments);
+        if (data && data.data && data.data.length > 4) {
+          data.data[0] = (data.data[0] ^ (seed & 1)) & 255;
+        }
+        return data;
+      };
+      const origGetChannelData = AudioBuffer.prototype.getChannelData;
+      AudioBuffer.prototype.getChannelData = function() {
+        const ch = origGetChannelData.apply(this, arguments);
+        if (ch && ch.length > 0) {
+          ch[0] = ch[0] + ((seed % 7) - 3) * 1e-7;
+        }
+        return ch;
+      };
+      try {
+        Object.defineProperty(navigator, "hardwareConcurrency", {
+          get: () => (seed % 2 === 0 ? 4 : 8),
+          configurable: true,
+        });
+      } catch {}
+    })();`);
+  } catch {}
+}
 
 interface ShieldCosmeticsSync {
   enabled: boolean;
@@ -107,22 +121,37 @@ window.addEventListener("message", (event) => {
   }
 });
 
-const pageUrl = location.href;
-if (pageUrl.startsWith("http://") || pageUrl.startsWith("https://")) {
-  // Ensure navigator.userAgentData never leaks "Electron" or "yoonspace" to auth providers (e.g. Google Sign-In)
-  if (window === window.top) {
+if (isHttpPage) {
+  // Ensure navigator.userAgentData never leaks "Electron" or "yoonspace" to auth providers (e.g. Google Sign-In).
+  // Patch Navigator.prototype (never own properties on navigator) and avoid polluting window with custom globals.
+  if (isGoogleAuthHost || window === window.top) {
     const uaCompatScript = `(() => {
-    if (window.__YOONSPACE_UA_COMPAT__) return;
-    window.__YOONSPACE_UA_COMPAT__ = true;
+    const guard = Symbol.for("__ys_ua_compat__");
+    if (window[guard]) return;
     try {
-      if (/^(accounts|myaccount)\.(google|youtube)\./i.test(location.hostname)) {
-        const ffUa = "Mozilla/5.0 (X11; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0";
-        Object.defineProperty(navigator, "userAgent", { get: () => ffUa, configurable: true });
-        Object.defineProperty(navigator, "userAgentData", { get: () => undefined, configurable: true });
+      Object.defineProperty(window, guard, { value: true, enumerable: false, configurable: false });
+    } catch (_) {}
+    try {
+      const navProto = Object.getPrototypeOf(navigator);
+      if (/^(accounts|myaccount|consent|gds|ogs)\\.(google|youtube)\\./i.test(location.hostname)) {
+        const ffUa = "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0";
+        if (navProto) {
+          if (!navigator.userAgent.includes("Firefox/")) {
+            Object.defineProperty(navProto, "userAgent", { get: () => ffUa, configurable: true });
+          }
+          Object.defineProperty(navProto, "appVersion", { get: () => "5.0 (X11)", configurable: true });
+          Object.defineProperty(navProto, "vendor", { get: () => "", configurable: true });
+          Object.defineProperty(navProto, "userAgentData", { get: () => undefined, configurable: true });
+        }
+        try {
+          if ("chrome" in window) {
+            Object.defineProperty(window, "chrome", { get: () => undefined, configurable: true });
+          }
+        } catch (_) {}
         return;
       }
       const uad = navigator.userAgentData;
-      if (uad && Array.isArray(uad.brands)) {
+      if (uad && Array.isArray(uad.brands) && navProto) {
         const cleanBrands = uad.brands.map((b) =>
           /electron|yoonspace/i.test(b.brand) ? { brand: "Google Chrome", version: b.version } : b
         );
@@ -148,14 +177,25 @@ if (pageUrl.startsWith("http://") || pageUrl.startsWith("https://")) {
           },
           toJSON: () => ({ brands: cleanBrands, mobile: Boolean(uad.mobile), platform: uad.platform || "Linux" })
         };
-        Object.defineProperty(navigator, "userAgentData", { get: () => patched, configurable: true });
+        Object.defineProperty(navProto, "userAgentData", { get: () => patched, configurable: true });
       }
     } catch (_) {}
   })();`;
     void webFrame.executeJavaScript(uaCompatScript).catch(() => {});
   }
 
-  const shield = getShieldCosmeticsSync(pageUrl);
+  const shield = isGoogleAuthHost
+    ? {
+        enabled: false,
+        aggressiveSandbox: false,
+        hideSelectors: [],
+        forceHideSelectors: [],
+        proceduralActions: [],
+        exceptions: [],
+        injectedScript: "",
+        generichide: false,
+      }
+    : getShieldCosmeticsSync(pageUrl);
 
   if (shield.enabled) {
     // 1. Inject Brave adblock-rust scriptlets with Brave's scriptletGlobals wrapper

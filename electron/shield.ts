@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { net, session } from "electron";
+import { net, session, webContents } from "electron";
 import * as fs from "fs";
 import * as path from "path";
 import type {
@@ -1023,12 +1023,23 @@ export function attachShieldToSession(ses: Electron.Session): void {
       return;
     }
 
-    // Never block local dev / localhost, Google auth, or subrequests on active OAuth/SSO login pages
+    let tabUrl = "";
+    if (typeof details.webContentsId === "number") {
+      try {
+        const wc = webContents.fromId(details.webContentsId);
+        if (wc && !wc.isDestroyed()) {
+          tabUrl = wc.getURL();
+        }
+      } catch {}
+    }
+
+    // Never block local dev / localhost, Google auth, or subrequests (including no-referrer) on active OAuth/SSO login pages
     if (
       reqUrl.startsWith("http://127.0.0.1") ||
       reqUrl.startsWith("http://localhost") ||
       isGoogleAuthUrl(reqUrl) ||
-      (details.referrer && isAuthFlowUrl(details.referrer))
+      Boolean(details.referrer && isAuthFlowUrl(details.referrer)) ||
+      Boolean(tabUrl && isAuthFlowUrl(tabUrl))
     ) {
       callback({ cancel: false });
       return;
