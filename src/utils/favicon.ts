@@ -190,10 +190,7 @@ export function getFaviconUrl(rawUrl?: string): string {
   try {
     const urlStr = normalizeUrlForCache(rawUrl);
     const u = new URL(urlStr);
-    if (isLocalHost(u.hostname)) {
-      return `${u.origin}/favicon.ico`;
-    }
-    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(u.hostname)}&sz=64`;
+    return `${u.origin}/favicon.ico`;
   } catch {
     return "";
   }

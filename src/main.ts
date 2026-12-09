@@ -500,6 +500,7 @@ async function handleSearch(query: string, engineId: string, forceNewTab = false
     const combined = `${activeTab.leftTitle || "Left"} | ${activeTab.rightTitle || "Right"}`;
     activeTab.title = combined;
     dock.updateTabTitle(activeTab.id, combined, activeTab.leftTitle, activeTab.rightTitle);
+    dock.updateTabUrl(activeTab.id, targetUrl, pane);
     webBar.startProgress(pane);
     titlebar?.setLoading?.(true);
     setOmnibarText(targetUrl);
@@ -1909,14 +1910,17 @@ async function init() {
   });
 
   // 5c. Live tab favicon updates directly from native WebViews
-  ipc.listen<{ tab_id?: string; icon_url?: string }>("webview-favicon-updated", (event) => {
-    const { tab_id, icon_url } = event.payload || {};
-    if (!tab_id || !icon_url) return;
-    const paneMatch = tab_id.match(/_(left|right)$/);
-    const pane = paneMatch ? (paneMatch[1] as "left" | "right") : undefined;
-    const rootTabId = tab_id.replace(/_(left|right)$/, "");
-    dock.setTabIcon?.(rootTabId, icon_url, pane);
-  });
+  ipc.listen<{ tab_id?: string; icon_url?: string | null; nav_gen?: number }>(
+    "webview-favicon-updated",
+    (event) => {
+      const { tab_id, icon_url, nav_gen } = event.payload || {};
+      if (!tab_id) return;
+      const paneMatch = tab_id.match(/_(left|right)$/);
+      const pane = paneMatch ? (paneMatch[1] as "left" | "right") : undefined;
+      const rootTabId = tab_id.replace(/_(left|right)$/, "");
+      dock.setTabIcon?.(rootTabId, icon_url ?? null, pane, nav_gen);
+    }
+  );
 
   onFaviconCached(() => {
     dock.refreshIcons();

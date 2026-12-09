@@ -86,8 +86,22 @@ const tabs = new Map<string, TabEntry>();
 const splitRatios = new Map<string, number>();
 const viewMeta = new Map<number, ViewMeta>();
 const mediaStateByView = new Map<string, { rootTabId: string; state: MediaState }>();
+const faviconStateByWc = new Map<number, { iconUrl: string; navGen: number }>();
 let lastEmittedMediaTabId: string | null = null;
 let activeTabId: string | null = null;
+
+function reemitCachedFaviconForView(view?: WebContentsView): void {
+  if (!view || !isLiveView(view)) return;
+  const wcId = view.webContents.id;
+  const meta = viewMeta.get(wcId);
+  const state = faviconStateByWc.get(wcId);
+  if (!meta || !state) return;
+  emitToUI("webview-favicon-updated", {
+    tab_id: getFullId(meta),
+    icon_url: state.iconUrl,
+    nav_gen: state.navGen,
+  });
+}
 let lastMediaTabId: string | null = null;
 let splitDividerView: WebContentsView | null = null;
 let htmlFullscreenView: WebContentsView | null = null;
@@ -437,6 +451,7 @@ function createBrowserView(
   });
 
   let isMainFrameLoading = false;
+  let navGeneration = 0;
 
   wc.on("dom-ready", () => {
     if (!isMainFrameLoading) return;
@@ -519,9 +534,16 @@ function createBrowserView(
   wc.on("did-start-navigation", (_ev, navUrl, isInPlace, isMainFrame) => {
     if (!isMainFrame || !navUrl) return;
     if (!isInPlace) {
+      navGeneration += 1;
+      faviconStateByWc.delete(wcId);
       const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
       if (navUrl !== "about:blank") {
         isMainFrameLoading = true;
+        emitToUI("webview-favicon-updated", {
+          tab_id: getFullId(meta),
+          icon_url: null,
+          nav_gen: navGeneration,
+        });
         emitToUI("webview-load-progress", {
           tab_id: getFullId(meta),
           progress: 0.15,
@@ -546,7 +568,12 @@ function createBrowserView(
     const iconUrl = favicons?.[0];
     if (!iconUrl) return;
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
-    emitToUI("webview-favicon-updated", { tab_id: getFullId(meta), icon_url: iconUrl });
+    faviconStateByWc.set(wcId, { iconUrl, navGen: navGeneration });
+    emitToUI("webview-favicon-updated", {
+      tab_id: getFullId(meta),
+      icon_url: iconUrl,
+      nav_gen: navGeneration,
+    });
   });
 
   wc.on("found-in-page", (_ev, result) => {
@@ -646,6 +673,7 @@ function createBrowserView(
       untrackExtensionTab(wc);
     } catch {}
     viewMeta.delete(wcId);
+    faviconStateByWc.delete(wcId);
     unregisterShieldWebContents(wcId);
   });
 
@@ -1225,6 +1253,8 @@ export function minimizeSplitPane(
   activeTabId = tabId;
   detachAllViews();
   layoutActiveViews();
+  reemitCachedFaviconForView(minView);
+  reemitCachedFaviconForView(keepView);
   return true;
 }
 
@@ -1319,6 +1349,8 @@ export function mergeTabsToSplit(
   activeTabId = activeId;
   detachAllViews();
   layoutActiveViews();
+  reemitCachedFaviconForView(leftView);
+  reemitCachedFaviconForView(rightView);
   return true;
 }
 

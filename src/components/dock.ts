@@ -15,7 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { MinimizedTab } from "../types";
-import { getCachedFaviconSync, getFaviconUrl, getFallbackIcon, markFaviconFailed } from "../utils/favicon";
+import { getFallbackIcon } from "../utils/favicon";
 import { escapeHtml } from "../utils/html";
 
 export interface DockController {
@@ -29,7 +29,12 @@ export interface DockController {
   updateTabTitle: (tabId: string, title: string, leftTitle?: string, rightTitle?: string) => void;
   updateTabUrl: (tabId: string, url: string, pane?: "left" | "right") => void;
   updateTabIcon: (tabId: string) => void;
-  setTabIcon: (tabId: string, dataUrl: string, pane?: "left" | "right") => void;
+  setTabIcon: (
+    tabId: string,
+    dataUrl: string | null,
+    pane?: "left" | "right",
+    navGen?: number
+  ) => void;
   setActiveTabId: (activeTabId: string | null) => void;
   getActiveTabId: () => string | null;
   getTabs: () => MinimizedTab[];
@@ -44,7 +49,7 @@ export interface DockController {
 }
 
 function renderSingleIcon(tab: MinimizedTab, liveIcon?: string): string {
-  const favicon = liveIcon || getFaviconUrl(tab.url);
+  const favicon = liveIcon || "";
   const fallback = tab.icon || getFallbackIcon(tab.url, tab.title);
   return `
     <div class="site-icon-box pointer-events-none w-6 h-6 rounded-md flex items-center justify-center overflow-hidden shrink-0 bg-[#252528]/80 select-none" data-favicon-url="${escapeHtml(tab.url || "")}" data-tab-icon-key="${escapeHtml(tab.id)}" data-icon-size="w-[18px] h-[18px] object-contain rounded-sm">
@@ -63,8 +68,8 @@ function renderSingleIcon(tab: MinimizedTab, liveIcon?: string): string {
 }
 
 function renderSplitIcons(tab: MinimizedTab, leftLiveIcon?: string, rightLiveIcon?: string): string {
-  const leftFavicon = leftLiveIcon || getFaviconUrl(tab.leftUrl);
-  const rightFavicon = rightLiveIcon || getFaviconUrl(tab.rightUrl);
+  const leftFavicon = leftLiveIcon || "";
+  const rightFavicon = rightLiveIcon || "";
   const leftFallback = tab.leftIcon || getFallbackIcon(tab.leftUrl, tab.leftTitle || tab.title);
   const rightFallback = tab.rightIcon || getFallbackIcon(tab.rightUrl, tab.rightTitle || tab.title);
 
@@ -128,6 +133,7 @@ export function createDock(
 
   const tabsMap = new Map<string, MinimizedTab>();
   const liveTabFavicons = new Map<string, string>();
+  const tabNavGenerations = new Map<string, number>();
   let currentActiveTabId: string | null = null;
   let isExpanded = false;
   let isMediaActiveState = false;
@@ -774,8 +780,6 @@ export function createDock(
         return;
       }
       const box = target.closest<HTMLElement>(".site-icon-box");
-      const rawUrl = box?.getAttribute("data-favicon-url") || target.src;
-      markFaviconFailed(rawUrl);
       target.style.display = "none";
       const fallback = box?.querySelector<HTMLElement>(".site-fallback-icon");
       if (fallback) fallback.style.display = "flex";
@@ -806,6 +810,9 @@ export function createDock(
     liveTabFavicons.delete(tabId);
     liveTabFavicons.delete(`${tabId}_left`);
     liveTabFavicons.delete(`${tabId}_right`);
+    tabNavGenerations.delete(tabId);
+    tabNavGenerations.delete(`${tabId}_left`);
+    tabNavGenerations.delete(`${tabId}_right`);
     if (currentActiveTabId === tabId) {
       currentActiveTabId = null;
     }
@@ -851,8 +858,27 @@ export function createDock(
     }
   };
 
-  const setTabIcon = (tabId: string, dataUrl: string, pane?: "left" | "right") => {
+  const setTabIcon = (
+    tabId: string,
+    dataUrl: string | null,
+    pane?: "left" | "right",
+    navGen?: number
+  ) => {
     const key = pane ? `${tabId}_${pane}` : tabId;
+    if (typeof navGen === "number") {
+      const lastGen = tabNavGenerations.get(key) ?? -1;
+      if (navGen < lastGen) return;
+      tabNavGenerations.set(key, navGen);
+    }
+
+    if (!dataUrl) {
+      if (liveTabFavicons.delete(key)) {
+        updateTabIcon(tabId);
+      }
+      return;
+    }
+
+    if (liveTabFavicons.get(key) === dataUrl) return;
     liveTabFavicons.set(key, dataUrl);
     updateTabIcon(tabId);
   };
@@ -861,7 +887,6 @@ export function createDock(
     const tab = tabsMap.get(tabId);
     if (!tab) return;
 
-    const oldUrl = pane === "left" ? tab.leftUrl : pane === "right" ? tab.rightUrl : tab.url;
     if (pane === "left") {
       tab.leftUrl = url;
     } else if (pane === "right") {
@@ -870,9 +895,11 @@ export function createDock(
       tab.url = url;
     }
 
-    if (oldUrl !== url) {
-      liveTabFavicons.delete(pane ? `${tabId}_${pane}` : tabId);
-      updateTabIcon(tabId);
+    const key = pane ? `${tabId}_${pane}` : tabId;
+    const wrapper = aside.querySelector(`[data-tab-id="${tabId}"]`);
+    const box = wrapper?.querySelector<HTMLElement>(`.site-icon-box[data-tab-icon-key="${key}"]`);
+    if (box) {
+      box.setAttribute("data-favicon-url", url);
     }
   };
 
@@ -972,6 +999,7 @@ export function createDock(
     replaceTabs: (nextTabs: MinimizedTab[], activeId: string | null = null) => {
       tabsMap.clear();
       liveTabFavicons.clear();
+      tabNavGenerations.clear();
       for (const t of nextTabs) {
         tabsMap.set(t.id, t);
       }
@@ -999,53 +1027,10 @@ export function createDock(
       updatePerformanceButtonUI();
     },
     refreshIcons: () => {
-      // First, ensure all tab icon boxes have up-to-date data-favicon-url from tabsMap
+      // Live tab icons are driven exclusively by WebContents favicon events
+      // via setTabIcon so cached origin icons never overwrite a tab mid-navigation.
       tabsMap.forEach((tab) => {
-        const wrapper = aside.querySelector(`[data-tab-id="${tab.id}"]`);
-        if (!wrapper) return;
-        if (tab.isSplit) {
-          const boxes = wrapper.querySelectorAll<HTMLElement>(".site-icon-box");
-          const leftBox = boxes[0];
-          const rightBox = boxes[1];
-          if (
-            (leftBox && leftBox.getAttribute("data-favicon-url") !== (tab.leftUrl || "")) ||
-            (rightBox && rightBox.getAttribute("data-favicon-url") !== (tab.rightUrl || ""))
-          ) {
-            updateTabIcon(tab.id);
-          }
-        } else {
-          const box = wrapper.querySelector<HTMLElement>(".site-icon-box");
-          if (box && box.getAttribute("data-favicon-url") !== (tab.url || "")) {
-            updateTabIcon(tab.id);
-          }
-        }
-      });
-
-      aside.querySelectorAll<HTMLElement>(".site-icon-box[data-favicon-url]").forEach((box) => {
-        const url = box.getAttribute("data-favicon-url");
-        if (!url) return;
-        const tabIconKey = box.getAttribute("data-tab-icon-key");
-        const cached = (tabIconKey && liveTabFavicons.get(tabIconKey)) || getCachedFaviconSync(url);
-        if (!cached) return;
-        let img = box.querySelector<HTMLImageElement>("img.site-favicon-img");
-        const fallback = box.querySelector<HTMLElement>(".site-fallback-icon");
-        if (!img) {
-          img = document.createElement("img");
-          const sizeClasses = box.getAttribute("data-icon-size") || "w-[18px] h-[18px] object-contain rounded-sm";
-          img.className = `site-favicon-img pointer-events-none select-none ${sizeClasses}`;
-          img.alt = "";
-          img.draggable = false;
-          img.onerror = () => {
-            img!.style.display = "none";
-            if (fallback) fallback.style.display = "flex";
-          };
-          box.insertBefore(img, box.firstChild);
-        }
-        if (img.getAttribute("src") !== cached || img.style.display === "none") {
-          img.src = cached;
-          img.style.display = "block";
-          if (fallback) fallback.style.display = "none";
-        }
+        updateTabIcon(tab.id);
       });
     },
   };

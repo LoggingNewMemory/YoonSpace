@@ -202,7 +202,8 @@ export async function getSearchSuggestions(query: string, engineId: string): Pro
 function normalizeSiteOrigin(rawUrl: string): { origin: string; host: string } | null {
   try {
     const u = new URL(rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`);
-    return { origin: u.origin, host: u.hostname };
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    return { origin: `${u.protocol}//${u.host.toLowerCase()}`, host: u.hostname.toLowerCase() };
   } catch {
     return null;
   }
@@ -292,7 +293,6 @@ export async function resolveSiteLogo(
     candidateIconUrl,
     `${norm.origin}/favicon.ico`,
     `${norm.origin}/apple-touch-icon.png`,
-    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(norm.host)}&sz=64`,
   ].filter((c): c is string => Boolean(c));
 
   for (const cand of candidates) {
