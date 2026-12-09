@@ -36,10 +36,9 @@ import {
 } from "./shield";
 import {
   emitToUI,
-  FIREFOX_AUTH_UA,
-  getCleanChromeUa,
   getMainWindow,
   getUIView,
+  isAuthFlowUrl,
   isGoogleAuthUrl,
 } from "./state";
 import {
@@ -117,19 +116,8 @@ function isLiveView(v?: WebContentsView | null): v is WebContentsView {
   return Boolean(v && v.webContents && !v.webContents.isDestroyed());
 }
 
-function syncUserAgentForUrl(wc: WebContents, url?: string): void {
-  if (!url || wc.isDestroyed()) return;
-  try {
-    const desired = isGoogleAuthUrl(url) ? FIREFOX_AUTH_UA : getCleanChromeUa();
-    if (wc.getUserAgent() !== desired) {
-      wc.setUserAgent(desired);
-    }
-  } catch {}
-}
-
 function loadTabUrl(wc: WebContents, rawUrl: string): void {
   const norm = normalizeUrl(rawUrl);
-  syncUserAgentForUrl(wc, norm);
   void wc.loadURL(norm);
 }
 
@@ -323,15 +311,18 @@ function createBrowserView(
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
     const fullId = getFullId(meta);
 
-    if (url && /^https?:\/\//i.test(url)) {
-      if (isAggressiveSandboxEnabled() || checkShieldUrl(url)) {
+    if (url && /^https?:\/\//i.test(url) && !isAuthFlowUrl(url)) {
+      if (isAggressiveSandboxEnabled() || checkShieldUrl(url, wc.getURL(), "document")) {
         recordShieldBlock(fullId, url);
         return { action: "deny" };
       }
     }
 
+    const isBlankWindowOpen = !url || url === "about:blank";
     const isPopup =
-      disposition === "new-window" || /\b(width|height|left|top)=/i.test(features || "");
+      disposition === "new-window" ||
+      /\b(width|height|left|top)=/i.test(features || "") ||
+      isBlankWindowOpen;
     if (isPopup) {
       return {
         action: "allow",
@@ -359,18 +350,6 @@ function createBrowserView(
       });
     }
     return { action: "deny" };
-  });
-
-  // Ensure OAuth popups (e.g. "Sign in with Google") also get consistent UA switching
-  wc.on("did-create-window", (childWin, details) => {
-    const childWc = childWin.webContents;
-    syncUserAgentForUrl(childWc, details.url);
-    childWc.on("did-start-navigation", (_ev, navUrl, _isInPlace, isMainFrame) => {
-      if (isMainFrame && navUrl) syncUserAgentForUrl(childWc, navUrl);
-    });
-    childWc.on("did-redirect-navigation", (_ev, navUrl, _isInPlace, isMainFrame) => {
-      if (isMainFrame && navUrl) syncUserAgentForUrl(childWc, navUrl);
-    });
   });
 
   // Native right-click context menu for webviews
@@ -584,12 +563,6 @@ function createBrowserView(
         emitChosenMediaState();
       }
     }
-    syncUserAgentForUrl(wc, navUrl);
-  });
-
-  wc.on("did-redirect-navigation", (_ev, navUrl, _isInPlace, isMainFrame) => {
-    if (!isMainFrame || !navUrl) return;
-    syncUserAgentForUrl(wc, navUrl);
   });
 
   wc.on("did-navigate", (_ev, url) => handleNav(url));

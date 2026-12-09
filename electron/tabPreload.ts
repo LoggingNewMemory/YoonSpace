@@ -20,7 +20,7 @@ const pageUrl = location.href;
 const isHttpPage = pageUrl.startsWith("http://") || pageUrl.startsWith("https://");
 const isGoogleAuthHost =
   isHttpPage &&
-  /^(accounts|myaccount|consent|gds|ogs)\.(google|youtube)\./i.test(location.hostname);
+  /^(accounts|myaccount|consent|gds)\.(google|youtube)\./i.test(location.hostname);
 const isAuthFlowPage =
   isGoogleAuthHost ||
   (isHttpPage &&
@@ -133,7 +133,7 @@ if (isHttpPage) {
     } catch (_) {}
     try {
       const navProto = Object.getPrototypeOf(navigator);
-      if (/^(accounts|myaccount|consent|gds|ogs)\\.(google|youtube)\\./i.test(location.hostname)) {
+      if (/^(accounts|myaccount|consent|gds)\\.(google|youtube)\\./i.test(location.hostname)) {
         const ffUa = "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0";
         if (navProto) {
           if (!navigator.userAgent.includes("Firefox/")) {

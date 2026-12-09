@@ -108,7 +108,7 @@ export function getCleanChromeUa(): string {
 export function isGoogleAuthUrl(rawUrl: string): boolean {
   try {
     const u = new URL(rawUrl);
-    return /^(accounts|myaccount|consent|gds|ogs)\.(google|youtube)\./i.test(u.hostname);
+    return /^(accounts|myaccount|consent|gds)\.(google|youtube)\./i.test(u.hostname);
   } catch {
     return false;
   }
