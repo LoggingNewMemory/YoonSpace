@@ -411,6 +411,9 @@ function registerIpcHandlers(): void {
     handleMediaState(event.sender.id, state);
   });
   ipcMain.on("yoonspace:omnibar-action", (_event, payload) => {
+    if (payload && (payload as { type?: string }).type === "remove") {
+      getUIView()?.webContents.focus();
+    }
     emitToUI("omnibar-popup-action", payload);
   });
   handleCmd("update_omnibar_popup", ({ payload }) =>
@@ -755,7 +758,6 @@ function createMainWindow(): void {
     closeSitePermissionsPopover();
   });
   win.on("blur", hideOmnibarPopup);
-  uiView.webContents.on("blur", hideOmnibarPopup);
   win.on("maximize", syncUiBounds);
   win.on("unmaximize", syncUiBounds);
   win.on("enter-full-screen", () => {

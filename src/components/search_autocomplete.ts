@@ -102,6 +102,7 @@ export function attachSearchAutocomplete(
   let lastKeyWasDelete = false;
   let isApplyingPreview = false;
   let overlayOpen = false;
+  let blurTimer: number | null = null;
 
   function canShow(): boolean {
     return context?.canShowDropdown ? context.canShowDropdown() : true;
@@ -449,11 +450,13 @@ export function attachSearchAutocomplete(
   });
 
   input.addEventListener("blur", () => {
-    window.setTimeout(() => {
+    if (blurTimer !== null) window.clearTimeout(blurTimer);
+    blurTimer = window.setTimeout(() => {
+      blurTimer = null;
       if (document.activeElement !== input) {
         close();
       }
-    }, 120);
+    }, 150);
   });
 
   if (useOverlay) {
@@ -471,11 +474,19 @@ export function attachSearchAutocomplete(
         if (typeof index !== "number" || index < 0 || index >= items.length) return;
         if (type === "hover") {
           activeIndex = index;
-          syncOverlay();
         } else if (type === "remove") {
+          if (blurTimer !== null) {
+            window.clearTimeout(blurTimer);
+            blurTimer = null;
+          }
           removeSearchHistory(items[index].value);
+          input.focus();
           updateSuggestions(false);
         } else if (type === "select") {
+          if (blurTimer !== null) {
+            window.clearTimeout(blurTimer);
+            blurTimer = null;
+          }
           commitSelection(items[index]);
         }
       }

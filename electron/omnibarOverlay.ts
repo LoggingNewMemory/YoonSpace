@@ -217,23 +217,37 @@ window.__RENDER_OMNIBAR__ = function(data) {
       '<div class="right">' + badge + rm + '</div>' +
     '</div>';
   }).join("");
-
-  frame.querySelectorAll(".row").forEach((el) => {
-    el.addEventListener("mouseenter", () => {
-      const idx = Number(el.getAttribute("data-idx"));
-      window.omnibarBridge?.sendAction({ type: "hover", index: idx });
-    });
-    el.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      const rmBtn = e.target.closest("[data-rm]");
-      if (rmBtn) {
-        window.omnibarBridge?.sendAction({ type: "remove", index: Number(rmBtn.getAttribute("data-rm")) });
-        return;
-      }
-      window.omnibarBridge?.sendAction({ type: "select", index: Number(el.getAttribute("data-idx")) });
-    });
-  });
 };
+
+(() => {
+  const frame = document.getElementById("frame");
+  let lastHoverIdx = -1;
+  frame.addEventListener("mousemove", (e) => {
+    const el = e.target.closest(".row");
+    if (!el) return;
+    const idx = Number(el.getAttribute("data-idx"));
+    if (Number.isNaN(idx) || idx === lastHoverIdx) return;
+    lastHoverIdx = idx;
+    frame.querySelectorAll(".row").forEach((r) => {
+      r.classList.toggle("active", Number(r.getAttribute("data-idx")) === idx);
+    });
+    window.omnibarBridge?.sendAction({ type: "hover", index: idx });
+  });
+  frame.addEventListener("mouseleave", () => {
+    lastHoverIdx = -1;
+  });
+  frame.addEventListener("mousedown", (e) => {
+    const el = e.target.closest(".row");
+    if (!el) return;
+    e.preventDefault();
+    const rmBtn = e.target.closest("[data-rm]");
+    if (rmBtn) {
+      window.omnibarBridge?.sendAction({ type: "remove", index: Number(rmBtn.getAttribute("data-rm")) });
+      return;
+    }
+    window.omnibarBridge?.sendAction({ type: "select", index: Number(el.getAttribute("data-idx")) });
+  });
+})();
 </script>
 </body>
 </html>`;
