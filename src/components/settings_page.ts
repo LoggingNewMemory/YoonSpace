@@ -59,7 +59,7 @@ export function createSettingsPage(
 
   container.innerHTML = `
     <!-- Page Header -->
-    <div class="flex items-center justify-between pb-5 border-b border-[#26262b]">
+    <div class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#26262b]">
       <div class="flex items-center gap-4">
         <button
           type="button"
@@ -80,11 +80,50 @@ export function createSettingsPage(
         </div>
       </div>
 
-      <span class="text-xs font-mono text-[#aa8a80] bg-[#1c1c20] border border-[#2e2e34] px-2.5 py-1 rounded-lg">v${__APP_VERSION__}</span>
+      <div class="flex items-center gap-3 flex-1 sm:flex-initial justify-end min-w-[220px]">
+        <div class="relative flex-1 sm:w-64 md:w-72">
+          <input
+            type="text"
+            id="settings-search-input"
+            placeholder="Search settings..."
+            autocomplete="off"
+            spellcheck="false"
+            class="w-full pl-3 pr-8 py-1.5 rounded-xl bg-[#18181b] border border-[#2c2c34] focus:border-[#f85e2a] focus:bg-[#1c1c21] outline-none text-xs text-[#e5e2e1] placeholder-[#76757a] selection:bg-[#f85e2a] transition-all shadow-sm"
+          />
+          <button
+            type="button"
+            id="btn-settings-search-clear"
+            title="Clear search"
+            class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md hover:bg-[#2c2c34] text-[#8e8a88] hover:text-[#e5e2e1] flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-[14px]">close</span>
+          </button>
+        </div>
+
+        <span class="text-xs font-mono text-[#aa8a80] bg-[#1c1c20] border border-[#2e2e34] px-2.5 py-1 rounded-lg shrink-0">v${__APP_VERSION__}</span>
+      </div>
+    </div>
+
+    <!-- Empty Search State -->
+    <div id="settings-search-empty" class="hidden py-14 px-6 rounded-2xl bg-[#18181b] border border-[#28282e] flex flex-col items-center justify-center text-center gap-3">
+      <div class="w-11 h-11 rounded-2xl bg-[#242429] border border-[#32323a] flex items-center justify-center text-[#8e8a88]">
+        <span class="material-symbols-outlined text-2xl">search_off</span>
+      </div>
+      <div>
+        <div class="text-sm font-semibold text-[#e5e2e1]">No matching settings</div>
+        <p id="settings-search-empty-text" class="text-xs text-[#8e8a88] mt-1">Try a different keyword.</p>
+      </div>
+      <button
+        type="button"
+        id="btn-settings-search-reset"
+        class="mt-1 px-3 py-1.5 rounded-xl bg-[#242429] hover:bg-[#32323a] border border-[#363640] text-xs font-semibold text-[#e5e2e1] transition-colors cursor-pointer"
+      >
+        Clear search
+      </button>
     </div>
 
     <!-- Main Content Area -->
-    <div class="flex flex-col gap-8 pb-16">
+    <div id="settings-sections-list" class="flex flex-col gap-8 pb-16">
       <!-- Default Browser Banner -->
       <section class="bg-[#18181b] border border-[#28282e] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
         <div>
@@ -107,7 +146,7 @@ export function createSettingsPage(
       </section>
 
       <!-- UI Scale Section -->
-      <section class="flex flex-col gap-3.5">
+      <section class="flex flex-col gap-3.5" data-search-keywords="zoom appearance color palette">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
             <span class="material-symbols-outlined text-lg">zoom_out_map</span>
@@ -189,7 +228,7 @@ export function createSettingsPage(
       </section>
 
       <!-- Forbidden Mode Section -->
-      <section class="flex flex-col gap-3.5">
+      <section class="flex flex-col gap-3.5" data-search-keywords="incognito private privacy animation">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-lg bg-[#a855f7]/15 text-[#c084fc] flex items-center justify-center">
             <span class="material-symbols-outlined text-lg">visibility_off</span>
@@ -250,7 +289,7 @@ export function createSettingsPage(
       </section>
 
       <!-- Secure DNS (DoH) Section -->
-      <section class="flex flex-col gap-3.5">
+      <section class="flex flex-col gap-3.5" data-search-keywords="doh cloudflare quad9 google nextdns adguard network privacy">
         <div class="flex items-center justify-between gap-2.5">
           <div class="flex items-center gap-2.5">
             <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
@@ -388,7 +427,7 @@ export function createSettingsPage(
       </section>
 
       <!-- 0. Wallpaper Section -->
-      <section class="flex flex-col gap-3.5">
+      <section class="flex flex-col gap-3.5" data-search-keywords="background image slideshow opacity transparency">
         <div class="flex items-center justify-between gap-2.5">
           <div class="flex items-center gap-2.5">
             <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
@@ -559,7 +598,7 @@ export function createSettingsPage(
       </section>
 
       <!-- 1. YoonSpace Cache & Storage Section -->
-      <section class="flex flex-col gap-3.5">
+      <section class="flex flex-col gap-3.5" data-search-keywords="cookies clear data disk usage">
         <div class="flex items-center justify-between gap-2.5">
           <div class="flex items-center gap-2.5">
             <div class="w-8 h-8 rounded-lg bg-[#f85e2a]/15 text-[#f85e2a] flex items-center justify-center">
@@ -988,6 +1027,92 @@ export function createSettingsPage(
   `;
 
   const backBtn = container.querySelector("#btn-settings-back") as HTMLElement;
+  const searchInput = container.querySelector("#settings-search-input") as HTMLInputElement | null;
+  const searchClearBtn = container.querySelector("#btn-settings-search-clear") as HTMLButtonElement | null;
+  const searchEmptyEl = container.querySelector("#settings-search-empty") as HTMLElement | null;
+  const searchEmptyTextEl = container.querySelector("#settings-search-empty-text") as HTMLElement | null;
+  const searchResetBtn = container.querySelector("#btn-settings-search-reset") as HTMLButtonElement | null;
+  const sectionsListEl = container.querySelector("#settings-sections-list") as HTMLElement | null;
+
+  const applySettingsSearch = (rawQuery: string) => {
+    const query = rawQuery.trim().toLowerCase();
+    const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
+    searchClearBtn?.classList.toggle("hidden", !rawQuery);
+
+    const sections = sectionsListEl
+      ? Array.from(sectionsListEl.children).filter(
+          (el): el is HTMLElement => el.tagName === "SECTION"
+        )
+      : [];
+
+    let visibleCount = 0;
+    for (const sec of sections) {
+      if (tokens.length === 0) {
+        sec.classList.remove("hidden");
+        visibleCount += 1;
+        continue;
+      }
+      const haystack = `${sec.getAttribute("data-search-keywords") || ""} ${sec.textContent || ""}`.toLowerCase();
+      const matched = tokens.every((t) => haystack.includes(t));
+      sec.classList.toggle("hidden", !matched);
+      if (matched) visibleCount += 1;
+    }
+
+    const noMatches = tokens.length > 0 && visibleCount === 0;
+    searchEmptyEl?.classList.toggle("hidden", !noMatches);
+    sectionsListEl?.classList.toggle("hidden", noMatches);
+    if (noMatches && searchEmptyTextEl) {
+      searchEmptyTextEl.textContent = `No settings found for "${rawQuery.trim()}".`;
+    }
+  };
+
+  searchInput?.addEventListener("input", () => {
+    applySettingsSearch(searchInput.value);
+  });
+
+  searchInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      if (searchInput.value) {
+        searchInput.value = "";
+        applySettingsSearch("");
+      } else {
+        searchInput.blur();
+      }
+    }
+  });
+
+  const resetSettingsSearch = (focusInput = false) => {
+    if (searchInput) {
+      searchInput.value = "";
+      if (focusInput) searchInput.focus();
+    }
+    applySettingsSearch("");
+  };
+
+  searchClearBtn?.addEventListener("click", () => resetSettingsSearch(true));
+  searchResetBtn?.addEventListener("click", () => resetSettingsSearch(true));
+
+  document.addEventListener("keydown", (e) => {
+    if (!isVisibleState || !searchInput) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+      return;
+    }
+    if (
+      e.key === "/" &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !(document.activeElement instanceof HTMLInputElement) &&
+      !(document.activeElement instanceof HTMLTextAreaElement)
+    ) {
+      e.preventDefault();
+      searchInput.focus();
+    }
+  });
   const clearCacheBtn = container.querySelector("#btn-settings-clear-cache") as HTMLButtonElement;
   const clearCacheLabel = container.querySelector("#btn-settings-clear-cache-label") as HTMLElement;
   const cacheSizeEl = container.querySelector("#settings-page-cache-size") as HTMLElement;
@@ -2144,6 +2269,7 @@ export function createSettingsPage(
   function show() {
     cancelTimers();
     isVisibleState = true;
+    resetSettingsSearch(false);
 
     renderSearchEngines();
     renderDownloadSettings();
