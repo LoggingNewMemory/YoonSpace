@@ -114,6 +114,8 @@ import {
   resolveSiteLogo,
   saveConfig,
   selectWallpaperDir,
+  stopWallpaperDirWatcher,
+  watchWallpaperDir,
   setSavedMediaVolume,
   updateBookmark,
   reorderBookmark,
@@ -442,6 +444,7 @@ function registerIpcHandlers(): void {
     const prevDns = JSON.stringify(loadConfig().dns_settings ?? null);
     const cfg = config as AppConfig;
     saveConfig(cfg);
+    watchWallpaperDir(cfg.wallpaper_settings?.folder_path ?? "");
     applyUiScale(cfg.ui_scale);
     if (JSON.stringify(cfg.dns_settings ?? null) !== prevDns) {
       applyDnsSettings(cfg.dns_settings);
@@ -664,9 +667,11 @@ function registerIpcHandlers(): void {
 
   // Wallpapers
   handleCmd("select_wallpaper_dir", () => selectWallpaperDir());
-  handleCmd("list_wallpaper_images", ({ folderPath }) =>
-    listWallpaperImages(String(folderPath ?? ""))
-  );
+  handleCmd("list_wallpaper_images", ({ folderPath }) => {
+    const folder = String(folderPath ?? "");
+    watchWallpaperDir(folder);
+    return listWallpaperImages(folder);
+  });
 
   // Chrome Extensions
   handleCmd("list_extensions", () => listExtensions());
@@ -858,6 +863,7 @@ app.whenReady().then(async () => {
 
 app.on("before-quit", () => {
   stopPowerProfileWatcher();
+  stopWallpaperDirWatcher();
   flushHistory();
 });
 

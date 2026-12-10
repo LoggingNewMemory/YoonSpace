@@ -1568,6 +1568,17 @@ export function createSettingsPage(
     }
   }
 
+  void ipc.listen<{ folderPath?: string; images?: string[] }>(
+    "wallpaper-dir-changed",
+    (event) => {
+      const folder = config.wallpaper_settings?.folder_path?.trim() || "";
+      if (!folder || event.payload?.folderPath !== folder) return;
+      const count = Array.isArray(event.payload.images) ? event.payload.images.length : 0;
+      wallpaperCountEl.textContent = count === 1 ? "1 image found" : `${count} images found`;
+      wallpaperCountEl.classList.remove("hidden");
+    }
+  );
+
   function renderDownloadSettings() {
     const ds = config.download_settings;
     if (downloadPathEl) {

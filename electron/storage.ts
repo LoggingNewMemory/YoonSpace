@@ -32,6 +32,7 @@ import type {
   SitePermissionType,
 } from "../src/types";
 import {
+  emitToUI,
   formatBytes,
   getCacheDir,
   getCleanChromeUa,
@@ -578,6 +579,49 @@ export function clearHistory(timeRange?: string): number {
 
 // ---------- Wallpapers ----------
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"]);
+
+let wallpaperWatcher: fs.FSWatcher | null = null;
+let watchedWallpaperDir = "";
+let lastWallpaperSnapshot = "";
+
+export function stopWallpaperDirWatcher(): void {
+  if (wallpaperWatcher) {
+    try {
+      wallpaperWatcher.close();
+    } catch {}
+    wallpaperWatcher = null;
+  }
+  watchedWallpaperDir = "";
+  lastWallpaperSnapshot = "";
+}
+
+export function watchWallpaperDir(folderPath: string): void {
+  const dir = folderPath.trim();
+  if (!dir || !fs.existsSync(dir)) {
+    stopWallpaperDirWatcher();
+    return;
+  }
+  if (wallpaperWatcher && watchedWallpaperDir === dir) return;
+
+  stopWallpaperDirWatcher();
+  watchedWallpaperDir = dir;
+  lastWallpaperSnapshot = listWallpaperImages(dir).join("\0");
+  try {
+    wallpaperWatcher = fs.watch(dir, { persistent: false }, () => {
+      if (watchedWallpaperDir !== dir) return;
+      const images = listWallpaperImages(dir);
+      const snapshot = images.join("\0");
+      if (snapshot === lastWallpaperSnapshot) return;
+      lastWallpaperSnapshot = snapshot;
+      emitToUI("wallpaper-dir-changed", { folderPath: dir, images });
+    });
+    wallpaperWatcher.on("error", () => {
+      stopWallpaperDirWatcher();
+    });
+  } catch {
+    stopWallpaperDirWatcher();
+  }
+}
 
 export async function selectWallpaperDir(): Promise<string | null> {
   const res = await dialog.showOpenDialog({

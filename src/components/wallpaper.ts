@@ -390,6 +390,50 @@ export function createHomepageWallpaper(
     }
   }
 
+  void ipc.listen<{ folderPath?: string; images?: string[] }>(
+    "wallpaper-dir-changed",
+    (event) => {
+      const payload = event.payload;
+      if (!currentFolder || !payload || payload.folderPath !== currentFolder) return;
+
+      const activePath = currentIndex >= 0 ? imagePaths[currentIndex] : "";
+      rawPaths = Array.isArray(payload.images) ? payload.images : [];
+      imagePaths = sortPaths(rawPaths, currentOrder);
+
+      if (imagePaths.length === 0) {
+        currentIndex = -1;
+        void showImageAt(0);
+        return;
+      }
+
+      if (!activePath) {
+        const initialIndex =
+          currentOrder === "randomized" ? Math.floor(Math.random() * imagePaths.length) : 0;
+        void showImageAt(initialIndex);
+        resetAutoTimer();
+        return;
+      }
+
+      const keptIdx = imagePaths.indexOf(activePath);
+      if (keptIdx !== -1) {
+        currentIndex = keptIdx;
+        if (imagePaths.length > 1) {
+          cycleButton.classList.remove("hidden");
+        } else {
+          cycleButton.classList.add("hidden");
+        }
+        resetAutoTimer();
+      } else {
+        const nextIdx =
+          currentOrder === "randomized"
+            ? Math.floor(Math.random() * imagePaths.length)
+            : Math.min(Math.max(currentIndex, 0), imagePaths.length - 1);
+        void showImageAt(nextIdx);
+        resetAutoTimer();
+      }
+    }
+  );
+
   return {
     layerElement,
     controlsElement,
