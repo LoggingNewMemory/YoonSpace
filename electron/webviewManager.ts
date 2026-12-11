@@ -102,6 +102,50 @@ function originOf(rawUrl: string): string {
 }
 
 const faviconStateByWc = new Map<number, { iconUrl: string; navGen: number }>();
+
+type LoadStage = "idle" | "starting" | "committed" | "dom-ready" | "loaded";
+interface LoadProgressState {
+  loading: boolean;
+  progress: number;
+  stage: LoadStage;
+  trickleTimer: ReturnType<typeof setInterval> | null;
+}
+const loadStateByWc = new Map<number, LoadProgressState>();
+
+function clearLoadTrickle(state: LoadProgressState): void {
+  if (state.trickleTimer) {
+    clearInterval(state.trickleTimer);
+    state.trickleTimer = null;
+  }
+}
+
+function syncLoadStateForView(view?: WebContentsView): void {
+  if (!view || !isLiveView(view)) return;
+  const wc = view.webContents;
+  const meta = viewMeta.get(wc.id);
+  if (!meta) return;
+  const state = loadStateByWc.get(wc.id);
+  if (state && state.loading && wc.isLoading()) {
+    emitToUI("webview-load-progress", {
+      tab_id: getFullId(meta),
+      progress: state.progress,
+      status: "loading",
+    });
+  } else {
+    if (state && state.loading) {
+      clearLoadTrickle(state);
+      state.loading = false;
+      state.stage = "idle";
+      state.progress = 0;
+    }
+    emitToUI("webview-load-progress", {
+      tab_id: getFullId(meta),
+      progress: 0,
+      status: "idle",
+    });
+  }
+}
+
 let lastEmittedMediaTabId: string | null = null;
 let activeTabId: string | null = null;
 
@@ -473,17 +517,128 @@ function createBrowserView(
     menu.popup({ window: win });
   });
 
-  let isMainFrameLoading = false;
   let navGeneration = 0;
 
-  wc.on("dom-ready", () => {
-    if (!isMainFrameLoading) return;
-    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+  // Brave/Chromium-modeled LoadProgressTracker per WebContents:
+  // Driven strictly by real Chromium navigation & loading lifecycle events
+  // with asymptotic stage trickling and a self-healing wc.isLoading() watchdog
+  // so the bar can never get stuck at 15-20%.
+  const loadState: LoadProgressState = {
+    loading: false,
+    progress: 0,
+    stage: "idle",
+    trickleTimer: null,
+  };
+  loadStateByWc.set(wcId, loadState);
+
+  const stageCeiling = (stage: LoadStage): number => {
+    switch (stage) {
+      case "starting":
+        return 0.36;
+      case "committed":
+        return 0.66;
+      case "dom-ready":
+        return 0.86;
+      case "loaded":
+        return 0.96;
+      default:
+        return 0;
+    }
+  };
+
+  const emitProgress = (
+    status: "started" | "loading" | "finished" | "failed" | "aborted" | "idle",
+    progress: number
+  ) => {
+    const meta = viewMeta.get(wc.id);
+    if (!meta) return; // Popped-out views have no main-window meta
     emitToUI("webview-load-progress", {
       tab_id: getFullId(meta),
-      progress: 0.72,
-      status: "loading",
+      progress,
+      status,
     });
+  };
+
+  const ensureTrickle = () => {
+    if (loadState.trickleTimer) return;
+    loadState.trickleTimer = setInterval(() => {
+      if (wc.isDestroyed()) {
+        clearLoadTrickle(loadState);
+        loadState.loading = false;
+        loadState.stage = "idle";
+        loadStateByWc.delete(wcId);
+        return;
+      }
+      // Self-healing watchdog: if Chromium already finished loading, never leave the bar stuck
+      if (!wc.isLoading()) {
+        clearLoadTrickle(loadState);
+        loadState.loading = false;
+        loadState.stage = "idle";
+        loadState.progress = 1.0;
+        emitProgress("finished", 1.0);
+        return;
+      }
+      const cap = stageCeiling(loadState.stage);
+      if (loadState.progress < cap) {
+        const remaining = cap - loadState.progress;
+        loadState.progress = Math.min(cap, loadState.progress + Math.max(0.008, remaining * 0.14));
+        emitProgress("loading", loadState.progress);
+      }
+    }, 180);
+  };
+
+  const beginLoad = () => {
+    const wasLoading = loadState.loading;
+    loadState.loading = true;
+    loadState.stage = "starting";
+    if (!wasLoading || loadState.progress <= 0 || loadState.progress >= 0.99) {
+      loadState.progress = 0.1;
+      emitProgress("started", loadState.progress);
+    }
+    ensureTrickle();
+  };
+
+  const advanceLoadStage = (stage: LoadStage, floor: number) => {
+    if (!loadState.loading) {
+      if (!wc.isLoading()) return;
+      loadState.loading = true;
+    }
+    loadState.stage = stage;
+    if (floor > loadState.progress) {
+      loadState.progress = floor;
+    }
+    emitProgress("loading", loadState.progress);
+    ensureTrickle();
+  };
+
+  const endLoad = (status: "finished" | "failed" | "aborted") => {
+    clearLoadTrickle(loadState);
+    const wasLoading = loadState.loading;
+    loadState.loading = false;
+    loadState.stage = "idle";
+    loadState.progress = status === "aborted" ? 0 : 1.0;
+    if (wasLoading || status === "aborted") {
+      emitProgress(status, loadState.progress);
+    }
+  };
+
+  wc.on("did-start-loading", () => {
+    const url = wc.getURL();
+    if (url === "about:blank" && !loadState.loading) {
+      // Allow initial navigation away from about:blank to start via did-start-navigation
+      beginLoad();
+      return;
+    }
+    beginLoad();
+  });
+
+  wc.on("did-redirect-navigation", (_ev, _url, isInPlace, isMainFrame) => {
+    if (!isMainFrame || isInPlace) return;
+    advanceLoadStage("starting", Math.max(loadState.progress, 0.24));
+  });
+
+  wc.on("dom-ready", () => {
+    advanceLoadStage("dom-ready", 0.74);
   });
 
   wc.on("did-finish-load", () => {
@@ -500,35 +655,34 @@ function createBrowserView(
       void wc.executeJavaScript(getMediaObserverScript()).catch(() => {});
     }
 
-    if (isMainFrameLoading) {
-      emitToUI("webview-load-progress", {
-        tab_id: getFullId(meta),
-        progress: 0.9,
-        status: "loading",
-      });
+    if (loadState.loading) {
+      advanceLoadStage("loaded", 0.92);
     }
   });
 
   wc.on("did-stop-loading", () => {
-    if (!isMainFrameLoading) return;
-    isMainFrameLoading = false;
-    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
-    emitToUI("webview-load-progress", {
-      tab_id: getFullId(meta),
-      progress: 1.0,
-      status: "finished",
-    });
+    endLoad("finished");
   });
 
   wc.on("did-fail-load", (_ev, errorCode, _errorDescription, _validatedURL, isMainFrame) => {
-    if (!isMainFrame || !isMainFrameLoading) return;
-    isMainFrameLoading = false;
-    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
-    emitToUI("webview-load-progress", {
-      tab_id: getFullId(meta),
-      progress: 1.0,
-      status: errorCode === -3 ? "finished" : "failed",
-    });
+    if (!isMainFrame) return;
+    if (errorCode === -3) {
+      // ERR_ABORTED: user clicked Stop, or a new navigation replaced this one
+      if (!wc.isLoading()) {
+        endLoad("aborted");
+      }
+      return;
+    }
+    endLoad("failed");
+  });
+
+  wc.on("render-process-gone", () => {
+    endLoad("aborted");
+  });
+
+  wc.once("destroyed", () => {
+    clearLoadTrickle(loadState);
+    loadStateByWc.delete(wcId);
   });
 
   wc.on("page-title-updated", (_ev, title) => {
@@ -599,7 +753,12 @@ function createBrowserView(
       faviconStateByWc.delete(wcId);
       const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
       if (navUrl !== "about:blank") {
-        isMainFrameLoading = true;
+        // Reset & begin load immediately on main-frame document navigation
+        loadState.loading = true;
+        loadState.stage = "starting";
+        loadState.progress = 0.1;
+        emitProgress("started", 0.1);
+        ensureTrickle();
         // Show the site's known icon immediately instead of an empty slot until the page loads.
         const origin = originOf(navUrl);
         const known = origin
@@ -624,11 +783,6 @@ function createBrowserView(
             });
           });
         }
-        emitToUI("webview-load-progress", {
-          tab_id: getFullId(meta),
-          progress: 0.15,
-          status: "started",
-        });
       }
       if (mediaStateByView.delete(getFullId(meta))) {
         emitChosenMediaState();
@@ -636,7 +790,12 @@ function createBrowserView(
     }
   });
 
-  wc.on("did-navigate", (_ev, url) => handleNav(url));
+  wc.on("did-navigate", (_ev, url) => {
+    handleNav(url);
+    if (loadState.loading) {
+      advanceLoadStage("committed", 0.42);
+    }
+  });
   wc.on("did-navigate-in-page", (_ev, url, isMainFrame) => {
     if (isMainFrame) handleNav(url);
   });
@@ -1279,20 +1438,47 @@ export function webviewGoForward(tabId: string): void {
   }
 }
 
-export function webviewReload(tabId: string): void {
+export function webviewReload(tabId: string, hard = false): void {
   const entry = tabs.get(tabId);
   if (!entry) return;
-  entry.single?.webContents.reload();
-  entry.left?.webContents.reload();
-  entry.right?.webContents.reload();
+  const doReload = (view?: WebContentsView) => {
+    if (!view || !isLiveView(view)) return;
+    if (hard) {
+      view.webContents.reloadIgnoringCache();
+    } else {
+      view.webContents.reload();
+    }
+  };
+  doReload(entry.single);
+  doReload(entry.left);
+  doReload(entry.right);
 }
 
 export function webviewStop(tabId: string): void {
   const entry = tabs.get(tabId);
   if (!entry) return;
-  entry.single?.webContents.stop();
-  entry.left?.webContents.stop();
-  entry.right?.webContents.stop();
+  const doStop = (view?: WebContentsView) => {
+    if (!view || !isLiveView(view)) return;
+    view.webContents.stop();
+    const state = loadStateByWc.get(view.webContents.id);
+    if (state) {
+      clearLoadTrickle(state);
+      state.loading = false;
+      state.stage = "idle";
+      state.progress = 0;
+    }
+    const meta = viewMeta.get(view.webContents.id);
+    if (meta) {
+      emitToUI("webview-load-progress", {
+        tab_id: getFullId(meta),
+        progress: 0,
+        status: "aborted",
+      });
+    }
+  };
+  doStop(entry.single);
+  doStop(entry.left);
+  doStop(entry.right);
 }
 
 export function hideWebviews(): void {
@@ -1327,6 +1513,9 @@ export function showTabView(tabId: string, bounds: SplitBounds): boolean {
   webviewsHidden = false;
   activeTabId = tabId;
   layoutActiveViews();
+  syncLoadStateForView(entry.single);
+  syncLoadStateForView(entry.left);
+  syncLoadStateForView(entry.right);
   return true;
 }
 

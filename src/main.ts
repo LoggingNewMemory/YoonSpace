@@ -645,6 +645,8 @@ async function handleRestoreTab(tab: MinimizedTab) {
 
   const bounds = getSplitBounds();
 
+  webBar.resetProgress();
+
   try {
     const shown = await ipc.showTabView(tab.id, bounds);
     if (!shown) {
@@ -655,7 +657,6 @@ async function handleRestoreTab(tab: MinimizedTab) {
       }
     }
 
-    webBar.resetProgress();
     syncTitlebarLoadingState();
 
     const tabZoom = tab.zoomLevel ?? currentConfig.default_zoom ?? 1.0;
@@ -1124,29 +1125,17 @@ async function init() {
       return;
     }
     if (isViewOpen && activeTab) {
-      if (activeTab.isSplit) {
-        webBar.startProgress("left");
-      } else {
-        webBar.startProgress("single");
-      }
-      titlebar?.setLoading?.(true);
-      ipc.goBack(activeTab.id);
+      void ipc.goBack(activeTab.id);
     }
   };
 
   const handleForward = () => {
     if (isViewOpen && activeTab) {
-      if (activeTab.isSplit) {
-        webBar.startProgress("left");
-      } else {
-        webBar.startProgress("single");
-      }
-      titlebar?.setLoading?.(true);
-      ipc.goForward(activeTab.id);
+      void ipc.goForward(activeTab.id);
     }
   };
 
-  const handleReload = () => {
+  const handleReload = (hard = false) => {
     if (isViewOpen && activeTab) {
       const currentUrl = getTabEffectiveUrl(activeTab, activeSplitPane);
       if (currentUrl) {
@@ -1156,14 +1145,7 @@ async function init() {
         }
         setOmnibarText(currentUrl);
       }
-      if (activeTab.isSplit) {
-        webBar.startProgress("left");
-        webBar.startProgress("right");
-      } else {
-        webBar.startProgress("single");
-      }
-      titlebar?.setLoading?.(true);
-      ipc.reload(activeTab.id);
+      void ipc.reload(activeTab.id, hard);
     }
   };
 
@@ -1174,10 +1156,10 @@ async function init() {
       loadingTabViews.delete(`${activeTab.id}_right`);
       titlebar.setLoading?.(false);
       if (activeTab.isSplit) {
-        webBar.finishProgress("left");
-        webBar.finishProgress("right");
+        webBar.cancelProgress("left");
+        webBar.cancelProgress("right");
       } else {
-        webBar.finishProgress("single");
+        webBar.cancelProgress("single");
       }
       void ipc.stop(activeTab.id);
     }
@@ -1686,7 +1668,7 @@ async function init() {
         handleBackFromSettings();
       }
     }
-    // 1. Reload (Ctrl+R / F5)
+    // 1. Reload (Ctrl+R / F5; Shift for hard reload ignoring cache)
     else if (e.key === "F5" || (e.ctrlKey && (e.key === "r" || e.key === "R"))) {
       if (isSettingsOpen) {
         e.preventDefault();
@@ -1694,7 +1676,7 @@ async function init() {
         settingsPage.refreshVault().catch(console.error);
       } else if (isViewOpen && activeTab) {
         e.preventDefault();
-        handleReload();
+        handleReload(e.shiftKey);
       } else {
         e.preventDefault();
         window.location.reload();
@@ -2030,14 +2012,14 @@ async function init() {
     });
   }
 
-  // 10. Real-time Webview Load Progress Bar (Color is Orange #f85e2a / #ff7843)
+  // 10. Real-time Webview Load Progress Bar (driven by Chromium LoadProgressTracker)
   ipc.listen<{ tab_id: string; progress: number; status: string }>(
     "webview-load-progress",
     (event) => {
       const { tab_id, progress, status } = event.payload;
       if (status === "started" || status === "loading") {
         loadingTabViews.add(tab_id);
-      } else if (status === "finished" || status === "failed") {
+      } else if (status === "finished" || status === "failed" || status === "aborted" || status === "idle") {
         loadingTabViews.delete(tab_id);
       }
 
@@ -2054,12 +2036,19 @@ async function init() {
       } else if (tab_id === `${activeTab.id}_right` || tab_id === "split_right") {
         targetPane = "right";
       }
-      if (!targetPane) return;
+      if (!targetPane) {
+        syncTitlebarLoadingState();
+        return;
+      }
 
       if (status === "started") {
-        webBar.startProgress(targetPane);
+        webBar.startProgress(targetPane, progress);
       } else if (status === "finished" || status === "failed") {
         webBar.finishProgress(targetPane);
+      } else if (status === "aborted") {
+        webBar.cancelProgress(targetPane);
+      } else if (status === "idle") {
+        webBar.resetProgress(targetPane);
       } else {
         webBar.setProgress(progress, targetPane);
       }

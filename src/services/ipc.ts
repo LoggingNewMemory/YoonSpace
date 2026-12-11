@@ -231,9 +231,9 @@ export const ipc = {
     }
   },
 
-  async reload(tabId: string): Promise<void> {
+  async reload(tabId: string, hard = false): Promise<void> {
     try {
-      await invoke("webview_reload", { tabId });
+      await invoke("webview_reload", { tabId, hard });
     } catch (e) {
       console.warn("webview_reload failed:", e);
     }

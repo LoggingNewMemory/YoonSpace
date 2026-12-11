@@ -533,7 +533,9 @@ function registerIpcHandlers(): void {
   handleCmd("navigate_tab", ({ tabId, url }) => navigateTab(String(tabId), String(url)));
   handleCmd("webview_go_back", ({ tabId }) => webviewGoBack(String(tabId)));
   handleCmd("webview_go_forward", ({ tabId }) => webviewGoForward(String(tabId)));
-  handleCmd("webview_reload", ({ tabId }) => webviewReload(String(tabId)));
+  handleCmd("webview_reload", ({ tabId, hard }) =>
+    webviewReload(String(tabId), Boolean(hard))
+  );
   handleCmd("webview_stop", ({ tabId }) => webviewStop(String(tabId)));
   handleCmd("hide_webviews", () => hideWebviews());
   handleCmd("set_drag_mode", ({ active }) => setDragMode(Boolean(active)));

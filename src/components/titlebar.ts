@@ -41,7 +41,7 @@ export function createTitlebar(
   onNavigate: (url: string) => void,
   onBack?: () => void,
   onForward?: () => void,
-  onReload?: () => void,
+  onReload?: (hard?: boolean) => void,
   onShieldToggle?: (isOpen: boolean) => void,
   onDownloadToggle?: (isOpen: boolean) => void,
   onOpenSettings?: () => void,
@@ -436,11 +436,11 @@ export function createTitlebar(
   const reloadIcon = reloadBtn?.querySelector(".material-symbols-outlined") as HTMLElement | null;
   let isPageLoading = false;
 
-  reloadBtn?.addEventListener("click", () => {
+  reloadBtn?.addEventListener("click", (e) => {
     if (isPageLoading) {
       onStop?.();
     } else {
-      onReload?.();
+      onReload?.(e.shiftKey);
     }
   });
 
@@ -800,7 +800,7 @@ export function createTitlebar(
       reloadBtn.setAttribute("aria-label", "Stop loading");
     } else {
       reloadIcon.textContent = "refresh";
-      reloadBtn.title = "Reload (Ctrl+R / F5)";
+      reloadBtn.title = "Reload (Ctrl+R / F5 • Shift+Click for hard reload)";
       reloadBtn.setAttribute("aria-label", "Reload");
     }
   };

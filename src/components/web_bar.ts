@@ -39,9 +39,10 @@ export interface WebBarController {
   hide: () => void;
   setLeftOffset: (offset: number) => void;
   setRightOffset: (offset: number) => void;
-  startProgress: (pane?: "single" | "left" | "right") => void;
+  startProgress: (pane?: "single" | "left" | "right", initialProgress?: number) => void;
   setProgress: (progress: number, pane?: "single" | "left" | "right") => void;
   finishProgress: (pane?: "single" | "left" | "right") => void;
+  cancelProgress: (pane?: "single" | "left" | "right") => void;
   resetProgress: (pane?: "single" | "left" | "right") => void;
   setZoomLevel: (zoom: number, pane?: "single" | "left" | "right") => void;
 }
@@ -461,80 +462,105 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
 
   interface ProgressBarController {
     element: HTMLElement | null;
-    start: () => void;
+    start: (initial?: number) => void;
     set: (progress: number) => void;
     finish: () => void;
+    cancel: () => void;
     reset: () => void;
   }
 
   const createProgressBar = (barEl: HTMLElement | null): ProgressBarController => {
-    let finishTimer: any = null;
-    let resetTimer: any = null;
+    let finishTimer: ReturnType<typeof setTimeout> | null = null;
+    let resetTimer: ReturnType<typeof setTimeout> | null = null;
     let currentVal = 0;
+
+    const clearTimers = () => {
+      if (finishTimer !== null) {
+        clearTimeout(finishTimer);
+        finishTimer = null;
+      }
+      if (resetTimer !== null) {
+        clearTimeout(resetTimer);
+        resetTimer = null;
+      }
+    };
 
     const reset = () => {
       if (!barEl) return;
-      if (finishTimer) clearTimeout(finishTimer);
-      if (resetTimer) clearTimeout(resetTimer);
+      clearTimers();
       currentVal = 0;
       barEl.style.transition = "none";
       barEl.style.opacity = "0";
       barEl.style.width = "0%";
     };
 
-    const start = () => {
+    const start = (initial = 0.1) => {
       if (!barEl) return;
-      if (finishTimer) clearTimeout(finishTimer);
-      if (resetTimer) clearTimeout(resetTimer);
-      currentVal = 0.12;
+      clearTimers();
+      const clampedStart = Math.max(0.06, Math.min(0.95, initial));
+      currentVal = clampedStart;
       barEl.style.transition = "none";
       barEl.style.opacity = "1";
       barEl.style.width = "0%";
-      void barEl.offsetWidth; // Force layout recalculation
-      barEl.style.transition = "width 0.22s cubic-bezier(0.1, 0.6, 0.2, 1), opacity 0.2s ease";
-      barEl.style.width = "12%";
+      void barEl.offsetWidth; // Force layout recalculation for fresh start animation
+      barEl.style.transition = "width 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease";
+      barEl.style.width = `${Math.round(clampedStart * 100)}%`;
     };
 
     const set = (progress: number) => {
       if (!barEl) return;
-      if (finishTimer) clearTimeout(finishTimer);
-      if (resetTimer) clearTimeout(resetTimer);
-      barEl.style.opacity = "1";
-      barEl.style.transition = "width 0.22s cubic-bezier(0.1, 0.6, 0.2, 1), opacity 0.2s ease";
-
-      const clamped = Math.max(0.12, Math.min(1.0, progress));
+      clearTimers();
+      if (progress >= 1.0) {
+        finish();
+        return;
+      }
+      const clamped = Math.max(0.06, Math.min(0.98, progress));
       if (clamped > currentVal) {
         currentVal = clamped;
       }
+      barEl.style.opacity = "1";
+      barEl.style.transition = "width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease";
       barEl.style.width = `${Math.round(currentVal * 100)}%`;
-
-      if (progress >= 1.0) {
-        finish();
-      }
     };
 
     const finish = () => {
       if (!barEl) return;
-      if (finishTimer) clearTimeout(finishTimer);
-      if (resetTimer) clearTimeout(resetTimer);
+      clearTimers();
       currentVal = 1.0;
       barEl.style.opacity = "1";
-      barEl.style.transition = "width 0.16s ease-out, opacity 0.24s ease-out";
+      barEl.style.transition = "width 0.14s ease-out, opacity 0.22s ease-out";
       barEl.style.width = "100%";
 
       finishTimer = setTimeout(() => {
+        finishTimer = null;
         if (barEl) barEl.style.opacity = "0";
         resetTimer = setTimeout(() => {
+          resetTimer = null;
           if (barEl) {
             barEl.style.transition = "none";
             barEl.style.width = "0%";
             currentVal = 0;
           }
-        }, 250);
-      }, 200);
+        }, 230);
+      }, 150);
     };
 
-    return { element: barEl, start, set, finish, reset };
+    const cancel = () => {
+      if (!barEl) return;
+      clearTimers();
+      barEl.style.transition = "opacity 0.16s ease-out";
+      barEl.style.opacity = "0";
+      resetTimer = setTimeout(() => {
+        resetTimer = null;
+        if (barEl) {
+          barEl.style.transition = "none";
+          barEl.style.width = "0%";
+          currentVal = 0;
+        }
+      }, 170);
+    };
+
+    return { element: barEl, start, set, finish, cancel, reset };
   };
 
   const singleProgress = createProgressBar(container.querySelector("#web-bar-progress-single"));
@@ -598,9 +624,10 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
     setRightOffset: (offset: number) => {
       container.style.right = `${offset}px`;
     },
-    startProgress: (pane) => forEachProgress(pane, (p) => p.start()),
+    startProgress: (pane, initial) => forEachProgress(pane, (p) => p.start(initial)),
     setProgress: (progress, pane) => forEachProgress(pane, (p) => p.set(progress)),
     finishProgress: (pane) => forEachProgress(pane, (p) => p.finish()),
+    cancelProgress: (pane) => forEachProgress(pane, (p) => p.cancel()),
     resetProgress: (pane) => {
       if (!pane) {
         singleProgress.reset();
