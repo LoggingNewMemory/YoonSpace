@@ -52,6 +52,12 @@ export interface NativeMemoryStats {
   parsed_smaps: boolean;
 }
 
+export interface NativeVisualizerFrame {
+  bars: number[];
+  active: boolean;
+  peak: number;
+}
+
 export interface YoonSpaceNativeAddon {
   // Shield (adblock-rust)
   initEngines(
@@ -97,6 +103,11 @@ export interface YoonSpaceNativeAddon {
 
   // Async Linux /proc Telemetry
   collectMemoryTelemetry(seedPids: number[]): Promise<NativeMemoryStats>;
+
+  // Rust Audio Spectrum Visualizer (cava-style)
+  visualizerStart(barCount?: number | null): boolean;
+  visualizerStop(): boolean;
+  visualizerGetFrame(): NativeVisualizerFrame;
 }
 
 let cachedAddon: YoonSpaceNativeAddon | null = null;

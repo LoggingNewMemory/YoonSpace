@@ -17,10 +17,12 @@
 mod fs_stats;
 mod history;
 mod telemetry;
+mod visualizer;
 
 pub use fs_stats::*;
 pub use history::*;
 pub use telemetry::*;
+pub use visualizer::*;
 
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;

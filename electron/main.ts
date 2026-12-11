@@ -134,6 +134,7 @@ import {
   clearPersistentCookies,
   getVaultStats,
 } from "./vault";
+import { getNativeAddon } from "./nativeAddon";
 import {
   closeForbiddenPopoutWindows,
   openPopoutWindow,
@@ -570,6 +571,24 @@ function registerIpcHandlers(): void {
       typeof value === "number" ? value : null
     )
   );
+  handleCmd("visualizer_start", ({ barCount }) => {
+    const addon = getNativeAddon();
+    if (!addon?.visualizerStart) return false;
+    const bars = typeof barCount === "number" ? Math.round(barCount) : 28;
+    return addon.visualizerStart(bars);
+  });
+  handleCmd("visualizer_stop", () => {
+    const addon = getNativeAddon();
+    if (!addon?.visualizerStop) return false;
+    return addon.visualizerStop();
+  });
+  handleCmd("visualizer_get_frame", () => {
+    const addon = getNativeAddon();
+    if (!addon?.visualizerGetFrame) {
+      return { bars: [], active: false, peak: 0 };
+    }
+    return addon.visualizerGetFrame();
+  });
   handleCmd("webview_zoom_in", ({ tabId, pane }) =>
     webviewZoomIn(String(tabId), (pane as string | null) ?? null)
   );
@@ -868,6 +887,9 @@ app.whenReady().then(async () => {
 });
 
 app.on("before-quit", () => {
+  try {
+    getNativeAddon()?.visualizerStop?.();
+  } catch {}
   stopPowerProfileWatcher();
   stopWallpaperDirWatcher();
   flushHistory();

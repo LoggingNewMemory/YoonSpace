@@ -273,6 +273,12 @@ export function createMediaController(
           </div>
         </div>
 
+        <!-- Rust Cava Audio Visualizer -->
+        <canvas
+          id="media-visualizer-canvas"
+          class="w-full h-[56px] block"
+        ></canvas>
+
         <!-- Volume Bar -->
         <div class="rounded-xl bg-[#1b1b1e] border border-[#2b2b2e] p-3">
           <div class="flex items-center gap-2.5">
@@ -581,6 +587,7 @@ export function createMediaController(
         t.sec.classList.add("hidden");
       }
     });
+    syncVisualizerLifecycle();
   }
 
   tabBtnNowPlaying?.addEventListener("click", () => switchTab("now-playing"));
@@ -823,14 +830,187 @@ export function createMediaController(
     }
   }
 
+  // =========================================================================
+  // Rust Cava-Style Audio Spectrum Visualizer
+  // =========================================================================
+  const VIZ_BAR_COUNT = 28;
+  const vizCanvas = sidebar.querySelector("#media-visualizer-canvas") as HTMLCanvasElement | null;
+
+  let vizRunning = false;
+  let vizRafId: number | null = null;
+  let vizFetching = false;
+  let vizBars: number[] = new Array(VIZ_BAR_COUNT).fill(0);
+  let vizPeaks: number[] = new Array(VIZ_BAR_COUNT).fill(0);
+
+  function resolveVizColors(): { accent: string; accentMid: string; accentSoft: string } {
+    const root = document.documentElement;
+    if (root.dataset.forbidden === "true") {
+      return { accent: "#a855f7", accentMid: "#c084fc", accentSoft: "#e9d5ff" };
+    }
+    const cs = getComputedStyle(root);
+    const accent = cs.getPropertyValue("--yt-accent").trim() || "#f85e2a";
+    const accentMid = cs.getPropertyValue("--yt-accent-2").trim() || "#ff7843";
+    const accentSoft = cs.getPropertyValue("--yt-accent-soft").trim() || "#ffb59e";
+    return { accent, accentMid, accentSoft };
+  }
+
+  function drawRoundedRect(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number
+  ) {
+    const radius = Math.min(r, w / 2, h / 2);
+    if (radius <= 0) {
+      ctx.fillRect(x, y, w, h);
+      return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function renderVisualizerFrame() {
+    if (!vizCanvas) return;
+    const rect = vizCanvas.getBoundingClientRect();
+    const cssW = Math.max(120, Math.round(rect.width || 296));
+    const cssH = Math.max(40, Math.round(rect.height || 64));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+
+    if (vizCanvas.width !== targetW || vizCanvas.height !== targetH) {
+      vizCanvas.width = targetW;
+      vizCanvas.height = targetH;
+    }
+
+    const ctx = vizCanvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const { accent, accentMid, accentSoft } = resolveVizColors();
+    const padX = 4;
+    const padY = 4;
+    const usableW = cssW - padX * 2;
+    const usableH = cssH - padY * 2;
+    const count = vizBars.length || VIZ_BAR_COUNT;
+    const gap = 3;
+    const barW = Math.max(2, (usableW - gap * (count - 1)) / count);
+
+    const grad = ctx.createLinearGradient(0, cssH - padY, 0, padY);
+    grad.addColorStop(0, accent);
+    grad.addColorStop(0.6, accentMid);
+    grad.addColorStop(1, accentSoft);
+
+    for (let i = 0; i < count; i++) {
+      const v = Math.max(0, Math.min(1, vizBars[i] ?? 0));
+      // Smooth falling peak cap
+      if (v >= vizPeaks[i]) {
+        vizPeaks[i] = v;
+      } else {
+        vizPeaks[i] = Math.max(v, vizPeaks[i] - 0.012);
+      }
+
+      const x = padX + i * (barW + gap);
+      const barH = Math.max(2.5, v * usableH);
+      const y = cssH - padY - barH;
+      ctx.fillStyle = v > 0.02 ? grad : "rgba(255, 255, 255, 0.09)";
+      drawRoundedRect(ctx, x, y, barW, barH, Math.min(3, barW / 2));
+
+      // Floating peak cap
+      if (vizPeaks[i] > 0.04) {
+        const capY = Math.max(padY, cssH - padY - vizPeaks[i] * usableH - 2.5);
+        ctx.fillStyle = accentSoft;
+        ctx.globalAlpha = 0.78;
+        drawRoundedRect(ctx, x, capY, barW, 2, 1);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function visualizerTick() {
+    if (!vizRunning) return;
+
+    if (!vizFetching) {
+      vizFetching = true;
+      void ipc
+        .visualizerGetFrame()
+        .then((frame) => {
+          if (Array.isArray(frame?.bars) && frame.bars.length > 0) {
+            if (vizBars.length !== frame.bars.length) {
+              vizBars = new Array(frame.bars.length).fill(0);
+              vizPeaks = new Array(frame.bars.length).fill(0);
+            }
+            for (let i = 0; i < frame.bars.length; i++) {
+              vizBars[i] = frame.bars[i];
+            }
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          vizFetching = false;
+        });
+    }
+
+    renderVisualizerFrame();
+    vizRafId = window.requestAnimationFrame(visualizerTick);
+  }
+
+  function startVisualizer() {
+    if (vizRunning) return;
+    vizRunning = true;
+    void ipc.visualizerStart(VIZ_BAR_COUNT);
+    renderVisualizerFrame();
+    vizRafId = window.requestAnimationFrame(visualizerTick);
+  }
+
+  function stopVisualizer() {
+    if (!vizRunning) return;
+    vizRunning = false;
+    if (vizRafId !== null) {
+      window.cancelAnimationFrame(vizRafId);
+      vizRafId = null;
+    }
+    vizFetching = false;
+    vizBars.fill(0);
+    vizPeaks.fill(0);
+    void ipc.visualizerStop();
+  }
+
+  function syncVisualizerLifecycle() {
+    if (isDrawerVisible && activeSection === "now-playing") {
+      startVisualizer();
+    } else {
+      stopVisualizer();
+    }
+  }
+
   function show() {
     isDrawerVisible = true;
     sidebar.classList.remove("hidden");
+    syncVisualizerLifecycle();
   }
 
   function hide() {
     isDrawerVisible = false;
     sidebar.classList.add("hidden");
+    syncVisualizerLifecycle();
   }
 
   function toggle() {
@@ -858,6 +1038,7 @@ export function createMediaController(
     updateActiveTab: updateTabInfo,
     updateMediaState,
     destroy: () => {
+      stopVisualizer();
       if (volumePersistTimer !== null) {
         window.clearTimeout(volumePersistTimer);
       }

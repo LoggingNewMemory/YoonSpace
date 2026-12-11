@@ -414,6 +414,30 @@ export const ipc = {
     }
   },
 
+  async visualizerStart(barCount = 28): Promise<boolean> {
+    try {
+      return await invoke<boolean>("visualizer_start", { barCount });
+    } catch {
+      return false;
+    }
+  },
+
+  async visualizerStop(): Promise<boolean> {
+    try {
+      return await invoke<boolean>("visualizer_stop");
+    } catch {
+      return false;
+    }
+  },
+
+  async visualizerGetFrame(): Promise<{ bars: number[]; active: boolean; peak: number }> {
+    try {
+      return await invoke<{ bars: number[]; active: boolean; peak: number }>("visualizer_get_frame");
+    } catch {
+      return { bars: [], active: false, peak: 0 };
+    }
+  },
+
   // YoonShield (Powered by Brave adblock-rust)
   async getShieldStats(): Promise<ShieldStats> {
     return invoke<ShieldStats>("get_shield_stats");
