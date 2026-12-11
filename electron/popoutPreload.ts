@@ -24,10 +24,16 @@ contextBridge.exposeInMainWorld("popoutBridge", {
     cb: (state: {
       url: string;
       title: string;
+      favicon: string;
+      isLoading: boolean;
       canGoBack: boolean;
       canGoForward: boolean;
       isMaximized: boolean;
       isForbidden: boolean;
+      dockHover: boolean;
+      accent: string;
+      accentRgb: string;
+      accentSoft: string;
     }) => void
   ) => {
     ipcRenderer.on("yoonspace:popout-state", (_ev, data) => cb(data));

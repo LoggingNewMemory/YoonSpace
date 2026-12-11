@@ -1433,6 +1433,33 @@ export function createPopoutWebView(url: string, isForbidden: boolean): WebConte
   return view;
 }
 
+export function reattachViewFromPopout(
+  view: WebContentsView,
+  tabId: string,
+  isForbidden: boolean
+): { ok: boolean; zoom: number; faviconUrl?: string } {
+  if (!isLiveView(view)) {
+    return { ok: false, zoom: getDefaultZoom() };
+  }
+
+  const wcId = view.webContents.id;
+  const zoom = view.webContents.getZoomFactor() || getDefaultZoom();
+  setViewMeta(view, tabId, "single");
+  tabs.set(tabId, {
+    tabId,
+    isSplit: false,
+    isForbidden,
+    single: view,
+    splitRatio: 0.5,
+    zoomSingle: zoom,
+    zoomLeft: zoom,
+    zoomRight: zoom,
+  });
+
+  const cachedIcon = faviconStateByWc.get(wcId)?.iconUrl ?? undefined;
+  return { ok: true, zoom, faviconUrl: cachedIcon };
+}
+
 export function mergeTabsToSplit(
   activeId: string,
   otherTabId: string,

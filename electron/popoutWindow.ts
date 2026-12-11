@@ -17,34 +17,87 @@
 import { BaseWindow, ipcMain, screen, WebContentsView } from "electron";
 import * as fs from "fs";
 import * as path from "path";
-import { getResourcePath } from "./state";
+import { OverlayView } from "./overlayView";
+import { emitToUI, getMainWindow, getResourcePath } from "./state";
+import { loadConfig } from "./storage";
 import {
   createPopoutWebView,
   extractViewForPopout,
   normalizeUrl,
+  reattachViewFromPopout,
 } from "./webviewManager";
 
-const HEADER_HEIGHT = 44;
+interface PopoutAccentPalette {
+  accent: string;
+  accentRgb: string;
+  accentSoft: string;
+}
+
+const THEME_ACCENT_PALETTES: Record<string, PopoutAccentPalette> = {
+  default: { accent: "#f85e2a", accentRgb: "248, 94, 42", accentSoft: "#ffb59e" },
+  nekopara: { accent: "#f472b6", accentRgb: "244, 114, 182", accentSoft: "#ffd6e8" },
+  blue_archive: { accent: "#38bdf8", accentRgb: "56, 189, 248", accentSoft: "#bae6fd" },
+  arknights: { accent: "#22d3ee", accentRgb: "34, 211, 238", accentSoft: "#a5f3fc" },
+  arknights_endfield: { accent: "#eaff00", accentRgb: "234, 255, 0", accentSoft: "#f5ff8a" },
+  zzz: { accent: "#ff2e63", accentRgb: "255, 46, 99", accentSoft: "#ff9eb8" },
+  genshin_impact: { accent: "#fbbf24", accentRgb: "251, 191, 36", accentSoft: "#fde68a" },
+  honkai_star_rail: { accent: "#f3d082", accentRgb: "243, 208, 130", accentSoft: "#fae4b0" },
+  umamusume: { accent: "#4ade80", accentRgb: "74, 222, 128", accentSoft: "#bbf7d0" },
+};
+
+const FORBIDDEN_ACCENT_PALETTE: PopoutAccentPalette = {
+  accent: "#c084fc",
+  accentRgb: "192, 132, 252",
+  accentSoft: "#e9d5ff",
+};
+
+function resolvePopoutPalette(isForbidden: boolean): PopoutAccentPalette {
+  if (isForbidden) return FORBIDDEN_ACCENT_PALETTE;
+  const theme = loadConfig().theme || "default";
+  return THEME_ACCENT_PALETTES[theme] || THEME_ACCENT_PALETTES.default;
+}
+
+const HEADER_HEIGHT = 70; // 32px spacious drag/tab strip + 38px compact nav bar
+const NATIVE_DOCK_TOP_ZONE = 112;
+const NATIVE_DOCK_LEFT_ZONE = 96;
+const LINUX_SETTLE_DOCK_MS = 460;
 
 interface PopoutEntry {
   win: BaseWindow;
   headerView: WebContentsView;
   contentView: WebContentsView;
   isForbidden: boolean;
+  favicon: string;
+  isLoading: boolean;
+  reattaching: boolean;
+  isTabPillDragging: boolean;
+  tabDragOffsetX: number;
+  tabDragOffsetY: number;
+  isHoveringDock: boolean;
+  nativeDockSettleTimer: ReturnType<typeof setTimeout> | null;
+  pushState: () => void;
+  detachContentListeners: () => void;
 }
 
 const popoutWindows = new Map<number, PopoutEntry>();
 let ipcRegistered = false;
+let mainForbiddenMode = false;
+let dockOverlayOwnerWinId: number | null = null;
+let dockOverlay: OverlayView | null = null;
 
-function buildHeaderHtml(isForbidden: boolean): string {
-  const bg = isForbidden ? "#150922" : "#0e0e0e";
-  const border = isForbidden ? "rgba(168,85,247,0.3)" : "#232328";
-  const inputBg = isForbidden ? "#1f1030" : "#1c1c20";
-  const accent = isForbidden ? "#c084fc" : "#f85e2a";
-  const forbiddenBadge = isForbidden
-    ? `<span style="padding:2px 7px;border-radius:999px;background:rgba(168,85,247,0.2);border:1px solid rgba(168,85,247,0.45);color:#d8b4fe;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;flex-shrink:0;">Forbidden</span>`
-    : "";
+export function setPopoutMainForbiddenMode(enabled: boolean): void {
+  mainForbiddenMode = Boolean(enabled);
+}
 
+export function syncPopoutTheme(): void {
+  for (const entry of popoutWindows.values()) {
+    if (!entry.win.isDestroyed()) {
+      entry.pushState();
+    }
+  }
+}
+
+function buildDockOverlayHtml(): string {
   return `<!doctype html>
 <html>
 <head>
@@ -53,27 +106,386 @@ function buildHeaderHtml(isForbidden: boolean): string {
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 100%; height: 100%; overflow: hidden;
-    background: ${bg}; color: #e5e2e1;
+    background: transparent;
     font-family: system-ui, -apple-system, sans-serif;
     user-select: none;
+    pointer-events: none;
   }
-  .bar {
+  .frame {
+    position: fixed;
+    inset: 10px;
+    border-radius: 18px;
+    border: 2px dashed var(--accent, #f85e2a);
+    background: var(--tint, rgba(248, 94, 42, 0.10));
+    box-shadow: inset 0 0 40px var(--glow, rgba(248, 94, 42, 0.18));
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 28px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    background: rgba(16, 16, 20, 0.94);
+    border: 1px solid var(--accent-soft, rgba(248, 94, 42, 0.55));
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 24px var(--glow, rgba(248, 94, 42, 0.25));
+    color: #f4f2f0;
+    max-width: min(460px, 85vw);
+  }
+  .icon-box {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--pill-bg, rgba(248, 94, 42, 0.2));
+    color: var(--accent-light, #ffb59e);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .text-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .headline {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: #f4f2f0;
+  }
+  .sub {
+    font-size: 11px;
+    color: #a8a29e;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+</style>
+</head>
+<body>
+  <div id="frame" class="frame">
+    <div class="badge">
+      <div class="icon-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="3" />
+          <path d="M9 3v18" />
+          <path d="M16 12H11" />
+          <path d="M13.5 9.5L11 12l2.5 2.5" />
+        </svg>
+      </div>
+      <div class="text-col">
+        <span class="headline">Release to dock back into YoonSpace</span>
+        <span id="sub" class="sub">Returning tab without reloading</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    window.__setDockOverlay = (title, accent, accentRgb, accentSoft) => {
+      const root = document.documentElement;
+      root.style.setProperty("--accent", accent || "#f85e2a");
+      root.style.setProperty("--accent-soft", "rgba(" + (accentRgb || "248, 94, 42") + ", 0.55)");
+      root.style.setProperty("--accent-light", accentSoft || "#ffb59e");
+      root.style.setProperty("--tint", "rgba(" + (accentRgb || "248, 94, 42") + ", 0.10)");
+      root.style.setProperty("--glow", "rgba(" + (accentRgb || "248, 94, 42") + ", 0.25)");
+      root.style.setProperty("--pill-bg", "rgba(" + (accentRgb || "248, 94, 42") + ", 0.20)");
+      const sub = document.getElementById("sub");
+      if (sub) {
+        sub.textContent = title ? title : "Returning tab without reloading";
+      }
+    };
+  </script>
+</body>
+</html>`;
+}
+
+function getDockOverlay(): OverlayView {
+  if (!dockOverlay) {
+    dockOverlay = new OverlayView({
+      html: buildDockOverlayHtml(),
+      backgroundColor: "#00000000",
+    });
+  }
+  return dockOverlay;
+}
+
+function showDockOverlayFor(entry: PopoutEntry): void {
+  const mainWin = getMainWindow();
+  if (!mainWin || mainWin.isDestroyed()) return;
+  const b = mainWin.getContentBounds();
+  const title = !entry.contentView.webContents.isDestroyed()
+    ? entry.contentView.webContents.getTitle() || entry.contentView.webContents.getURL() || ""
+    : "";
+  const palette = resolvePopoutPalette(entry.isForbidden);
+  dockOverlayOwnerWinId = entry.win.id;
+  getDockOverlay().show(
+    { x: 0, y: 0, width: b.width, height: b.height },
+    `window.__setDockOverlay && window.__setDockOverlay(${JSON.stringify(title)}, ${JSON.stringify(palette.accent)}, ${JSON.stringify(palette.accentRgb)}, ${JSON.stringify(palette.accentSoft)});`
+  );
+}
+
+function hideDockOverlayFor(winId: number): void {
+  if (dockOverlayOwnerWinId === winId) {
+    dockOverlayOwnerWinId = null;
+    dockOverlay?.hide();
+  }
+}
+
+function canDockIntoMain(entry: PopoutEntry): boolean {
+  const mainWin = getMainWindow();
+  if (!mainWin || mainWin.isDestroyed()) return false;
+  if (!mainWin.isVisible() || mainWin.isMinimized()) return false;
+  // Keep Forbidden (ephemeral) and Normal sessions isolated
+  if (entry.isForbidden !== mainForbiddenMode) return false;
+  return true;
+}
+
+function isPointInMainWindow(point: { x: number; y: number }, mode: "any" | "dock-strip"): boolean {
+  const mainWin = getMainWindow();
+  if (!mainWin || mainWin.isDestroyed() || !mainWin.isVisible() || mainWin.isMinimized()) {
+    return false;
+  }
+  const mb = mainWin.getBounds();
+  const inside =
+    point.x >= mb.x &&
+    point.x <= mb.x + mb.width &&
+    point.y >= mb.y &&
+    point.y <= mb.y + mb.height;
+  if (!inside) return false;
+  if (mode === "any") return true;
+  // For whole-window native drags, trigger when cursor is over YoonSpace's top bar or left dock
+  return point.y <= mb.y + NATIVE_DOCK_TOP_ZONE || point.x <= mb.x + NATIVE_DOCK_LEFT_ZONE;
+}
+
+function setDockHoverState(entry: PopoutEntry, hovering: boolean): void {
+  if (entry.isHoveringDock === hovering) return;
+  entry.isHoveringDock = hovering;
+  if (hovering) {
+    showDockOverlayFor(entry);
+    try {
+      entry.win.setOpacity(0.84);
+    } catch {}
+  } else {
+    hideDockOverlayFor(entry.win.id);
+    try {
+      entry.win.setOpacity(1);
+    } catch {}
+  }
+  entry.pushState();
+}
+
+function clearNativeDockTimer(entry: PopoutEntry): void {
+  if (entry.nativeDockSettleTimer) {
+    clearTimeout(entry.nativeDockSettleTimer);
+    entry.nativeDockSettleTimer = null;
+  }
+}
+
+function reattachPopoutToMain(entry: PopoutEntry): void {
+  if (entry.reattaching || entry.win.isDestroyed()) return;
+  const mainWin = getMainWindow();
+  if (!mainWin || mainWin.isDestroyed()) return;
+  if (entry.isForbidden !== mainForbiddenMode) return;
+
+  entry.reattaching = true;
+  clearNativeDockTimer(entry);
+  hideDockOverlayFor(entry.win.id);
+  try {
+    entry.win.setOpacity(1);
+  } catch {}
+
+  const wc = entry.contentView.webContents;
+  if (wc.isDestroyed()) {
+    entry.win.close();
+    return;
+  }
+
+  const currentUrl = wc.getURL() || "about:blank";
+  const currentTitle = wc.getTitle() || currentUrl;
+  const newTabId = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+  entry.detachContentListeners();
+
+  try {
+    entry.win.contentView.removeChildView(entry.contentView);
+  } catch {}
+
+  const res = reattachViewFromPopout(entry.contentView, newTabId, entry.isForbidden);
+  if (!res.ok) {
+    entry.reattaching = false;
+    return;
+  }
+
+  if (!entry.win.isDestroyed()) {
+    entry.win.close();
+  }
+
+  if (mainWin.isMinimized()) mainWin.restore();
+  mainWin.show();
+  mainWin.focus();
+
+  emitToUI("popout-reattach-tab", {
+    tabId: newTabId,
+    url: currentUrl,
+    title: currentTitle,
+    isForbidden: entry.isForbidden,
+    favicon: res.faviconUrl || entry.favicon || undefined,
+    zoom: res.zoom,
+  });
+}
+
+function buildHeaderHtml(isForbidden: boolean): string {
+  const palette = resolvePopoutPalette(isForbidden);
+  const topBg = isForbidden ? "#12071e" : "#0e0e0e";
+  const navBg = isForbidden ? "#1b0d2b" : "#18181b";
+  const border = isForbidden ? "rgba(168,85,247,0.28)" : "#232328";
+  const subtleBorder = isForbidden ? "rgba(168,85,247,0.16)" : "rgba(255,255,255,0.06)";
+  const inputBg = isForbidden ? "#241338" : "#222226";
+  const forbiddenBadge = isForbidden
+    ? `<span class="forbidden-badge">Forbidden</span>`
+    : "";
+
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  :root {
+    --accent: ${palette.accent};
+    --accent-rgb: ${palette.accentRgb};
+    --accent-soft: ${palette.accentSoft};
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: ${topBg}; color: #e5e2e1;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    user-select: none;
+  }
+  .header {
+    width: 100%;
     height: ${HEADER_HEIGHT}px;
-    padding: 0 10px;
-    display: flex; align-items: center; gap: 8px;
+    display: flex;
+    flex-direction: column;
     border-bottom: 1px solid ${border};
-    -webkit-app-region: drag;
+    position: relative;
+  }
+  .header.dock-hover {
+    border-bottom-color: var(--accent);
   }
   .no-drag { -webkit-app-region: no-drag; }
-  .btn {
-    width: 28px; height: 28px; border: 0; border-radius: 8px;
-    background: transparent; color: #9c9a98; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center;
-    transition: background 0.15s, color 0.15s, transform 0.1s;
+
+  /* Row 1: Spacious Top Drag Strip + Dock Action + Window Controls */
+  .title-row {
+    height: 32px;
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: ${topBg};
+    -webkit-app-region: drag;
   }
-  .btn:hover:not(:disabled) { background: #28282b; color: #e5e2e1; }
-  .btn:active:not(:disabled) { transform: scale(0.95); }
-  .btn:disabled { opacity: 0.3; cursor: default; }
+
+  .dock-btn {
+    height: 22px;
+    padding: 0 9px 0 7px;
+    border-radius: 6px;
+    border: 1px solid ${subtleBorder};
+    background: rgba(255, 255, 255, 0.05);
+    color: #d4d1cf;
+    font-size: 11px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+  }
+  .dock-btn:hover {
+    background: rgba(var(--accent-rgb), 0.18);
+    border-color: var(--accent);
+    color: var(--accent-soft);
+  }
+  .dock-btn:active { transform: scale(0.96); }
+  .dock-btn.dragging {
+    cursor: grabbing;
+    background: rgba(var(--accent-rgb), 0.22);
+    border-color: var(--accent);
+    color: var(--accent-soft);
+    box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.25);
+  }
+
+  .forbidden-badge {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(168,85,247,0.2);
+    border: 1px solid rgba(168,85,247,0.45);
+    color: #d8b4fe;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    flex-shrink: 0;
+    pointer-events: none;
+  }
+
+  /* Generous unobstructed drag area with subtle non-blocking page title */
+  .drag-spacer {
+    flex: 1;
+    min-width: 48px;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    -webkit-app-region: drag;
+  }
+  .page-title {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #8e8a88;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 75%;
+    pointer-events: none;
+    transition: opacity 0.14s ease;
+  }
+  .header.dock-hover .page-title {
+    opacity: 0;
+  }
+  .dock-hint {
+    position: absolute;
+    opacity: 0;
+    transform: translateY(-2px) scale(0.97);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+    pointer-events: none;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: rgba(var(--accent-rgb), 0.18);
+    border: 1px solid var(--accent);
+    color: var(--accent-soft);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .header.dock-hover .dock-hint {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .win-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
   .win-btn {
     width: 20px; height: 20px; border-radius: 9999px;
     background: #222222; color: #8e8a88;
@@ -88,90 +500,320 @@ function buildHeaderHtml(isForbidden: boolean): string {
     border: 1px solid rgba(239,68,68,0.1);
   }
   .win-btn-close:hover { background: #e95420; color: #ffffff; border-color: #e95420; }
-  .url-form {
-    flex: 1; display: flex; align-items: center; gap: 8px;
-    height: 30px; padding: 0 10px; border-radius: 8px;
-    background: ${inputBg}; border: 1px solid ${border};
+
+  /* Row 2: Compact Navigation + Centered Omnibar with Draggable Flanks */
+  .nav-row {
+    height: 38px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: ${navBg};
+    border-top: 1px solid ${subtleBorder};
+    -webkit-app-region: drag;
+    position: relative;
   }
-  .url-form:focus-within { border-color: ${accent}; }
+  .nav-btns {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .btn {
+    width: 26px; height: 26px; border: 0; border-radius: 7px;
+    background: transparent; color: #9c9a98; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: background 0.15s, color 0.15s, transform 0.1s;
+  }
+  .btn:hover:not(:disabled) { background: rgba(255,255,255,0.08); color: #e5e2e1; }
+  .btn:active:not(:disabled) { transform: scale(0.94); }
+  .btn:disabled { opacity: 0.28; cursor: default; }
+
+  .url-slot {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+    -webkit-app-region: drag;
+  }
+  .url-form {
+    width: 100%;
+    max-width: 520px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: ${inputBg};
+    border: 1px solid rgba(var(--accent-rgb), 0.26);
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.45);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  }
+  .url-form:hover {
+    background: ${isForbidden ? "#2a1742" : "#27272c"};
+    border-color: rgba(var(--accent-rgb), 0.48);
+  }
+  .url-form:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), 0 0 12px rgba(var(--accent-rgb), 0.22);
+    background: ${inputBg};
+  }
+  .url-icon {
+    color: #8e8a88;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .url-icon.secure { color: var(--accent-soft); opacity: 0.9; }
   .url-input {
     flex: 1; min-width: 0; border: 0; outline: 0;
     background: transparent; color: #e5e2e1; font-size: 12px;
+    caret-color: var(--accent);
   }
-  .controls { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  .url-input::placeholder { color: #71717a; }
+
+  /* Balances the left nav buttons so URL bar stays optically centered and adds right drag room */
+  .nav-spacer {
+    width: 82px;
+    flex-shrink: 0;
+    -webkit-app-region: drag;
+  }
+
+  .load-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-soft));
+    box-shadow: 0 0 8px var(--accent);
+    opacity: 0;
+    transition: width 0.25s ease, opacity 0.2s ease;
+    pointer-events: none;
+  }
+  .load-bar.active {
+    opacity: 1;
+    width: 72%;
+  }
+
+  @media (max-width: 720px) {
+    .nav-spacer { display: none; }
+  }
 </style>
 </head>
 <body>
-  <div class="bar">
-    <div class="no-drag" style="display:flex;align-items:center;gap:2px;">
-      <button id="btn-back" class="btn" title="Back (Alt+Left)" aria-label="Back">
-        <svg width="18" height="18" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
-          <path d="m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z"/>
+  <div id="header" class="header">
+    <!-- Top Row: Dock Action (Click or Drag) + Wide Window Drag Area + Window Controls -->
+    <div class="title-row">
+      <button id="btn-dock" class="dock-btn no-drag" type="button" title="Click or drag back to YoonSpace to dock" aria-label="Dock back to YoonSpace">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="3"/>
+          <path d="M9 3v18"/>
+          <path d="M16 12h-5"/>
+          <path d="M13.5 9.5L11 12l2.5 2.5"/>
         </svg>
+        <span class="dock-label">Dock</span>
       </button>
-      <button id="btn-fwd" class="btn" title="Forward (Alt+Right)" aria-label="Forward">
-        <svg width="18" height="18" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
-          <path d="M647-440H160v-80h487L423-744l57-56 320 320-320 320-57-56 224-224Z"/>
-        </svg>
-      </button>
-      <button id="btn-rel" class="btn" title="Reload (Ctrl+R / F5)" aria-label="Reload">
-        <svg width="18" height="18" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
-          <path d="M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z"/>
-        </svg>
-      </button>
+      ${forbiddenBadge}
+
+      <div class="drag-spacer">
+        <span id="page-title" class="page-title">YoonSpace</span>
+        <span id="dock-hint" class="dock-hint">Release to dock into YoonSpace</span>
+      </div>
+
+      <div class="win-actions no-drag">
+        <button id="btn-min" class="win-btn" type="button" title="Minimize" aria-label="Minimize">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+            <path d="M1.5 5H8.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button id="btn-max" class="win-btn" type="button" title="Maximize" aria-label="Maximize">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+            <rect x="1.75" y="1.75" width="6.5" height="6.5" rx="1.2" stroke="currentColor" stroke-width="1.2"/>
+          </svg>
+        </button>
+        <button id="btn-cls" class="win-btn win-btn-close" type="button" title="Close" aria-label="Close">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+            <path d="M2.2 2.2L7.8 7.8M7.8 2.2L2.2 7.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
     </div>
-    ${forbiddenBadge}
-    <form id="url-form" class="url-form no-drag">
-      <input id="url-input" class="url-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search or enter URL..." />
-    </form>
-    <div class="controls no-drag">
-      <button id="btn-min" class="win-btn" title="Minimize" aria-label="Minimize">
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-          <path d="M1.5 5H8.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-        </svg>
-      </button>
-      <button id="btn-max" class="win-btn" title="Maximize" aria-label="Maximize">
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-          <rect x="1.75" y="1.75" width="6.5" height="6.5" rx="1.2" stroke="currentColor" stroke-width="1.2"/>
-        </svg>
-      </button>
-      <button id="btn-cls" class="win-btn win-btn-close" title="Close" aria-label="Close">
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-          <path d="M2.2 2.2L7.8 7.8M7.8 2.2L2.2 7.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-        </svg>
-      </button>
+
+    <!-- Bottom Row: Navigation + Centered Omnibar -->
+    <div class="nav-row">
+      <div class="nav-btns no-drag">
+        <button id="btn-back" class="btn" type="button" title="Back (Alt+Left)" aria-label="Back">
+          <svg width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
+            <path d="m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z"/>
+          </svg>
+        </button>
+        <button id="btn-fwd" class="btn" type="button" title="Forward (Alt+Right)" aria-label="Forward">
+          <svg width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
+            <path d="M647-440H160v-80h487L423-744l57-56 320 320-320 320-57-56 224-224Z"/>
+          </svg>
+        </button>
+        <button id="btn-rel" class="btn" type="button" title="Reload (Ctrl+R / F5)" aria-label="Reload">
+          <svg id="icon-rel" width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
+            <path d="M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z"/>
+          </svg>
+          <svg id="icon-stop" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="display:none;" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="url-slot">
+        <form id="url-form" class="url-form no-drag">
+          <span id="url-icon" class="url-icon" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="11" width="14" height="10" rx="2"/>
+              <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+            </svg>
+          </span>
+          <input id="url-input" class="url-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search or enter URL..." />
+        </form>
+      </div>
+
+      <div class="nav-spacer"></div>
     </div>
+
+    <div id="load-bar" class="load-bar"></div>
   </div>
+
   <script>
     const b = window.popoutBridge;
+    const header = document.getElementById("header");
+    const pageTitle = document.getElementById("page-title");
+    const btnDock = document.getElementById("btn-dock");
     const btnBack = document.getElementById("btn-back");
     const btnFwd = document.getElementById("btn-fwd");
     const btnRel = document.getElementById("btn-rel");
+    const iconRel = document.getElementById("icon-rel");
+    const iconStop = document.getElementById("icon-stop");
     const btnMin = document.getElementById("btn-min");
     const btnMax = document.getElementById("btn-max");
     const btnCls = document.getElementById("btn-cls");
     const form = document.getElementById("url-form");
     const input = document.getElementById("url-input");
+    const urlIcon = document.getElementById("url-icon");
+    const loadBar = document.getElementById("load-bar");
+
+    let currentUrl = "";
+    let isLoading = false;
 
     btnBack.addEventListener("click", () => b.sendAction("back"));
     btnFwd.addEventListener("click", () => b.sendAction("forward"));
-    btnRel.addEventListener("click", () => b.sendAction("reload"));
+    btnRel.addEventListener("click", () => b.sendAction(isLoading ? "stop" : "reload"));
     btnMin.addEventListener("click", () => b.sendAction("minimize"));
     btnMax.addEventListener("click", () => b.sendAction("maximize"));
     btnCls.addEventListener("click", () => b.sendAction("close"));
+
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const val = input.value.trim();
-      if (val) b.sendAction("navigate", val);
+      if (val) {
+        b.sendAction("navigate", val);
+        input.blur();
+      }
     });
+
+    input.addEventListener("focus", () => {
+      input.select();
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        input.value = currentUrl;
+        input.blur();
+      }
+    });
+
+    // Dock button: click to dock immediately, or drag onto YoonSpace to dock
+    let dockDown = false;
+    let dockDragging = false;
+    let startClientX = 0;
+    let startClientY = 0;
+    let grabOffsetX = 0;
+    let grabOffsetY = 0;
+
+    btnDock.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      dockDown = true;
+      dockDragging = false;
+      startClientX = e.clientX;
+      startClientY = e.clientY;
+      grabOffsetX = e.clientX;
+      grabOffsetY = e.clientY;
+      try { btnDock.setPointerCapture(e.pointerId); } catch {}
+    });
+
+    btnDock.addEventListener("pointermove", (e) => {
+      if (!dockDown) return;
+      if (!dockDragging) {
+        const dx = e.clientX - startClientX;
+        const dy = e.clientY - startClientY;
+        if (Math.hypot(dx, dy) < 6) return;
+        dockDragging = true;
+        btnDock.classList.add("dragging");
+        b.sendAction("dock-drag-start", { offsetX: grabOffsetX, offsetY: grabOffsetY });
+      }
+      b.sendAction("dock-drag-move", { screenX: e.screenX, screenY: e.screenY });
+    });
+
+    const finishDockPointer = (e, cancelled) => {
+      if (!dockDown) return;
+      dockDown = false;
+      try {
+        if (btnDock.hasPointerCapture(e.pointerId)) {
+          btnDock.releasePointerCapture(e.pointerId);
+        }
+      } catch {}
+      if (dockDragging) {
+        dockDragging = false;
+        btnDock.classList.remove("dragging");
+        if (cancelled) {
+          b.sendAction("dock-drag-cancel");
+        } else {
+          b.sendAction("dock-drag-end", { screenX: e.screenX, screenY: e.screenY });
+        }
+      } else if (!cancelled) {
+        b.sendAction("dock");
+      }
+    };
+
+    btnDock.addEventListener("pointerup", (e) => finishDockPointer(e, false));
+    btnDock.addEventListener("pointercancel", (e) => finishDockPointer(e, true));
 
     b.onState((s) => {
       btnBack.disabled = !s.canGoBack;
       btnFwd.disabled = !s.canGoForward;
-      if (document.activeElement !== input && s.url) {
-        input.value = s.url;
+      isLoading = Boolean(s.isLoading);
+      iconRel.style.display = isLoading ? "none" : "block";
+      iconStop.style.display = isLoading ? "block" : "none";
+      btnRel.title = isLoading ? "Stop" : "Reload (Ctrl+R / F5)";
+      loadBar.classList.toggle("active", isLoading);
+
+      if (s.url) {
+        currentUrl = s.url;
+        if (document.activeElement !== input) {
+          input.value = s.url;
+        }
+        urlIcon.classList.toggle("secure", /^https:/i.test(s.url));
       }
+
+      if (s.title) {
+        pageTitle.textContent = s.title;
+      }
+
+      header.classList.toggle("dock-hover", Boolean(s.dockHover));
       btnMax.title = s.isMaximized ? "Restore" : "Maximize";
+      if (s.accent) {
+        document.documentElement.style.setProperty("--accent", s.accent);
+        document.documentElement.style.setProperty("--accent-rgb", s.accentRgb);
+        document.documentElement.style.setProperty("--accent-soft", s.accentSoft);
+      }
     });
   </script>
 </body>
@@ -207,6 +849,9 @@ function ensurePopoutIpc(): void {
       case "reload":
         wc.reload();
         break;
+      case "stop":
+        wc.stop();
+        break;
       case "navigate":
         if (typeof payload === "string" && payload.trim()) {
           void wc.loadURL(normalizeUrl(payload));
@@ -222,6 +867,52 @@ function ensurePopoutIpc(): void {
       case "close":
         if (!win.isDestroyed()) win.close();
         break;
+      case "dock":
+        if (canDockIntoMain(found)) {
+          reattachPopoutToMain(found);
+        }
+        break;
+      case "dock-drag-start": {
+        clearNativeDockTimer(found);
+        found.isTabPillDragging = true;
+        const p = payload as { offsetX?: number; offsetY?: number } | undefined;
+        found.tabDragOffsetX = Math.max(20, Math.round(p?.offsetX ?? 80));
+        found.tabDragOffsetY = Math.max(8, Math.round(p?.offsetY ?? 16));
+        if (win.isMaximized()) {
+          win.unmaximize();
+        }
+        break;
+      }
+      case "dock-drag-move": {
+        if (!found.isTabPillDragging) break;
+        const cursor = screen.getCursorScreenPoint();
+        try {
+          win.setPosition(
+            Math.round(cursor.x - found.tabDragOffsetX),
+            Math.round(cursor.y - found.tabDragOffsetY),
+            false
+          );
+        } catch {}
+        const hovering = canDockIntoMain(found) && isPointInMainWindow(cursor, "any");
+        setDockHoverState(found, hovering);
+        break;
+      }
+      case "dock-drag-end": {
+        if (!found.isTabPillDragging) break;
+        found.isTabPillDragging = false;
+        const cursor = screen.getCursorScreenPoint();
+        const shouldDock = canDockIntoMain(found) && isPointInMainWindow(cursor, "any");
+        setDockHoverState(found, false);
+        if (shouldDock) {
+          reattachPopoutToMain(found);
+        }
+        break;
+      }
+      case "dock-drag-cancel": {
+        found.isTabPillDragging = false;
+        setDockHoverState(found, false);
+        break;
+      }
     }
   });
 }
@@ -260,8 +951,8 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
     height,
     x,
     y,
-    minWidth: 640,
-    minHeight: 420,
+    minWidth: 560,
+    minHeight: 400,
     frame: false,
     backgroundColor: "#0b0d12",
     show: false,
@@ -302,25 +993,54 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
     }
   };
 
+  const wc = contentView.webContents;
+
+  const entry: PopoutEntry = {
+    win,
+    headerView,
+    contentView,
+    isForbidden,
+    favicon: "",
+    isLoading: wc.isLoading(),
+    reattaching: false,
+    isTabPillDragging: false,
+    tabDragOffsetX: 80,
+    tabDragOffsetY: 16,
+    isHoveringDock: false,
+    nativeDockSettleTimer: null,
+    pushState: () => {},
+    detachContentListeners: () => {},
+  };
+
   const pushState = () => {
-    if (win.isDestroyed() || headerView.webContents.isDestroyed() || contentView.webContents.isDestroyed()) {
+    if (
+      win.isDestroyed() ||
+      headerView.webContents.isDestroyed() ||
+      contentView.webContents.isDestroyed()
+    ) {
       return;
     }
-    const wc = contentView.webContents;
     const currentUrl = wc.getURL() || targetUrl;
     const currentTitle = wc.getTitle() || initialTitle;
+    const palette = resolvePopoutPalette(isForbidden);
     win.setTitle(currentTitle);
     headerView.webContents.send("yoonspace:popout-state", {
       url: currentUrl,
       title: currentTitle,
+      favicon: entry.favicon,
+      isLoading: entry.isLoading,
       canGoBack: wc.navigationHistory.canGoBack(),
       canGoForward: wc.navigationHistory.canGoForward(),
       isMaximized: win.isMaximized(),
       isForbidden,
+      dockHover: entry.isHoveringDock,
+      accent: palette.accent,
+      accentRgb: palette.accentRgb,
+      accentSoft: palette.accentSoft,
     });
   };
+  entry.pushState = pushState;
 
-  const wc = contentView.webContents;
   const onEnterFs = () => {
     if (win.isDestroyed()) return;
     isHtmlFullscreen = true;
@@ -333,12 +1053,76 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
     if (win.isFullScreen()) win.setFullScreen(false);
     syncBounds();
   };
+  const onStartLoading = () => {
+    entry.isLoading = true;
+    pushState();
+  };
+  const onStopLoading = () => {
+    entry.isLoading = false;
+    pushState();
+  };
+  const onFaviconUpdated = (_ev: Electron.Event, favicons: string[]) => {
+    if (Array.isArray(favicons) && favicons[0]) {
+      entry.favicon = favicons[0];
+      pushState();
+    }
+  };
+
+  entry.detachContentListeners = () => {
+    try {
+      if (!wc.isDestroyed()) {
+        wc.removeListener("did-navigate", pushState);
+        wc.removeListener("did-navigate-in-page", pushState);
+        wc.removeListener("page-title-updated", pushState);
+        wc.removeListener("page-favicon-updated", onFaviconUpdated);
+        wc.removeListener("did-start-loading", onStartLoading);
+        wc.removeListener("did-stop-loading", onStopLoading);
+        wc.removeListener("enter-html-full-screen", onEnterFs);
+        wc.removeListener("leave-html-full-screen", onLeaveFs);
+      }
+    } catch {}
+  };
 
   wc.on("did-navigate", pushState);
   wc.on("did-navigate-in-page", pushState);
   wc.on("page-title-updated", pushState);
+  wc.on("page-favicon-updated", onFaviconUpdated);
+  wc.on("did-start-loading", onStartLoading);
+  wc.on("did-stop-loading", onStopLoading);
   wc.on("enter-html-full-screen", onEnterFs);
   wc.on("leave-html-full-screen", onLeaveFs);
+
+  // Native window drag-to-dock detection (dragging popout onto YoonSpace's top bar or left dock)
+  win.on("move", () => {
+    if (entry.isTabPillDragging || entry.reattaching || win.isDestroyed()) return;
+    const cursor = screen.getCursorScreenPoint();
+    const hovering = canDockIntoMain(entry) && isPointInMainWindow(cursor, "dock-strip");
+    setDockHoverState(entry, hovering);
+    clearNativeDockTimer(entry);
+    if (hovering) {
+      // Linux does not emit 'moved' on release; dock cleanly once the window settles in the dock strip
+      entry.nativeDockSettleTimer = setTimeout(() => {
+        entry.nativeDockSettleTimer = null;
+        if (entry.isTabPillDragging || entry.reattaching || win.isDestroyed()) return;
+        const c = screen.getCursorScreenPoint();
+        if (canDockIntoMain(entry) && isPointInMainWindow(c, "dock-strip")) {
+          reattachPopoutToMain(entry);
+        } else {
+          setDockHoverState(entry, false);
+        }
+      }, LINUX_SETTLE_DOCK_MS);
+    }
+  });
+
+  win.on("moved", () => {
+    if (entry.isTabPillDragging || entry.reattaching || win.isDestroyed()) return;
+    clearNativeDockTimer(entry);
+    if (entry.isHoveringDock && canDockIntoMain(entry)) {
+      reattachPopoutToMain(entry);
+    } else {
+      setDockHoverState(entry, false);
+    }
+  });
 
   win.on("resize", syncBounds);
   win.on("maximize", () => {
@@ -356,21 +1140,20 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
   });
 
   const winId = win.id;
-  const entry: PopoutEntry = { win, headerView, contentView, isForbidden };
   popoutWindows.set(winId, entry);
 
   win.on("closed", () => {
+    clearNativeDockTimer(entry);
+    hideDockOverlayFor(winId);
     popoutWindows.delete(winId);
-    try {
-      if (!wc.isDestroyed()) {
-        wc.removeListener("did-navigate", pushState);
-        wc.removeListener("did-navigate-in-page", pushState);
-        wc.removeListener("page-title-updated", pushState);
-        wc.removeListener("enter-html-full-screen", onEnterFs);
-        wc.removeListener("leave-html-full-screen", onLeaveFs);
-        wc.close({ waitForBeforeUnload: false });
-      }
-    } catch {}
+    entry.detachContentListeners();
+    if (!entry.reattaching) {
+      try {
+        if (!wc.isDestroyed()) {
+          wc.close({ waitForBeforeUnload: false });
+        }
+      } catch {}
+    }
     try {
       if (!headerView.webContents.isDestroyed()) {
         headerView.webContents.close({ waitForBeforeUnload: false });

@@ -137,6 +137,8 @@ import {
 import {
   closeForbiddenPopoutWindows,
   openPopoutWindow,
+  setPopoutMainForbiddenMode,
+  syncPopoutTheme,
   type PopoutTabOptions,
 } from "./popoutWindow";
 import {
@@ -447,6 +449,7 @@ function registerIpcHandlers(): void {
     const prevDns = JSON.stringify(loadConfig().dns_settings ?? null);
     const cfg = config as AppConfig;
     saveConfig(cfg);
+    syncPopoutTheme();
     watchWallpaperDir(cfg.wallpaper_settings?.folder_path ?? "");
     applyUiScale(cfg.ui_scale);
     if (JSON.stringify(cfg.dns_settings ?? null) !== prevDns) {
@@ -501,6 +504,7 @@ function registerIpcHandlers(): void {
   handleCmd("set_forbidden_mode", async ({ enabled }) => {
     const next = Boolean(enabled);
     forbiddenModeActive = next;
+    setPopoutMainForbiddenMode(next);
     killAllTabs();
     closeForbiddenPopoutWindows();
     if (next) {

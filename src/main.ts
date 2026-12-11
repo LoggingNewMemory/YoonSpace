@@ -2128,6 +2128,38 @@ async function init() {
     }
   );
 
+  // 15. Reattach a popped-out window back into YoonSpace as a live tab without reloading
+  ipc.listen<{
+    tabId: string;
+    url: string;
+    title?: string;
+    isForbidden?: boolean;
+    favicon?: string;
+    zoom?: number;
+  }>("popout-reattach-tab", (event) => {
+    const p = event.payload;
+    if (!p?.tabId) return;
+    if (Boolean(p.isForbidden) !== isForbiddenMode) return;
+
+    const url = p.url || "about:blank";
+    const title = (p.title && p.title.trim()) || deriveTitleFromInput(url);
+    const reattachedTab: MinimizedTab = {
+      id: p.tabId,
+      title,
+      url,
+      query: url,
+      isSplit: false,
+      zoomLevel: p.zoom ?? currentConfig.default_zoom ?? 1.0,
+    };
+
+    dock.addTab(reattachedTab);
+    if (p.favicon) {
+      dock.setTabIcon(reattachedTab.id, p.favicon);
+    }
+    void handleRestoreTab(reattachedTab);
+    scheduleTelemetryRefresh();
+  });
+
   startTelemetryLoop();
 }
 
