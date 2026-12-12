@@ -137,6 +137,7 @@ import {
 import { getNativeAddon } from "./nativeAddon";
 import {
   closeForbiddenPopoutWindows,
+  isCursorOutsideMainWindow,
   openPopoutWindow,
   setPopoutMainForbiddenMode,
   syncPopoutTheme,
@@ -562,6 +563,7 @@ function registerIpcHandlers(): void {
   handleCmd("popout_tab", ({ req }) => {
     openPopoutWindow(req as PopoutTabOptions);
   });
+  handleCmd("is_cursor_outside_main_window", () => isCursorOutsideMainWindow());
   handleCmd("get_cache_info", () => getCacheInfo());
   handleCmd("clear_browser_cache", ({ scope }) =>
     clearBrowserCache((scope as CacheClearScope) || "all")

@@ -61,6 +61,35 @@ const HEADER_HEIGHT = 70; // 32px spacious drag/tab strip + 38px compact nav bar
 const NATIVE_DOCK_TOP_ZONE = 112;
 const NATIVE_DOCK_LEFT_ZONE = 96;
 const LINUX_SETTLE_DOCK_MS = 460;
+const NATIVE_DOCK_ARM_DELAY_MS = 900;
+
+function isWaylandSession(): boolean {
+  return (
+    process.platform === "linux" &&
+    Boolean(process.env.WAYLAND_DISPLAY) &&
+    process.env.ELECTRON_OZONE_PLATFORM_HINT !== "x11" &&
+    !process.argv.includes("--ozone-platform=x11")
+  );
+}
+
+export function isCursorOutsideMainWindow(): boolean {
+  if (isWaylandSession()) {
+    // On Wayland, global window/cursor coordinates are unavailable (often reported as 0,0)
+    return false;
+  }
+  const mainWin = getMainWindow();
+  if (!mainWin || mainWin.isDestroyed() || !mainWin.isVisible() || mainWin.isMinimized()) {
+    return false;
+  }
+  const cursor = screen.getCursorScreenPoint();
+  const mb = mainWin.getBounds();
+  return (
+    cursor.x < mb.x ||
+    cursor.y < mb.y ||
+    cursor.x >= mb.x + mb.width ||
+    cursor.y >= mb.y + mb.height
+  );
+}
 
 interface PopoutEntry {
   win: BaseWindow;
@@ -74,6 +103,7 @@ interface PopoutEntry {
   tabDragOffsetX: number;
   tabDragOffsetY: number;
   isHoveringDock: boolean;
+  nativeDockArmedAt: number;
   nativeDockSettleTimer: ReturnType<typeof setTimeout> | null;
   pushState: () => void;
   detachContentListeners: () => void;
@@ -934,15 +964,19 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
   const targetUrl = extracted?.url || opts.url || "about:blank";
   const initialTitle = extracted?.title || opts.title || "YoonSpace";
 
-  const width = 1120;
-  const height = 740;
-  const display = screen.getDisplayNearestPoint({
-    x: Math.round(opts.screenX || 0),
-    y: Math.round(opts.screenY || 0),
-  });
+  const wayland = isWaylandSession();
+  const dropPoint = wayland
+    ? {
+        x: Math.round(opts.screenX || 0),
+        y: Math.round(opts.screenY || 0),
+      }
+    : screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(dropPoint);
   const wa = display.workArea;
-  const x = Math.max(wa.x, Math.min(wa.x + wa.width - width, Math.round(opts.screenX - width / 2)));
-  const y = Math.max(wa.y, Math.min(wa.y + wa.height - height, Math.round(opts.screenY - 24)));
+  const width = Math.min(1120, Math.max(560, wa.width - 32));
+  const height = Math.min(740, Math.max(400, wa.height - 32));
+  const x = Math.max(wa.x, Math.min(wa.x + wa.width - width, Math.round(dropPoint.x - width / 2)));
+  const y = Math.max(wa.y, Math.min(wa.y + wa.height - height, Math.round(dropPoint.y - 24)));
 
   const iconPath = getResourcePath("icons", "icon.png");
   const win = new BaseWindow({
@@ -1007,6 +1041,7 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
     tabDragOffsetX: 80,
     tabDragOffsetY: 16,
     isHoveringDock: false,
+    nativeDockArmedAt: Date.now() + NATIVE_DOCK_ARM_DELAY_MS,
     nativeDockSettleTimer: null,
     pushState: () => {},
     detachContentListeners: () => {},
@@ -1093,8 +1128,20 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
   wc.on("leave-html-full-screen", onLeaveFs);
 
   // Native window drag-to-dock detection (dragging popout onto YoonSpace's top bar or left dock)
+  // Disabled on Wayland where global window/cursor coordinates are unavailable and maximized
+  // mainWin bounds (0,0) cause newly popped-out windows to falsely match the dock strip.
   win.on("move", () => {
-    if (entry.isTabPillDragging || entry.reattaching || win.isDestroyed()) return;
+    if (
+      wayland ||
+      entry.isTabPillDragging ||
+      entry.reattaching ||
+      win.isDestroyed() ||
+      win.isMaximized() ||
+      win.isFullScreen() ||
+      Date.now() < entry.nativeDockArmedAt
+    ) {
+      return;
+    }
     const cursor = screen.getCursorScreenPoint();
     const hovering = canDockIntoMain(entry) && isPointInMainWindow(cursor, "dock-strip");
     setDockHoverState(entry, hovering);
@@ -1103,7 +1150,15 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
       // Linux does not emit 'moved' on release; dock cleanly once the window settles in the dock strip
       entry.nativeDockSettleTimer = setTimeout(() => {
         entry.nativeDockSettleTimer = null;
-        if (entry.isTabPillDragging || entry.reattaching || win.isDestroyed()) return;
+        if (
+          entry.isTabPillDragging ||
+          entry.reattaching ||
+          win.isDestroyed() ||
+          win.isMaximized() ||
+          win.isFullScreen()
+        ) {
+          return;
+        }
         const c = screen.getCursorScreenPoint();
         if (canDockIntoMain(entry) && isPointInMainWindow(c, "dock-strip")) {
           reattachPopoutToMain(entry);
@@ -1115,7 +1170,15 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
   });
 
   win.on("moved", () => {
-    if (entry.isTabPillDragging || entry.reattaching || win.isDestroyed()) return;
+    if (
+      wayland ||
+      entry.isTabPillDragging ||
+      entry.reattaching ||
+      win.isDestroyed() ||
+      Date.now() < entry.nativeDockArmedAt
+    ) {
+      return;
+    }
     clearNativeDockTimer(entry);
     if (entry.isHoveringDock && canDockIntoMain(entry)) {
       reattachPopoutToMain(entry);

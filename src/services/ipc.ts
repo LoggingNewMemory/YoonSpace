@@ -414,6 +414,14 @@ export const ipc = {
     }
   },
 
+  async isCursorOutsideMainWindow(): Promise<boolean> {
+    try {
+      return await invoke<boolean>("is_cursor_outside_main_window");
+    } catch {
+      return false;
+    }
+  },
+
   async visualizerStart(barCount = 28): Promise<boolean> {
     try {
       return await invoke<boolean>("visualizer_start", { barCount });

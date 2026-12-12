@@ -690,14 +690,16 @@ async function handleRestoreTab(tab: MinimizedTab) {
 async function handleTabDragStart(tab: MinimizedTab) {
   isDropHandled = false;
 
-  if (isViewOpen && activeTab && activeTab.id !== tab.id) {
-    dragOverlay.show(tab.title, getSplitBounds());
+  if (isViewOpen && activeTab) {
+    if (activeTab.id !== tab.id) {
+      dragOverlay.show(tab.title, getSplitBounds());
+    }
     await ipc.setDragMode(true);
   }
 }
 
 function handleTabDragMove(_tab: MinimizedTab, x: number, y: number) {
-  const isOutside = x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight;
+  const isOutside = x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight;
   if (isOutside) {
     dragOverlay.hide();
     return;
@@ -717,7 +719,10 @@ async function handleTabDragEnd(
 ) {
   dragOverlay.hide();
 
-  const isOutsideWindow = x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight;
+  let isOutsideWindow = x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight;
+  if (!isOutsideWindow) {
+    isOutsideWindow = await ipc.isCursorOutsideMainWindow();
+  }
   if (isOutsideWindow) {
     isDropHandled = true;
     const wasActive = activeTab?.id === tab.id;
