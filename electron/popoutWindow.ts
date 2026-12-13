@@ -14,12 +14,22 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { BaseWindow, ipcMain, screen, WebContentsView } from "electron";
+import { BaseWindow, clipboard, ipcMain, screen, WebContentsView } from "electron";
 import * as fs from "fs";
 import * as path from "path";
+import {
+  createOmnibarOverlay,
+  renderOmnibarPopupOn,
+  type OmnibarPopupItem,
+} from "./omnibarOverlay";
 import { OverlayView } from "./overlayView";
 import { emitToUI, getMainWindow, getResourcePath } from "./state";
-import { loadConfig } from "./storage";
+import {
+  getSearchSuggestions,
+  listBookmarks,
+  listHistory,
+  loadConfig,
+} from "./storage";
 import {
   createPopoutWebView,
   extractViewForPopout,
@@ -95,6 +105,14 @@ interface PopoutEntry {
   win: BaseWindow;
   headerView: WebContentsView;
   contentView: WebContentsView;
+  omnibarOverlay: OverlayView;
+  omnibarItems: OmnibarPopupItem[];
+  omnibarActiveIndex: number;
+  omnibarQuery: string;
+  omnibarOpen: boolean;
+  omnibarRect: { x: number; y: number; width: number } | null;
+  omnibarRemoteTimer: ReturnType<typeof setTimeout> | null;
+  omnibarRemoteSeq: number;
   isForbidden: boolean;
   favicon: string;
   isLoading: boolean;
@@ -123,8 +141,471 @@ export function syncPopoutTheme(): void {
   for (const entry of popoutWindows.values()) {
     if (!entry.win.isDestroyed()) {
       entry.pushState();
+      if (entry.omnibarOpen) {
+        renderPopoutOmnibar(entry);
+      }
     }
   }
+}
+
+export function getPopoutWindowForWebContents(wcId: number): BaseWindow | null {
+  for (const entry of popoutWindows.values()) {
+    if (entry.win.isDestroyed()) continue;
+    if (
+      (!entry.contentView.webContents.isDestroyed() &&
+        entry.contentView.webContents.id === wcId) ||
+      (!entry.headerView.webContents.isDestroyed() &&
+        entry.headerView.webContents.id === wcId)
+    ) {
+      return entry.win;
+    }
+  }
+  return null;
+}
+
+export function focusPopoutUrlBar(wcId: number): boolean {
+  for (const entry of popoutWindows.values()) {
+    if (entry.win.isDestroyed()) continue;
+    if (
+      !entry.contentView.webContents.isDestroyed() &&
+      entry.contentView.webContents.id === wcId
+    ) {
+      if (!entry.headerView.webContents.isDestroyed()) {
+        entry.headerView.webContents.focus();
+        sendPopoutInputSync(entry, { focus: true });
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Popout Omnibar Autocomplete Engine
+// ---------------------------------------------------------------------------
+
+function stripUrlProtocol(url: string): string {
+  return url.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "");
+}
+
+function isLikelyUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//i.test(trimmed)) return true;
+  if (/^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0)(:\d+)?(\/.*)?$/i.test(trimmed)) return true;
+  return /^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(:\d+)?(\/.*)?$/.test(trimmed);
+}
+
+function evaluatePopoutMath(raw: string): { expression: string; answer: string } | null {
+  const expr = raw.trim();
+  if (expr.length < 3 || expr.length > 100) return null;
+  if (!/^[0-9+\-*/%^().\s]+$/.test(expr)) return null;
+  if (!/[+*/%^]|(?<=\d)\s*-\s*\d/.test(expr)) return null;
+
+  let pos = 0;
+  const skipWs = () => {
+    while (pos < expr.length && expr[pos] === " ") pos++;
+  };
+  const parseExpr = (): number => {
+    let left = parseTerm();
+    while (true) {
+      skipWs();
+      const ch = expr[pos];
+      if (ch === "+" || ch === "-") {
+        pos++;
+        const right = parseTerm();
+        left = ch === "+" ? left + right : left - right;
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+  const parseTerm = (): number => {
+    let left = parsePower();
+    while (true) {
+      skipWs();
+      const ch = expr[pos];
+      if (ch === "*" || ch === "/" || ch === "%") {
+        pos++;
+        const right = parsePower();
+        if ((ch === "/" || ch === "%") && right === 0) return NaN;
+        left = ch === "*" ? left * right : ch === "/" ? left / right : left % right;
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+  const parsePower = (): number => {
+    const base = parseUnary();
+    skipWs();
+    if (expr[pos] === "^") {
+      pos++;
+      return Math.pow(base, parsePower());
+    }
+    return base;
+  };
+  const parseUnary = (): number => {
+    skipWs();
+    if (expr[pos] === "+") {
+      pos++;
+      return parseUnary();
+    }
+    if (expr[pos] === "-") {
+      pos++;
+      return -parseUnary();
+    }
+    return parsePrimary();
+  };
+  const parsePrimary = (): number => {
+    skipWs();
+    if (expr[pos] === "(") {
+      pos++;
+      const val = parseExpr();
+      skipWs();
+      if (expr[pos] !== ")") return NaN;
+      pos++;
+      return val;
+    }
+    const start = pos;
+    let dots = 0;
+    while (pos < expr.length && ((expr[pos] >= "0" && expr[pos] <= "9") || expr[pos] === ".")) {
+      if (expr[pos] === ".") dots++;
+      if (dots > 1) return NaN;
+      pos++;
+    }
+    if (pos === start) return NaN;
+    const num = Number(expr.slice(start, pos));
+    return Number.isFinite(num) ? num : NaN;
+  };
+
+  const result = parseExpr();
+  skipWs();
+  if (pos !== expr.length || !Number.isFinite(result)) return null;
+  const formatted = Number.isInteger(result)
+    ? String(result)
+    : Number(result.toPrecision(12)).toString();
+  return { expression: expr, answer: formatted };
+}
+
+function scoreMatch(queryLower: string, target: string, baseBoost: number): number {
+  if (!queryLower) return baseBoost;
+  const lower = target.toLowerCase();
+  if (lower === queryLower) return baseBoost + 500;
+  if (lower.startsWith(queryLower)) return baseBoost + 320;
+  if (lower.includes(` ${queryLower}`)) return baseBoost + 210;
+  const idx = lower.indexOf(queryLower);
+  if (idx >= 0) return baseBoost + Math.max(40, 160 - idx * 2);
+  return -1;
+}
+
+function getPopoutLocalSuggestions(rawQuery: string, maxResults = 5): OmnibarPopupItem[] {
+  const trimmed = rawQuery.trim();
+  const q = trimmed.toLowerCase();
+  if (!q) return [];
+
+  const seen = new Set<string>();
+  const scored: Array<OmnibarPopupItem & { score: number }> = [];
+
+  const math = evaluatePopoutMath(trimmed);
+  if (math) {
+    scored.push({
+      id: `calc:${math.expression}`,
+      value: math.answer,
+      title: `= ${math.answer}`,
+      subtitle: math.expression,
+      kind: "calculator",
+      score: 980,
+    });
+  }
+
+  const pushCandidate = (
+    primary: string,
+    secondary: string | undefined,
+    baseBoost: number,
+    item: OmnibarPopupItem,
+    fullUrl?: string
+  ) => {
+    const s1 = scoreMatch(q, primary, baseBoost);
+    const s2 = secondary ? scoreMatch(q, secondary, baseBoost - 15) : -1;
+    const s3 = fullUrl ? scoreMatch(q, fullUrl, baseBoost) : -1;
+    const score = Math.max(s1, s2, s3);
+    if (score <= 0) return;
+    const key = item.value.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    scored.push({ ...item, score });
+  };
+
+  for (const bm of listBookmarks()) {
+    if (!bm.url) continue;
+    const displayUrl = stripUrlProtocol(bm.url);
+    pushCandidate(
+      displayUrl,
+      bm.title,
+      420,
+      {
+        id: `bm:${bm.id}`,
+        value: bm.url,
+        title: bm.title || displayUrl,
+        subtitle: displayUrl,
+        kind: "bookmark",
+      },
+      bm.url
+    );
+  }
+
+  const historyRes = listHistory(trimmed, 40, 0);
+  for (const h of historyRes.items) {
+    if (!h.url) continue;
+    const displayUrl = stripUrlProtocol(h.url);
+    pushCandidate(
+      displayUrl,
+      h.title,
+      150 + Math.min(40, (h.visit_count || 1) * 5),
+      {
+        id: `hist:${h.id}`,
+        value: h.url,
+        title: h.title || displayUrl,
+        subtitle: displayUrl,
+        kind: "history",
+      },
+      h.url
+    );
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, maxResults).map(({ score: _score, ...rest }) => rest);
+}
+
+function getPopoutInlineCompletion(rawQuery: string, items: OmnibarPopupItem[]): string | null {
+  if (!rawQuery || rawQuery.length < 2) return null;
+  const qLower = rawQuery.toLowerCase();
+  const hasScheme = /^https?:\/\//i.test(qLower);
+
+  const tryMatch = (item: OmnibarPopupItem): string | null => {
+    const candidate = hasScheme
+      ? item.value
+      : isLikelyUrl(item.value) || /^https?:\/\//i.test(item.value)
+      ? stripUrlProtocol(item.value)
+      : item.value;
+    return candidate.toLowerCase().startsWith(qLower) && candidate.length > rawQuery.length
+      ? candidate
+      : null;
+  };
+
+  for (const item of items) {
+    if (item.kind === "bookmark") {
+      const m = tryMatch(item);
+      if (m) return m;
+    }
+  }
+  for (const item of items) {
+    if (item.kind !== "history") continue;
+    if (!isLikelyUrl(item.value) && !/^https?:\/\//i.test(item.value)) continue;
+    const m = tryMatch(item);
+    if (m) return m;
+  }
+  return null;
+}
+
+function sendPopoutInputSync(
+  entry: PopoutEntry,
+  data: {
+    value?: string;
+    selectFrom?: number;
+    selectTo?: number;
+    blur?: boolean;
+    focus?: boolean;
+    omnibarOpen?: boolean;
+  }
+): void {
+  if (!entry.headerView.webContents.isDestroyed()) {
+    entry.headerView.webContents.send("yoonspace:popout-input-sync", data);
+  }
+}
+
+function clearPopoutOmnibarTimer(entry: PopoutEntry): void {
+  if (entry.omnibarRemoteTimer) {
+    clearTimeout(entry.omnibarRemoteTimer);
+    entry.omnibarRemoteTimer = null;
+  }
+}
+
+function closePopoutOmnibar(entry: PopoutEntry): void {
+  clearPopoutOmnibarTimer(entry);
+  entry.omnibarRemoteSeq++;
+  entry.omnibarActiveIndex = -1;
+  entry.omnibarItems = [];
+  if (entry.omnibarOpen) {
+    entry.omnibarOpen = false;
+    entry.omnibarOverlay.hide();
+    sendPopoutInputSync(entry, { omnibarOpen: false });
+  }
+}
+
+function renderPopoutOmnibar(entry: PopoutEntry): void {
+  if (entry.win.isDestroyed() || !entry.omnibarItems.length || !entry.omnibarRect) {
+    closePopoutOmnibar(entry);
+    return;
+  }
+  const palette = resolvePopoutPalette(entry.isForbidden);
+  entry.omnibarOpen = true;
+  sendPopoutInputSync(entry, { omnibarOpen: true });
+  renderOmnibarPopupOn(entry.omnibarOverlay, {
+    open: true,
+    items: entry.omnibarItems.slice(0, 8),
+    activeIndex: entry.omnibarActiveIndex,
+    query: entry.omnibarQuery,
+    rect: entry.omnibarRect,
+    accent: palette.accent,
+    accentSoft: palette.accentSoft,
+  });
+}
+
+function resolvePopoutInputToUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "about:blank";
+  if (/^(about|data|file):/i.test(trimmed) || isLikelyUrl(trimmed)) {
+    return normalizeUrl(trimmed);
+  }
+  const cfg = loadConfig();
+  const engines = cfg.search_engines || [];
+  const activeId = cfg.active_search_engine || "google";
+  const engine =
+    engines.find((e) => e.id === activeId) ||
+    engines[0] || {
+      query_url: "https://www.google.com/search?q=",
+    };
+  const encoded = encodeURIComponent(trimmed);
+  const searchUrl = /%s|\{searchTerms\}/i.test(engine.query_url)
+    ? engine.query_url.replace(/%s|\{searchTerms\}/gi, encoded)
+    : `${engine.query_url}${encoded}`;
+  return normalizeUrl(searchUrl);
+}
+
+function commitPopoutOmnibarItem(entry: PopoutEntry, item: OmnibarPopupItem): void {
+  if (item.kind === "calculator") {
+    clipboard.writeText(item.value);
+    entry.omnibarQuery = item.value;
+    closePopoutOmnibar(entry);
+    sendPopoutInputSync(entry, {
+      value: item.value,
+      selectFrom: item.value.length,
+      selectTo: item.value.length,
+    });
+    return;
+  }
+  closePopoutOmnibar(entry);
+  sendPopoutInputSync(entry, { value: item.value, blur: true });
+  if (!entry.contentView.webContents.isDestroyed()) {
+    void entry.contentView.webContents.loadURL(resolvePopoutInputToUrl(item.value));
+    entry.contentView.webContents.focus();
+  }
+}
+
+function updatePopoutOmnibarQuery(
+  entry: PopoutEntry,
+  rawQuery: string,
+  rect: { x: number; y: number; width: number },
+  allowInline: boolean
+): void {
+  entry.omnibarQuery = rawQuery;
+  entry.omnibarRect = rect;
+  clearPopoutOmnibarTimer(entry);
+
+  const trimmed = rawQuery.trim();
+  if (!trimmed) {
+    closePopoutOmnibar(entry);
+    return;
+  }
+
+  const local = getPopoutLocalSuggestions(trimmed, 5);
+  entry.omnibarItems = local;
+  entry.omnibarActiveIndex = -1;
+
+  if (allowInline) {
+    const completed = getPopoutInlineCompletion(rawQuery, local);
+    if (completed) {
+      sendPopoutInputSync(entry, {
+        value: completed,
+        selectFrom: rawQuery.length,
+        selectTo: completed.length,
+      });
+    }
+  }
+
+  if (local.length > 0) {
+    renderPopoutOmnibar(entry);
+  } else if (entry.omnibarOpen) {
+    entry.omnibarOpen = false;
+    entry.omnibarOverlay.hide();
+    sendPopoutInputSync(entry, { omnibarOpen: false });
+  }
+
+  const isMath = Boolean(evaluatePopoutMath(trimmed));
+  if (trimmed.length >= 2 && !isLikelyUrl(trimmed) && !isMath) {
+    const seq = ++entry.omnibarRemoteSeq;
+    const engineId = loadConfig().active_search_engine || "google";
+    entry.omnibarRemoteTimer = setTimeout(() => {
+      entry.omnibarRemoteTimer = null;
+      void getSearchSuggestions(trimmed, engineId).then((remoteStrings) => {
+        if (seq !== entry.omnibarRemoteSeq || entry.win.isDestroyed()) return;
+        if (entry.omnibarQuery.trim() !== trimmed) return;
+
+        const seen = new Set(local.map((i) => i.title.toLowerCase()));
+        const seenValues = new Set(local.map((i) => i.value.toLowerCase()));
+        const remoteItems: OmnibarPopupItem[] = [];
+        for (const s of remoteStrings) {
+          const lower = s.toLowerCase();
+          if (seen.has(lower) || seenValues.has(lower)) continue;
+          seen.add(lower);
+          remoteItems.push({
+            id: `search:${s}`,
+            value: s,
+            title: s,
+            kind: "search",
+          });
+        }
+
+        const prevSelectedId =
+          entry.omnibarActiveIndex >= 0 && entry.omnibarItems[entry.omnibarActiveIndex]
+            ? entry.omnibarItems[entry.omnibarActiveIndex].id
+            : null;
+        entry.omnibarItems = [...local, ...remoteItems].slice(0, 8);
+        entry.omnibarActiveIndex = prevSelectedId
+          ? entry.omnibarItems.findIndex((i) => i.id === prevSelectedId)
+          : -1;
+
+        if (entry.omnibarItems.length > 0) {
+          renderPopoutOmnibar(entry);
+        }
+      });
+    }, 150);
+  }
+}
+
+export function handlePopoutOmnibarAction(
+  senderId: number,
+  payload: { type: "select" | "remove" | "hover"; index: number }
+): boolean {
+  for (const entry of popoutWindows.values()) {
+    if (entry.win.isDestroyed()) continue;
+    if (entry.omnibarOverlay.getWebContentsId() === senderId) {
+      const { type, index } = payload || ({} as { type?: string; index?: number });
+      if (typeof index !== "number" || index < 0 || index >= entry.omnibarItems.length) {
+        return true;
+      }
+      if (type === "hover") {
+        entry.omnibarActiveIndex = index;
+      } else if (type === "select") {
+        commitPopoutOmnibarItem(entry, entry.omnibarItems[index]);
+      }
+      return true;
+    }
+  }
+  return false;
 }
 
 function buildDockOverlayHtml(): string {
@@ -322,6 +803,7 @@ function reattachPopoutToMain(entry: PopoutEntry): void {
 
   entry.reattaching = true;
   clearNativeDockTimer(entry);
+  closePopoutOmnibar(entry);
   hideDockOverlayFor(entry.win.id);
   try {
     entry.win.setOpacity(1);
@@ -732,6 +1214,15 @@ function buildHeaderHtml(isForbidden: boolean): string {
 
     let currentUrl = "";
     let isLoading = false;
+    let lastKeyWasDelete = false;
+    let isApplyingSync = false;
+    let omnibarOpen = false;
+    let blurTimer = null;
+
+    function getFormRect() {
+      const r = form.getBoundingClientRect();
+      return { x: r.left, y: r.bottom, width: r.width };
+    }
 
     btnBack.addEventListener("click", () => b.sendAction("back"));
     btnFwd.addEventListener("click", () => b.sendAction("forward"));
@@ -744,18 +1235,90 @@ function buildHeaderHtml(isForbidden: boolean): string {
       e.preventDefault();
       const val = input.value.trim();
       if (val) {
-        b.sendAction("navigate", val);
-        input.blur();
+        b.sendAction("omnibar-submit", val);
       }
     });
 
     input.addEventListener("focus", () => {
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = null;
+      }
       input.select();
+      b.sendAction("omnibar-query", {
+        query: input.value,
+        rect: getFormRect(),
+        allowInline: false,
+      });
+    });
+
+    input.addEventListener("input", () => {
+      if (isApplyingSync) return;
+      const allowInline =
+        !lastKeyWasDelete &&
+        input.selectionStart === input.value.length &&
+        input.selectionEnd === input.value.length;
+      b.sendAction("omnibar-query", {
+        query: input.value,
+        rect: getFormRect(),
+        allowInline,
+      });
     });
 
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        input.value = currentUrl;
+      lastKeyWasDelete = e.key === "Backspace" || e.key === "Delete";
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (omnibarOpen) {
+          e.preventDefault();
+          b.sendAction("omnibar-key", { key: e.key, rect: getFormRect() });
+        }
+      } else if (e.key === "Tab") {
+        if (omnibarOpen) {
+          e.preventDefault();
+          b.sendAction("omnibar-key", { key: "Tab", rect: getFormRect() });
+        }
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        if (omnibarOpen) {
+          b.sendAction("omnibar-close", { restore: true });
+        } else {
+          input.value = currentUrl;
+          input.blur();
+        }
+      }
+    });
+
+    input.addEventListener("blur", () => {
+      if (blurTimer) clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        blurTimer = null;
+        if (document.activeElement !== input) {
+          b.sendAction("omnibar-close", { restore: false });
+        }
+      }, 150);
+    });
+
+    b.onInputSync((data) => {
+      if (typeof data.omnibarOpen === "boolean") {
+        omnibarOpen = data.omnibarOpen;
+      }
+      if (typeof data.value === "string") {
+        isApplyingSync = true;
+        input.value = data.value;
+        if (typeof data.selectFrom === "number" && typeof data.selectTo === "number") {
+          input.setSelectionRange(data.selectFrom, data.selectTo);
+        }
+        isApplyingSync = false;
+      }
+      if (data.focus) {
+        input.focus();
+        input.select();
+      }
+      if (data.blur) {
+        if (blurTimer) {
+          clearTimeout(blurTimer);
+          blurTimer = null;
+        }
         input.blur();
       }
     });
@@ -883,10 +1446,100 @@ function ensurePopoutIpc(): void {
         wc.stop();
         break;
       case "navigate":
+        closePopoutOmnibar(found);
         if (typeof payload === "string" && payload.trim()) {
-          void wc.loadURL(normalizeUrl(payload));
+          void wc.loadURL(resolvePopoutInputToUrl(payload));
         }
         break;
+      case "omnibar-query": {
+        const p = payload as
+          | { query?: string; rect?: { x: number; y: number; width: number }; allowInline?: boolean }
+          | undefined;
+        if (p && typeof p.query === "string" && p.rect) {
+          updatePopoutOmnibarQuery(found, p.query, p.rect, Boolean(p.allowInline));
+        }
+        break;
+      }
+      case "omnibar-key": {
+        const p = payload as
+          | { key?: string; rect?: { x: number; y: number; width: number } }
+          | undefined;
+        if (!p || !found.omnibarOpen || !found.omnibarItems.length) break;
+        if (p.rect) found.omnibarRect = p.rect;
+        if (p.key === "ArrowDown") {
+          found.omnibarActiveIndex =
+            found.omnibarActiveIndex >= found.omnibarItems.length - 1
+              ? -1
+              : found.omnibarActiveIndex + 1;
+          const nextVal =
+            found.omnibarActiveIndex >= 0
+              ? found.omnibarItems[found.omnibarActiveIndex].value
+              : found.omnibarQuery;
+          sendPopoutInputSync(found, {
+            value: nextVal,
+            selectFrom: nextVal.length,
+            selectTo: nextVal.length,
+          });
+          renderPopoutOmnibar(found);
+        } else if (p.key === "ArrowUp") {
+          found.omnibarActiveIndex =
+            found.omnibarActiveIndex <= -1
+              ? found.omnibarItems.length - 1
+              : found.omnibarActiveIndex - 1;
+          const nextVal =
+            found.omnibarActiveIndex >= 0
+              ? found.omnibarItems[found.omnibarActiveIndex].value
+              : found.omnibarQuery;
+          sendPopoutInputSync(found, {
+            value: nextVal,
+            selectFrom: nextVal.length,
+            selectTo: nextVal.length,
+          });
+          renderPopoutOmnibar(found);
+        } else if (p.key === "Tab") {
+          const target =
+            found.omnibarItems[found.omnibarActiveIndex >= 0 ? found.omnibarActiveIndex : 0];
+          if (target && found.omnibarRect) {
+            sendPopoutInputSync(found, {
+              value: target.value,
+              selectFrom: target.value.length,
+              selectTo: target.value.length,
+            });
+            updatePopoutOmnibarQuery(found, target.value, found.omnibarRect, false);
+          }
+        }
+        break;
+      }
+      case "omnibar-close": {
+        const p = payload as { restore?: boolean } | undefined;
+        const prevQuery = found.omnibarQuery;
+        closePopoutOmnibar(found);
+        if (p?.restore) {
+          sendPopoutInputSync(found, {
+            value: prevQuery,
+            selectFrom: prevQuery.length,
+            selectTo: prevQuery.length,
+          });
+        }
+        break;
+      }
+      case "omnibar-submit": {
+        if (
+          found.omnibarOpen &&
+          found.omnibarActiveIndex >= 0 &&
+          found.omnibarItems[found.omnibarActiveIndex]
+        ) {
+          commitPopoutOmnibarItem(found, found.omnibarItems[found.omnibarActiveIndex]);
+          break;
+        }
+        closePopoutOmnibar(found);
+        sendPopoutInputSync(found, { blur: true });
+        if (typeof payload === "string" && payload.trim()) {
+          void wc.loadURL(resolvePopoutInputToUrl(payload));
+          wc.focus();
+        }
+        break;
+      }
       case "minimize":
         win.minimize();
         break;
@@ -1033,6 +1686,14 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
     win,
     headerView,
     contentView,
+    omnibarOverlay: createOmnibarOverlay(() => win),
+    omnibarItems: [],
+    omnibarActiveIndex: -1,
+    omnibarQuery: "",
+    omnibarOpen: false,
+    omnibarRect: null,
+    omnibarRemoteTimer: null,
+    omnibarRemoteSeq: 0,
     isForbidden,
     favicon: "",
     isLoading: wc.isLoading(),
@@ -1102,6 +1763,10 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
       pushState();
     }
   };
+  const onContentFocus = () => {
+    closePopoutOmnibar(entry);
+    sendPopoutInputSync(entry, { blur: true });
+  };
 
   entry.detachContentListeners = () => {
     try {
@@ -1114,6 +1779,7 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
         wc.removeListener("did-stop-loading", onStopLoading);
         wc.removeListener("enter-html-full-screen", onEnterFs);
         wc.removeListener("leave-html-full-screen", onLeaveFs);
+        wc.removeListener("focus", onContentFocus);
       }
     } catch {}
   };
@@ -1126,6 +1792,7 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
   wc.on("did-stop-loading", onStopLoading);
   wc.on("enter-html-full-screen", onEnterFs);
   wc.on("leave-html-full-screen", onLeaveFs);
+  wc.on("focus", onContentFocus);
 
   // Native window drag-to-dock detection (dragging popout onto YoonSpace's top bar or left dock)
   // Disabled on Wayland where global window/cursor coordinates are unavailable and maximized
@@ -1187,16 +1854,27 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
     }
   });
 
-  win.on("resize", syncBounds);
+  win.on("resize", () => {
+    closePopoutOmnibar(entry);
+    syncBounds();
+  });
+  win.on("blur", () => {
+    closePopoutOmnibar(entry);
+  });
   win.on("maximize", () => {
+    closePopoutOmnibar(entry);
     syncBounds();
     pushState();
   });
   win.on("unmaximize", () => {
+    closePopoutOmnibar(entry);
     syncBounds();
     pushState();
   });
-  win.on("enter-full-screen", syncBounds);
+  win.on("enter-full-screen", () => {
+    closePopoutOmnibar(entry);
+    syncBounds();
+  });
   win.on("leave-full-screen", () => {
     isHtmlFullscreen = false;
     syncBounds();
@@ -1207,6 +1885,8 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
 
   win.on("closed", () => {
     clearNativeDockTimer(entry);
+    closePopoutOmnibar(entry);
+    entry.omnibarOverlay.destroy();
     hideDockOverlayFor(winId);
     popoutWindows.delete(winId);
     entry.detachContentListeners();

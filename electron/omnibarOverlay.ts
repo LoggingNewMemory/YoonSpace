@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import type { BaseWindow } from "electron";
 import * as path from "path";
 import { OverlayView } from "./overlayView";
 import { closeSitePermissionsPopover } from "./permissions";
@@ -33,6 +34,8 @@ export interface OmnibarPopupPayload {
   activeIndex?: number;
   query?: string;
   rect?: { x: number; y: number; width: number };
+  accent?: string;
+  accentSoft?: string;
 }
 
 // Omnibar dropdown overlay instance (reuses OverlayView)
@@ -77,7 +80,7 @@ const POPUP_HTML = `<!doctype html>
   .row.active {
     background: #2f2f38;
     color: #ffffff;
-    border-left-color: #f85e2a;
+    border-left-color: var(--accent, #f85e2a);
   }
   .left {
     display: flex;
@@ -107,7 +110,7 @@ const POPUP_HTML = `<!doctype html>
     text-overflow: ellipsis;
   }
   .match {
-    color: #ffb59e;
+    color: var(--accent-soft, #ffb59e);
     font-weight: 600;
   }
   .sub {
@@ -191,6 +194,12 @@ function hl(text, q) {
   return esc(text.slice(0, idx)) + '<span class="match">' + esc(text.slice(idx, idx + qt.length)) + '</span>' + esc(text.slice(idx + qt.length));
 }
 window.__RENDER_OMNIBAR__ = function(data) {
+  if (data.accent) {
+    document.documentElement.style.setProperty("--accent", data.accent);
+  }
+  if (data.accentSoft) {
+    document.documentElement.style.setProperty("--accent-soft", data.accentSoft);
+  }
   const frame = document.getElementById("frame");
   const items = data.items || [];
   const activeIdx = typeof data.activeIndex === "number" ? data.activeIndex : -1;
@@ -252,13 +261,45 @@ window.__RENDER_OMNIBAR__ = function(data) {
 </body>
 </html>`;
 
-const omnibarOverlay = new OverlayView({
-  html: POPUP_HTML,
-  preload: path.join(__dirname, "omnibarPreload.js"),
-});
+export function createOmnibarOverlay(getWindow?: () => BaseWindow | null): OverlayView {
+  return new OverlayView({
+    html: POPUP_HTML,
+    preload: path.join(__dirname, "omnibarPreload.js"),
+    getWindow,
+  });
+}
+
+const omnibarOverlay = createOmnibarOverlay();
 
 export function hideOmnibarPopup(): void {
   omnibarOverlay.hide();
+}
+
+export function renderOmnibarPopupOn(overlay: OverlayView, payload: OmnibarPopupPayload): void {
+  if (!payload.open || !payload.items?.length || !payload.rect) {
+    overlay.hide();
+    return;
+  }
+
+  const rowCount = Math.min(8, payload.items.length);
+  const height = rowCount * 34 + 22;
+  const dataJson = JSON.stringify({
+    items: payload.items,
+    activeIndex: payload.activeIndex ?? -1,
+    query: payload.query ?? "",
+    accent: payload.accent,
+    accentSoft: payload.accentSoft,
+  });
+
+  overlay.show(
+    {
+      x: Math.max(0, Math.round(payload.rect.x) - 2),
+      y: Math.max(0, Math.round(payload.rect.y) + 6),
+      width: Math.max(200, Math.round(payload.rect.width) + 4),
+      height,
+    },
+    `window.__RENDER_OMNIBAR__ && window.__RENDER_OMNIBAR__(${dataJson})`
+  );
 }
 
 export function updateOmnibarPopup(payload: OmnibarPopupPayload): void {
@@ -268,22 +309,5 @@ export function updateOmnibarPopup(payload: OmnibarPopupPayload): void {
   }
 
   closeSitePermissionsPopover();
-
-  const rowCount = Math.min(8, payload.items.length);
-  const height = rowCount * 34 + 22;
-  const dataJson = JSON.stringify({
-    items: payload.items,
-    activeIndex: payload.activeIndex ?? -1,
-    query: payload.query ?? "",
-  });
-
-  omnibarOverlay.show(
-    {
-      x: Math.max(0, Math.round(payload.rect.x) - 2),
-      y: Math.max(0, Math.round(payload.rect.y) + 6),
-      width: Math.max(200, Math.round(payload.rect.width) + 4),
-      height,
-    },
-    `window.__RENDER_OMNIBAR__ && window.__RENDER_OMNIBAR__(${dataJson})`
-  );
+  renderOmnibarPopupOn(omnibarOverlay, payload);
 }

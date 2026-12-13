@@ -25,6 +25,7 @@ import {
   untrackExtensionTab,
 } from "./extensions";
 import { hideOmnibarPopup } from "./omnibarOverlay";
+import { focusPopoutUrlBar, getPopoutWindowForWebContents } from "./popoutWindow";
 import {
   checkShieldUrl,
   isAggressiveSandboxEnabled,
@@ -378,6 +379,9 @@ function createBrowserView(
       }
     }
 
+    const popoutWin = getPopoutWindowForWebContents(wc.id);
+    const ownerWin = popoutWin ?? getMainWindow();
+
     const isBlankWindowOpen = !url || url === "about:blank";
     const isPopup =
       disposition === "new-window" ||
@@ -389,7 +393,7 @@ function createBrowserView(
         overrideBrowserWindowOptions: {
           width: 540,
           height: 700,
-          parent: getMainWindow() ?? undefined,
+          parent: ownerWin ?? undefined,
           autoHideMenuBar: true,
           backgroundColor: "#0b0d12",
           webPreferences: {
@@ -404,17 +408,21 @@ function createBrowserView(
     }
 
     if (url && /^https?:\/\//i.test(url)) {
-      emitToUI("webview-new-tab-requested", {
-        url,
-        background: disposition === "background-tab",
-      });
+      if (popoutWin && disposition !== "background-tab") {
+        void wc.loadURL(url);
+      } else {
+        emitToUI("webview-new-tab-requested", {
+          url,
+          background: disposition === "background-tab",
+        });
+      }
     }
     return { action: "deny" };
   });
 
   // Native right-click context menu for webviews
   wc.on("context-menu", (_ev, params) => {
-    const win = getMainWindow();
+    const win = getPopoutWindowForWebContents(wc.id) ?? getMainWindow();
     if (!win) return;
     const template: Electron.MenuItemConstructorOptions[] = [];
 
@@ -872,7 +880,7 @@ function createBrowserView(
 
     if (input.key === "F11") {
       event.preventDefault();
-      const win = getMainWindow();
+      const win = getPopoutWindowForWebContents(wc.id) ?? getMainWindow();
       if (win && !win.isDestroyed()) win.setFullScreen(!win.isFullScreen());
     } else if (input.key === "F12" || (mod && input.shift && key === "i")) {
       event.preventDefault();
@@ -898,6 +906,17 @@ function createBrowserView(
       event.preventDefault();
       webviewZoomReset(meta.tabId, paneArg);
     } else if (mod && (key === "l" || key === "t" || key === "w" || key === "d" || key === "h" || key === "b" || key === "f" || input.key === ",")) {
+      const popoutWin = getPopoutWindowForWebContents(wc.id);
+      if (popoutWin) {
+        if (key === "l") {
+          event.preventDefault();
+          focusPopoutUrlBar(wc.id);
+        } else if (key === "w") {
+          event.preventDefault();
+          if (!popoutWin.isDestroyed()) popoutWin.close();
+        }
+        return;
+      }
       event.preventDefault();
       if (key !== "w" && key !== "b") {
         getUIView()?.webContents.focus();

@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { WebContentsView } from "electron";
+import { BaseWindow, WebContentsView } from "electron";
 import { getMainWindow } from "./state";
 
 export interface OverlayBounds {
@@ -28,6 +28,7 @@ export interface OverlayViewOptions {
   html: string;
   preload?: string;
   backgroundColor?: string;
+  getWindow?: () => BaseWindow | null;
 }
 
 /**
@@ -40,6 +41,17 @@ export class OverlayView {
   private pending: { bounds: OverlayBounds; script?: string } | null = null;
 
   constructor(private readonly options: OverlayViewOptions) {}
+
+  private resolveWindow(): BaseWindow | null {
+    return this.options.getWindow ? this.options.getWindow() : getMainWindow();
+  }
+
+  getWebContentsId(): number | null {
+    if (this.view && !this.view.webContents.isDestroyed()) {
+      return this.view.webContents.id;
+    }
+    return null;
+  }
 
   private ensureView(): WebContentsView {
     if (this.view && !this.view.webContents.isDestroyed()) {
@@ -71,7 +83,7 @@ export class OverlayView {
   }
 
   private bringToFront(view: WebContentsView): void {
-    const win = getMainWindow();
+    const win = this.resolveWindow();
     if (!win || win.isDestroyed()) return;
     const children = win.contentView.children;
     if (children[children.length - 1] !== view) {
@@ -85,7 +97,7 @@ export class OverlayView {
   }
 
   show(bounds: OverlayBounds, script?: string): void {
-    const win = getMainWindow();
+    const win = this.resolveWindow();
     if (!win || win.isDestroyed()) return;
 
     const view = this.ensureView();
@@ -118,7 +130,7 @@ export class OverlayView {
     this.pending = null;
     this.ready = false;
     if (!this.view) return;
-    const win = getMainWindow();
+    const win = this.resolveWindow();
     if (win && !win.isDestroyed()) {
       try {
         if (win.contentView.children.includes(this.view)) {

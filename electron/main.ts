@@ -137,6 +137,7 @@ import {
 import { getNativeAddon } from "./nativeAddon";
 import {
   closeForbiddenPopoutWindows,
+  handlePopoutOmnibarAction,
   isCursorOutsideMainWindow,
   openPopoutWindow,
   setPopoutMainForbiddenMode,
@@ -414,7 +415,15 @@ function registerIpcHandlers(): void {
   ipcMain.on("yoonspace:media:state", (event, state: unknown) => {
     handleMediaState(event.sender.id, state);
   });
-  ipcMain.on("yoonspace:omnibar-action", (_event, payload) => {
+  ipcMain.on("yoonspace:omnibar-action", (event, payload) => {
+    if (
+      handlePopoutOmnibarAction(
+        event.sender.id,
+        payload as { type: "select" | "remove" | "hover"; index: number }
+      )
+    ) {
+      return;
+    }
     if (payload && (payload as { type?: string }).type === "remove") {
       getUIView()?.webContents.focus();
     }

@@ -38,4 +38,16 @@ contextBridge.exposeInMainWorld("popoutBridge", {
   ) => {
     ipcRenderer.on("yoonspace:popout-state", (_ev, data) => cb(data));
   },
+  onInputSync: (
+    cb: (data: {
+      value?: string;
+      selectFrom?: number;
+      selectTo?: number;
+      blur?: boolean;
+      focus?: boolean;
+      omnibarOpen?: boolean;
+    }) => void
+  ) => {
+    ipcRenderer.on("yoonspace:popout-input-sync", (_ev, data) => cb(data));
+  },
 });
