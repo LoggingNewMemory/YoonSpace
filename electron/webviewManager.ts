@@ -463,18 +463,33 @@ function createBrowserView(
       );
     }
 
-    if (params.mediaType === "image" && params.srcURL) {
-      template.push(
-        {
+    if (params.mediaType === "image" || params.hasImageContents) {
+      if (params.srcURL && /^https?:\/\//i.test(params.srcURL)) {
+        template.push({
+          label: "Open Image in New Tab",
+          click: () => {
+            emitToUI("webview-new-tab-requested", { url: params.srcURL, background: false });
+          },
+        });
+      }
+      if (params.srcURL) {
+        template.push({
           label: "Save Image As...",
           click: () => wc.downloadURL(params.srcURL),
-        },
-        {
+        });
+      }
+      template.push({
+        label: "Copy Image",
+        enabled: params.hasImageContents,
+        click: () => wc.copyImageAt(params.x, params.y),
+      });
+      if (params.srcURL) {
+        template.push({
           label: "Copy Image Address",
           click: () => clipboard.writeText(params.srcURL),
-        },
-        { type: "separator" }
-      );
+        });
+      }
+      template.push({ type: "separator" });
     }
 
     if (params.isEditable) {
