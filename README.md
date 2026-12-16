@@ -35,7 +35,7 @@ License: [GPL-3.0](LICENSE)
   - Async Rust Linux process RAM telemetry (true `Pss` via `/proc/<pid>/smaps_rollup`), CPU usage (`/proc/stat`), frequency/governor/EPP (`/sys/devices/system/cpu/`), and battery status.
   - System power profile switching via `powerprofilesctl` (`power-saver`, `balanced`, `performance`).
 - **YoonSpace Themes & Interface**:
-  - Collapsible Arc-style vertical dock (`64px` compact icon rail ↔ `220px` expanded sidebar via `Ctrl+B`) with drag-to-reorder tabs and Reload/Stop (`×`) navigation control.
+  - Collapsible Arc-style vertical dock (`64px` compact icon rail ↔ `220px` expanded sidebar) with drag-to-reorder tabs and Reload/Stop (`×`) navigation control.
   - Full-screen theme picker under **Settings -> Interface -> YoonSpace Theme** with 9 accent themes (`Default (YoonSpace)` / *Nam Ha-Yoon*, `Nekopara`, `Blue Archive`, `Arknights`, `Arknights: Endfield`, `Zenless Zone Zero`, `Genshin Impact`, `Honkai: Star Rail`, and `Umamusume: Pretty Derby`) preserving YoonSpace's flat dark surfaces.
   - Configurable UI Scale (`75%`–`150%`, default `100%`), custom homepage wallpaper folder (`wallpaper://` protocol) with ordering, auto-cycle timer, and transparency controls, and 100% offline bundled local fonts (`Google Sans`, `Inter`, `JetBrains Mono`, `Gelasio`, `Noto Serif JP`, `Material Symbols Outlined`).
 - **Music & Media Control**:
@@ -115,21 +115,15 @@ Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.loc
 
 ## Keyboard Shortcuts
 
+YoonSpace keeps only essential browser shortcuts so web apps like Canva, Google Docs, Figma, and browser games can use shortcuts such as `Ctrl + B`, `Ctrl + D`, `Ctrl + H`, `Ctrl + F`, and `Ctrl + Scroll` without conflicts.
+
 | Shortcut | Action |
 | :--- | :--- |
-| `Ctrl + L` | Focus address bar |
-| `Ctrl + T` | New tab / Home |
-| `Ctrl + W` | Close active tab |
-| `Ctrl + F` | Find in page |
 | `Ctrl + R` / `F5` | Reload (`Shift` to bypass cache) |
 | `Alt + Left` / `Alt + Right` | Back / Forward |
-| `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Zoom in / out / reset |
-| `Ctrl + Scroll` | Zoom active tab or split pane |
-| `Ctrl + D` / `Ctrl + H` / `Ctrl + ,` | Bookmarks / History / Settings |
-| `Ctrl + B` | Expand / collapse sidebar dock |
 | `F11` | Toggle fullscreen |
-| `Escape` | Close open drawer / overlay / Settings / History |
 | `F12` / `Ctrl + Shift + I` | Toggle DevTools |
+| `Escape` | Close open drawer / overlay / Settings / History |
 
 ---
 

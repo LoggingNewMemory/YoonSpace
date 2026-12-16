@@ -25,7 +25,7 @@ import {
   untrackExtensionTab,
 } from "./extensions";
 import { hideOmnibarPopup } from "./omnibarOverlay";
-import { focusPopoutUrlBar, getPopoutWindowForWebContents } from "./popoutWindow";
+import { getPopoutWindowForWebContents } from "./popoutWindow";
 import {
   checkShieldUrl,
   isAggressiveSandboxEnabled,
@@ -165,6 +165,7 @@ function reemitCachedFaviconForView(view?: WebContentsView): void {
 let lastMediaTabId: string | null = null;
 let splitDividerView: WebContentsView | null = null;
 let htmlFullscreenView: WebContentsView | null = null;
+let isMainWindowFullscreen = false;
 let currentBounds: SplitBounds = { x: 0, y: 100, width: 1280, height: 740, split_ratio: 0.5 };
 let webviewsHidden = false;
 let dragMode = false;
@@ -885,58 +886,37 @@ function createBrowserView(
     });
   });
 
-  // Keyboard shortcuts inside webviews
+  // Essential keyboard shortcuts inside webviews (Reload, Back/Forward, Fullscreen, DevTools).
+  // All other shortcuts (e.g. Ctrl+B, Ctrl+D, Ctrl+H, Ctrl+F, Ctrl+W, zoom) pass directly to the webpage.
   wc.on("before-input-event", (event, input) => {
-    if (input.type !== "keyDown") return;
+    if (input.type !== "keyDown" || input.meta) return;
     const mod = input.control;
     const key = input.key.toLowerCase();
-    const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
-    const paneArg = meta.pane === "single" ? null : meta.pane;
 
-    if (input.key === "F11") {
+    if (!mod && !input.alt && !input.shift && input.key === "F11") {
       event.preventDefault();
       const win = getPopoutWindowForWebContents(wc.id) ?? getMainWindow();
       if (win && !win.isDestroyed()) win.setFullScreen(!win.isFullScreen());
-    } else if (input.key === "F12" || (mod && input.shift && key === "i")) {
+    } else if (
+      (!mod && !input.alt && !input.shift && input.key === "F12") ||
+      (mod && input.shift && !input.alt && key === "i")
+    ) {
       event.preventDefault();
       if (wc.isDevToolsOpened()) wc.closeDevTools();
       else wc.openDevTools({ mode: "detach" });
-    } else if (input.key === "F5" || (mod && key === "r")) {
+    } else if (
+      (!mod && !input.alt && input.key === "F5") ||
+      (mod && !input.alt && key === "r")
+    ) {
       event.preventDefault();
       if (input.shift) wc.reloadIgnoringCache();
       else wc.reload();
-    } else if (input.alt && input.key === "ArrowLeft") {
+    } else if (input.alt && !mod && !input.shift && input.key === "ArrowLeft") {
       event.preventDefault();
       if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
-    } else if (input.alt && input.key === "ArrowRight") {
+    } else if (input.alt && !mod && !input.shift && input.key === "ArrowRight") {
       event.preventDefault();
       if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
-    } else if (mod && (input.key === "=" || input.key === "+")) {
-      event.preventDefault();
-      webviewZoomIn(meta.tabId, paneArg);
-    } else if (mod && (input.key === "-" || input.key === "_")) {
-      event.preventDefault();
-      webviewZoomOut(meta.tabId, paneArg);
-    } else if (mod && input.key === "0") {
-      event.preventDefault();
-      webviewZoomReset(meta.tabId, paneArg);
-    } else if (mod && (key === "l" || key === "t" || key === "w" || key === "d" || key === "h" || key === "b" || key === "f" || input.key === ",")) {
-      const popoutWin = getPopoutWindowForWebContents(wc.id);
-      if (popoutWin) {
-        if (key === "l") {
-          event.preventDefault();
-          focusPopoutUrlBar(wc.id);
-        } else if (key === "w") {
-          event.preventDefault();
-          if (!popoutWin.isDestroyed()) popoutWin.close();
-        }
-        return;
-      }
-      event.preventDefault();
-      if (key !== "w" && key !== "b") {
-        getUIView()?.webContents.focus();
-      }
-      emitToUI("webview-shortcut", { key: input.key });
     }
   });
 
@@ -1216,10 +1196,23 @@ function layoutActiveViews(): void {
 
   detachInactiveViews(activeTabId);
 
-  const x = Math.round(currentBounds.x);
-  const y = Math.round(currentBounds.y);
-  const w = Math.max(100, Math.round(currentBounds.width));
-  const h = Math.max(100, Math.round(currentBounds.height));
+  const isWindowFullscreen = isMainWindowFullscreen || win.isFullScreen();
+  const winContentBounds = isWindowFullscreen ? win.getContentBounds() : null;
+  if (isWindowFullscreen) {
+    hideOmnibarPopup();
+    closeExtensionPopup();
+  }
+
+  const x = isWindowFullscreen ? 0 : Math.round(currentBounds.x);
+  const y = isWindowFullscreen ? 0 : Math.round(currentBounds.y);
+  const w = Math.max(
+    100,
+    Math.round(isWindowFullscreen && winContentBounds ? winContentBounds.width : currentBounds.width)
+  );
+  const h = Math.max(
+    100,
+    Math.round(isWindowFullscreen && winContentBounds ? winContentBounds.height : currentBounds.height)
+  );
 
   if (!entry.isSplit && entry.single) {
     hideSplitDivider();
@@ -1243,17 +1236,49 @@ function layoutActiveViews(): void {
   }
 }
 
+export function setMainWindowFullscreen(fullscreen: boolean): void {
+  isMainWindowFullscreen = fullscreen;
+  if (fullscreen) {
+    hideOmnibarPopup();
+    closeExtensionPopup();
+    layoutActiveViews();
+    if (!webviewsHidden && !dragMode && activeTabId) {
+      const target =
+        htmlFullscreenView && isLiveView(htmlFullscreenView)
+          ? htmlFullscreenView.webContents
+          : getActiveWebContents();
+      if (target && !target.isDestroyed()) {
+        target.focus();
+      }
+    }
+  } else {
+    clearHtmlFullscreen();
+  }
+}
+
 export function syncFullscreenWebviewBounds(): void {
-  if (htmlFullscreenView && isLiveView(htmlFullscreenView)) {
+  const win = getMainWindow();
+  if (
+    (htmlFullscreenView && isLiveView(htmlFullscreenView)) ||
+    isMainWindowFullscreen ||
+    (win && !win.isDestroyed() && win.isFullScreen())
+  ) {
     layoutActiveViews();
   }
 }
 
 export function clearHtmlFullscreen(): void {
+  isMainWindowFullscreen = false;
   if (htmlFullscreenView) {
+    const prev = htmlFullscreenView;
     htmlFullscreenView = null;
-    layoutActiveViews();
+    if (isLiveView(prev)) {
+      void prev.webContents
+        .executeJavaScript("if (document.fullscreenElement) document.exitFullscreen().catch(() => {});")
+        .catch(() => {});
+    }
   }
+  layoutActiveViews();
 }
 
 function destroyView(v?: WebContentsView, force = false): void {
@@ -1387,9 +1412,10 @@ export function handleSplitDragScreenX(screenX: number): void {
   const entry = tabs.get(activeTabId);
   if (!entry || !entry.isSplit) return;
 
+  const isFs = isMainWindowFullscreen || win.isFullScreen();
   const winBounds = win.getContentBounds();
-  const splitLeftScreenX = winBounds.x + currentBounds.x;
-  const totalW = Math.max(100, currentBounds.width);
+  const splitLeftScreenX = winBounds.x + (isFs ? 0 : currentBounds.x);
+  const totalW = Math.max(100, isFs ? winBounds.width : currentBounds.width);
   const rawRatio = (screenX - splitLeftScreenX) / totalW;
   const clamped = Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, rawRatio));
   setSplitRatio(activeTabId, clamped);
@@ -1788,17 +1814,6 @@ export function killAllTabs(): void {
   }
   if (hadMedia) {
     emitChosenMediaState();
-  }
-}
-
-export function handleWebviewWheelZoom(webContentsId: number, deltaY: number): void {
-  const meta = viewMeta.get(webContentsId);
-  if (!meta) return;
-  const paneArg = meta.pane === "single" ? null : meta.pane;
-  if (deltaY < 0) {
-    webviewZoomIn(meta.tabId, paneArg);
-  } else if (deltaY > 0) {
-    webviewZoomOut(meta.tabId, paneArg);
   }
 }
 

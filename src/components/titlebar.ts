@@ -201,7 +201,7 @@ export function createTitlebar(
           id="omnibar-find-btn"
           type="button"
           aria-label="Find in Page"
-          title="Find in Page (Ctrl+F)"
+          title="Find in Page"
           class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0 relative"
         >
           <span id="find-icon" class="material-symbols-outlined text-[18px]">search</span>

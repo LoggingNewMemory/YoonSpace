@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { app, BaseWindow, ipcMain, protocol, session, webContents, WebContentsView } from "electron";
+import { app, BaseWindow, ipcMain, Menu, protocol, session, webContents, WebContentsView } from "electron";
 import * as fs from "fs";
 import * as path from "path";
 import type {
@@ -145,13 +145,11 @@ import {
   type PopoutTabOptions,
 } from "./popoutWindow";
 import {
-  clearHtmlFullscreen,
   closeTab,
   FORBIDDEN_PARTITION,
   getActiveWebContents,
   handleMediaState,
   handleSplitDragScreenX,
-  handleWebviewWheelZoom,
   hideWebviews,
   killAllTabs,
   mergeTabsToSplit,
@@ -161,6 +159,7 @@ import {
   resetActiveSplitRatio,
   setActiveSplitPane,
   setDragMode,
+  setMainWindowFullscreen,
   setSplitRatio,
   showTabView,
   spawnSingleView,
@@ -406,11 +405,6 @@ function registerIpcHandlers(): void {
   });
   ipcMain.on("yoonspace:split:reset-ratio", () => {
     resetActiveSplitRatio();
-  });
-  ipcMain.on("yoonspace:zoom:wheel", (event, deltaY: number) => {
-    if (typeof deltaY === "number" && Number.isFinite(deltaY) && deltaY !== 0) {
-      handleWebviewWheelZoom(event.sender.id, deltaY);
-    }
   });
   ipcMain.on("yoonspace:media:state", (event, state: unknown) => {
     handleMediaState(event.sender.id, state);
@@ -798,28 +792,31 @@ function createMainWindow(): void {
   win.on("unmaximize", syncUiBounds);
   win.on("enter-full-screen", () => {
     syncUiBounds();
-    syncFullscreenWebviewBounds();
+    hideOmnibarPopup();
+    closeSitePermissionsPopover();
+    setMainWindowFullscreen(true);
   });
   win.on("leave-full-screen", () => {
     syncUiBounds();
-    clearHtmlFullscreen();
+    setMainWindowFullscreen(false);
   });
 
   setMainWindow(win, uiView);
 
-  // F11 toggles window fullscreen; F12 opens DevTools; Ctrl+H opens View History
+  // F11 toggles window fullscreen; F12 / Ctrl+Shift+I toggles DevTools
   uiView.webContents.on("before-input-event", (ev, input) => {
-    if (input.type !== "keyDown") return;
-    if (input.key === "F11") {
+    if (input.type !== "keyDown" || input.meta) return;
+    if (!input.control && !input.alt && !input.shift && input.key === "F11") {
       ev.preventDefault();
       if (!win.isDestroyed()) win.setFullScreen(!win.isFullScreen());
-    } else if (input.key === "F12") {
+    } else if (
+      (!input.control && !input.alt && !input.shift && input.key === "F12") ||
+      (input.control && input.shift && !input.alt && input.key.toLowerCase() === "i")
+    ) {
+      ev.preventDefault();
       const target = getActiveWebContents() || uiView.webContents;
       if (target.isDevToolsOpened()) target.closeDevTools();
       else target.openDevTools({ mode: "detach" });
-    } else if (input.control && !input.alt && !input.shift && input.key.toLowerCase() === "h") {
-      ev.preventDefault();
-      emitToUI("webview-shortcut", { key: "h" });
     }
   });
 
@@ -855,6 +852,9 @@ function createMainWindow(): void {
 
 app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
+  if (process.platform !== "darwin") {
+    Menu.setApplicationMenu(null);
+  }
   initPermissionHandlers();
   // Strip Electron/yoonspace tokens so sites like WhatsApp Web & Google Sign-In recognize Chromium as standard Chrome
   const rawUa = session.defaultSession.getUserAgent();

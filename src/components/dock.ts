@@ -221,7 +221,7 @@ export function createDock(
             <!-- Bookmarks Button -->
             <button
               id="dock-btn-add"
-              title="Bookmarks (Ctrl+D)"
+              title="Bookmarks"
               class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
             >
               <span class="material-symbols-outlined text-[22px]">bookmarks</span>
@@ -230,7 +230,7 @@ export function createDock(
             <!-- Expand Sidebar Toggle Button -->
             <button
               id="dock-btn-toggle"
-              title="Expand Sidebar (Ctrl+B)"
+              title="Expand Sidebar"
               class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
             >
               <span class="material-symbols-outlined text-[22px]">dock_to_right</span>
@@ -294,7 +294,7 @@ export function createDock(
 
             <button
               id="dock-btn-toggle"
-              title="Collapse Sidebar (Ctrl+B)"
+              title="Collapse Sidebar"
               class="w-7 h-7 rounded-lg flex items-center justify-center text-[#e2bfb4] hover:text-[#e5e2e1] hover:bg-[#202022] transition-colors cursor-pointer"
             >
               <span class="material-symbols-outlined text-[18px]">dock_to_left</span>
@@ -304,7 +304,7 @@ export function createDock(
           <!-- Bookmarks full row button -->
           <button
             id="dock-btn-add"
-            title="Bookmarks (Ctrl+D)"
+            title="Bookmarks"
             class="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[#e2bfb4] hover:bg-[#202022] hover:text-[#e5e2e1] border border-[#2b2b2e] hover:border-[#3d3d42] transition-colors cursor-pointer text-xs font-medium shrink-0"
           >
             <span class="material-symbols-outlined text-[17px]">bookmarks</span>

@@ -1662,11 +1662,12 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
   win.contentView.addChildView(contentView);
 
   let isHtmlFullscreen = false;
+  let isWindowFullscreen = false;
 
   const syncBounds = () => {
     if (win.isDestroyed()) return;
     const b = win.getContentBounds();
-    if (isHtmlFullscreen) {
+    if (isHtmlFullscreen || isWindowFullscreen || win.isFullScreen()) {
       headerView.setBounds({ x: 0, y: -HEADER_HEIGHT, width: b.width, height: HEADER_HEIGHT });
       contentView.setBounds({ x: 0, y: 0, width: b.width, height: b.height });
     } else {
@@ -1872,10 +1873,12 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
     pushState();
   });
   win.on("enter-full-screen", () => {
+    isWindowFullscreen = true;
     closePopoutOmnibar(entry);
     syncBounds();
   });
   win.on("leave-full-screen", () => {
+    isWindowFullscreen = false;
     isHtmlFullscreen = false;
     syncBounds();
   });

@@ -89,19 +89,6 @@ function getShieldCosmeticsSync(pageUrl: string): ShieldCosmeticsSync {
   }
 }
 
-window.addEventListener(
-  "wheel",
-  (e) => {
-    if (e.ctrlKey) {
-      e.preventDefault();
-      if (e.deltaY !== 0) {
-        ipcRenderer.send("yoonspace:zoom:wheel", e.deltaY);
-      }
-    }
-  },
-  { passive: false, capture: true }
-);
-
 window.addEventListener("message", (event) => {
   if (event.source !== window || !event.data) return;
 
