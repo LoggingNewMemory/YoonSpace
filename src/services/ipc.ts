@@ -870,6 +870,25 @@ export const ipc = {
     await invoke("close_site_permissions_popover");
   },
 
+  // Find in Page Overlay
+  async openFindOverlay(
+    rect?: { x: number; y: number; width: number },
+    accent?: string
+  ): Promise<boolean> {
+    return await invoke<boolean>("open_find_overlay", { rect, accent });
+  },
+
+  async toggleFindOverlay(
+    rect?: { x: number; y: number; width: number },
+    accent?: string
+  ): Promise<boolean> {
+    return await invoke<boolean>("toggle_find_overlay", { rect, accent });
+  },
+
+  async closeFindOverlay(): Promise<void> {
+    await invoke("close_find_overlay");
+  },
+
   // Secure DNS (DoH)
   async testDnsServer(template: string): Promise<DnsTestResult> {
     try {

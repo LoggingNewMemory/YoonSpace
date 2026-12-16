@@ -38,7 +38,8 @@ export interface OverlayViewOptions {
 export class OverlayView {
   private view: WebContentsView | null = null;
   private ready = false;
-  private pending: { bounds: OverlayBounds; script?: string } | null = null;
+  private visible = false;
+  private pending: { bounds: OverlayBounds; script?: string; focus?: boolean } | null = null;
 
   constructor(private readonly options: OverlayViewOptions) {}
 
@@ -73,7 +74,7 @@ export class OverlayView {
       if (this.pending) {
         const next = this.pending;
         this.pending = null;
-        this.show(next.bounds, next.script);
+        this.show(next.bounds, next.script, next.focus);
       }
     });
     void this.view.webContents.loadURL(
@@ -96,13 +97,13 @@ export class OverlayView {
     }
   }
 
-  show(bounds: OverlayBounds, script?: string): void {
+  show(bounds: OverlayBounds, script?: string, focus = false): void {
     const win = this.resolveWindow();
     if (!win || win.isDestroyed()) return;
 
     const view = this.ensureView();
     if (!this.ready) {
-      this.pending = { bounds, script };
+      this.pending = { bounds, script, focus };
       return;
     }
 
@@ -117,10 +118,31 @@ export class OverlayView {
       void view.webContents.executeJavaScript(script).catch(() => {});
     }
     view.setVisible(true);
+    this.visible = true;
+    if (focus) {
+      view.webContents.focus();
+    }
+  }
+
+  isVisible(): boolean {
+    return this.visible && Boolean(this.view && !this.view.webContents.isDestroyed());
+  }
+
+  executeScript(script: string): void {
+    if (this.ready && this.view && !this.view.webContents.isDestroyed()) {
+      void this.view.webContents.executeJavaScript(script).catch(() => {});
+    }
+  }
+
+  focus(): void {
+    if (this.view && !this.view.webContents.isDestroyed()) {
+      this.view.webContents.focus();
+    }
   }
 
   hide(): void {
     this.pending = null;
+    this.visible = false;
     if (this.view && !this.view.webContents.isDestroyed()) {
       this.view.setVisible(false);
     }
@@ -129,6 +151,7 @@ export class OverlayView {
   destroy(): void {
     this.pending = null;
     this.ready = false;
+    this.visible = false;
     if (!this.view) return;
     const win = this.resolveWindow();
     if (win && !win.isDestroyed()) {

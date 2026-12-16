@@ -24,6 +24,7 @@ import {
   trackExtensionTab,
   untrackExtensionTab,
 } from "./extensions";
+import { closeFindOverlay, updateFindOverlayResult } from "./findOverlay";
 import { hideOmnibarPopup } from "./omnibarOverlay";
 import { getPopoutWindowForWebContents } from "./popoutWindow";
 import {
@@ -878,6 +879,7 @@ function createBrowserView(
 
   wc.on("found-in-page", (_ev, result) => {
     const meta = viewMeta.get(wc.id) ?? { tabId: initialTabId, pane: initialPane };
+    updateFindOverlayResult(result.activeMatchOrdinal, result.matches);
     emitToUI("webview-find-result", {
       tab_id: getFullId(meta),
       activeMatchOrdinal: result.activeMatchOrdinal,
@@ -1241,6 +1243,7 @@ export function setMainWindowFullscreen(fullscreen: boolean): void {
   if (fullscreen) {
     hideOmnibarPopup();
     closeExtensionPopup();
+    closeFindOverlay();
     layoutActiveViews();
     if (!webviewsHidden && !dragMode && activeTabId) {
       const target =
@@ -1543,6 +1546,7 @@ export function webviewStop(tabId: string): void {
 
 export function hideWebviews(): void {
   closeExtensionPopup();
+  closeFindOverlay();
   if (htmlFullscreenView) {
     htmlFullscreenView = null;
     const win = getMainWindow();

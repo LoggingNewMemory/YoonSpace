@@ -46,7 +46,7 @@ export function createTitlebar(
   onDownloadToggle?: (isOpen: boolean) => void,
   onOpenSettings?: () => void,
   autocompleteContext?: AutocompleteContext,
-  onFind?: (text: string, options?: { forward?: boolean; findNext?: boolean }) => void,
+  _onFind?: (text: string, options?: { forward?: boolean; findNext?: boolean }) => void,
   onFindClose?: () => void,
   onForbiddenToggle?: () => void,
   onStop?: () => void
@@ -497,6 +497,7 @@ export function createTitlebar(
     e.stopPropagation();
     if (!currentOrigin) return;
     autocomplete.close();
+    void ipc.closeFindOverlay().catch(() => {});
     const rect = (box || siteInfoBtn).getBoundingClientRect();
     void ipc.openSitePermissionsPopover(currentOrigin, {
       x: Math.round(rect.left),
@@ -531,6 +532,7 @@ export function createTitlebar(
   // Auto-select text on focus so typing immediately replaces current query/URL
   input.addEventListener("focus", () => {
     void ipc.closeSitePermissionsPopover().catch(() => {});
+    void ipc.closeFindOverlay().catch(() => {});
     input.select();
     updateClearButton();
   });
@@ -647,95 +649,40 @@ export function createTitlebar(
     void renderExtensionsTray();
   });
 
-  // Find in Page Popover (Generic Browser Style, between Downloads & Shields, Shortcut: Ctrl+F)
+  // Find in Page Overlay (rendered via Electron OverlayView above tab WebContentsViews)
   const findBtn = container.querySelector("#omnibar-find-btn") as HTMLButtonElement | null;
-  const findPopover = document.createElement("div");
-  findPopover.id = "yoonspace-find-popover";
-  findPopover.className =
-    "hidden fixed top-[78px] right-10 z-50 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#171718] border border-[#2e2e30] text-[#e5e2e1] shadow-2xl select-none";
-  findPopover.innerHTML = `
-    <span class="material-symbols-outlined text-[16px] text-[#9c9a98] shrink-0">search</span>
-    <input
-      id="find-popover-input"
-      type="text"
-      placeholder="Find in page..."
-      autocomplete="off"
-      spellcheck="false"
-      class="w-44 bg-transparent text-xs text-[#e5e2e1] placeholder-[#6b6967] focus:outline-none"
-    />
-    <span id="find-popover-count" class="min-w-[38px] text-right text-[11px] font-mono text-[#9c9a98] shrink-0">0/0</span>
-    <div class="w-px h-4 bg-[#2e2e30] mx-0.5"></div>
-    <button
-      id="btn-find-prev"
-      type="button"
-      title="Previous Match (Shift+Enter)"
-      class="w-6 h-6 rounded-md flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
-    >
-      <span class="material-symbols-outlined text-[16px]">keyboard_arrow_up</span>
-    </button>
-    <button
-      id="btn-find-next"
-      type="button"
-      title="Next Match (Enter)"
-      class="w-6 h-6 rounded-md flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
-    >
-      <span class="material-symbols-outlined text-[16px]">keyboard_arrow_down</span>
-    </button>
-    <button
-      id="btn-find-close"
-      type="button"
-      title="Close (Esc)"
-      class="w-6 h-6 rounded-md flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer"
-    >
-      <span class="material-symbols-outlined text-[16px]">close</span>
-    </button>
-  `;
-  document.body.appendChild(findPopover);
 
-  const findInput = findPopover.querySelector("#find-popover-input") as HTMLInputElement | null;
-  const findCount = findPopover.querySelector("#find-popover-count") as HTMLElement | null;
-  const btnFindPrev = findPopover.querySelector("#btn-find-prev") as HTMLButtonElement | null;
-  const btnFindNext = findPopover.querySelector("#btn-find-next") as HTMLButtonElement | null;
-  const btnFindClose = findPopover.querySelector("#btn-find-close") as HTMLButtonElement | null;
+  const getFindOverlayAnchor = () => {
+    const scale = autocompleteContext?.getUiScale?.() ?? 1;
+    const anchor = findBtn ?? container;
+    const rect = anchor.getBoundingClientRect();
+    return {
+      x: Math.round(rect.left * scale),
+      y: Math.round((container.getBoundingClientRect().bottom || rect.bottom) * scale),
+      width: Math.round(rect.width * scale),
+    };
+  };
 
-  const setFindResult = (activeMatchOrdinal: number, matches: number) => {
-    if (!findCount) return;
-    if (!findInput?.value) {
-      findCount.textContent = "0/0";
-      findCount.className = "min-w-[38px] text-right text-[11px] font-mono text-[#9c9a98] shrink-0";
-      return;
-    }
-    findCount.textContent = `${activeMatchOrdinal}/${matches}`;
-    findCount.className =
-      matches === 0
-        ? "min-w-[38px] text-right text-[11px] font-mono text-[#f85e2a] shrink-0"
-        : "min-w-[38px] text-right text-[11px] font-mono text-[#e5e2e1] shrink-0";
+  const getFindAccentColor = () =>
+    getComputedStyle(document.documentElement).getPropertyValue("--yt-accent").trim() || "#f85e2a";
+
+  const setFindResult = (_activeMatchOrdinal: number, _matches: number) => {
+    // Match counts are pushed directly from webviewManager to findOverlay
   };
 
   const openFindPopover = () => {
-    findPopover.classList.remove("hidden");
-    requestAnimationFrame(() => {
-      findInput?.focus();
-      findInput?.select();
-    });
-    if (findInput?.value) {
-      onFind?.(findInput.value, { forward: true, findNext: false });
-    }
+    autocomplete.close();
+    void ipc.openFindOverlay(getFindOverlayAnchor(), getFindAccentColor()).catch(() => {});
   };
 
   const closeFindPopover = () => {
-    if (!findPopover.classList.contains("hidden")) {
-      findPopover.classList.add("hidden");
-      onFindClose?.();
-    }
+    void ipc.closeFindOverlay().catch(() => {});
+    onFindClose?.();
   };
 
   const toggleFindPopover = () => {
-    if (findPopover.classList.contains("hidden")) {
-      openFindPopover();
-    } else {
-      closeFindPopover();
-    }
+    autocomplete.close();
+    void ipc.toggleFindOverlay(getFindOverlayAnchor(), getFindAccentColor()).catch(() => {});
   };
 
   findBtn?.addEventListener("click", (e) => {
@@ -743,50 +690,9 @@ export function createTitlebar(
     toggleFindPopover();
   });
 
-  findInput?.addEventListener("input", () => {
-    const q = findInput.value;
-    if (!q) {
-      setFindResult(0, 0);
-      onFindClose?.();
-    } else {
-      onFind?.(q, { forward: true, findNext: false });
-    }
-  });
-
-  findInput?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (findInput.value) {
-        onFind?.(findInput.value, { forward: !e.shiftKey, findNext: true });
-      }
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      closeFindPopover();
-    }
-  });
-
-  btnFindPrev?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (findInput?.value) {
-      onFind?.(findInput.value, { forward: false, findNext: true });
-    }
-  });
-
-  btnFindNext?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (findInput?.value) {
-      onFind?.(findInput.value, { forward: true, findNext: true });
-    }
-  });
-
-  btnFindClose?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    closeFindPopover();
-  });
-
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !findPopover.classList.contains("hidden")) {
-      closeFindPopover();
+    if (e.key === "Escape") {
+      void ipc.closeFindOverlay().catch(() => {});
     }
   });
 

@@ -61,6 +61,13 @@ import {
   toggleExtension,
 } from "./extensions";
 import {
+  closeFindOverlay,
+  openFindOverlay,
+  repositionFindOverlay,
+  toggleFindOverlay,
+  type FindOverlayAnchorRect,
+} from "./findOverlay";
+import {
   hideOmnibarPopup,
   updateOmnibarPopup,
   type OmnibarPopupPayload,
@@ -427,6 +434,67 @@ function registerIpcHandlers(): void {
     updateOmnibarPopup(payload as OmnibarPopupPayload)
   );
 
+  // Find in Page Overlay
+  ipcMain.on(
+    "yoonspace:find-overlay-action",
+    (
+      _event,
+      payload: { type?: "find" | "close"; text?: string; forward?: boolean; findNext?: boolean }
+    ) => {
+      if (!payload) return;
+      const wc = getActiveWebContents();
+      if (payload.type === "close") {
+        closeFindOverlay();
+        if (wc && !wc.isDestroyed()) {
+          wc.stopFindInPage("clearSelection");
+          wc.focus();
+        }
+        return;
+      }
+      if (payload.type === "find") {
+        if (!wc || wc.isDestroyed()) return;
+        const text = typeof payload.text === "string" ? payload.text : "";
+        if (!text) {
+          wc.stopFindInPage("clearSelection");
+          return;
+        }
+        wc.findInPage(text, {
+          forward: payload.forward ?? true,
+          findNext: payload.findNext ?? false,
+          matchCase: false,
+        });
+      }
+    }
+  );
+  handleCmd("open_find_overlay", ({ rect, accent }) => {
+    openFindOverlay(
+      rect as FindOverlayAnchorRect | undefined,
+      typeof accent === "string" ? accent : undefined
+    );
+    return true;
+  });
+  handleCmd("toggle_find_overlay", ({ rect, accent }) => {
+    const opened = toggleFindOverlay(
+      rect as FindOverlayAnchorRect | undefined,
+      typeof accent === "string" ? accent : undefined
+    );
+    if (!opened) {
+      const wc = getActiveWebContents();
+      if (wc && !wc.isDestroyed()) {
+        wc.stopFindInPage("clearSelection");
+      }
+    }
+    return opened;
+  });
+  handleCmd("close_find_overlay", () => {
+    closeFindOverlay();
+    const wc = getActiveWebContents();
+    if (wc && !wc.isDestroyed()) {
+      wc.stopFindInPage("clearSelection");
+    }
+    return true;
+  });
+
   // Window controls
   handleCmd("window_minimize", () => {
     getMainWindow()?.minimize();
@@ -786,6 +854,7 @@ function createMainWindow(): void {
     syncFullscreenWebviewBounds();
     hideOmnibarPopup();
     closeSitePermissionsPopover();
+    repositionFindOverlay();
   });
   win.on("blur", hideOmnibarPopup);
   win.on("maximize", syncUiBounds);
@@ -794,6 +863,7 @@ function createMainWindow(): void {
     syncUiBounds();
     hideOmnibarPopup();
     closeSitePermissionsPopover();
+    closeFindOverlay();
     setMainWindowFullscreen(true);
   });
   win.on("leave-full-screen", () => {
