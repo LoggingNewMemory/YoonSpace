@@ -913,6 +913,7 @@ export function createWelcomeBookmarksSection(
     const timer = window.setTimeout(() => {
       if (menu.dataset.open === "true") {
         menu.style.height = "auto";
+        menu.style.transform = "";
         menu.style.transition = "";
       }
       folderTimers.delete(menu);
@@ -1150,11 +1151,32 @@ export function createWelcomeBookmarksSection(
       el.classList.toggle("border-r-[#f85e2a]", isAfter);
     };
 
+    const clearFolderMenuDropHighlight = (menu: Element) => {
+      menu.querySelector(":scope > div")?.classList.remove("ring-1", "ring-[#f85e2a]/60");
+    };
+
+    const clearAllDragHighlights = () => {
+      clearRootDropHighlight();
+      section
+        .querySelectorAll(".welcome-bookmark-card, .welcome-folder-item, .welcome-folder-card")
+        .forEach((el) => {
+          clearReorderHighlight(el);
+          el.classList.remove("border-[#f85e2a]", "bg-[#2a2220]");
+        });
+      section.querySelectorAll<HTMLElement>("[data-folder-menu]").forEach((m) => {
+        clearFolderMenuDropHighlight(m);
+      });
+    };
+
     section.querySelectorAll(".welcome-bookmark-card, .welcome-folder-item").forEach((card) => {
       card.addEventListener("dragstart", (e) => {
         const id = card.getAttribute("data-bm-id");
         if (id) {
-          (e as DragEvent).dataTransfer?.setData("text/plain", id);
+          const de = e as DragEvent;
+          if (de.dataTransfer) {
+            de.dataTransfer.effectAllowed = "move";
+            de.dataTransfer.setData("text/plain", id);
+          }
           draggingId = id;
           draggingIsFolder = false;
           draggingFromFolder = Boolean(card.getAttribute("data-parent-id"));
@@ -1166,7 +1188,7 @@ export function createWelcomeBookmarksSection(
         draggingIsFolder = false;
         draggingFromFolder = false;
         card.classList.remove("opacity-50");
-        clearRootDropHighlight();
+        clearAllDragHighlights();
       });
       card.addEventListener("dragover", (e) => {
         if (draggingIsFolder) return;
@@ -1174,9 +1196,13 @@ export function createWelcomeBookmarksSection(
         if (!targetId || draggingId === targetId) return;
         e.preventDefault();
         e.stopPropagation();
+        const de = e as DragEvent;
+        if (de.dataTransfer) de.dataTransfer.dropEffect = "move";
         clearRootDropHighlight();
+        const parentMenu = card.closest("[data-folder-menu]");
+        if (parentMenu) clearFolderMenuDropHighlight(parentMenu);
         const rect = card.getBoundingClientRect();
-        const isAfter = (e as DragEvent).clientX >= rect.left + rect.width / 2;
+        const isAfter = de.clientX >= rect.left + rect.width / 2;
         applyReorderHighlight(card, isAfter);
       });
       card.addEventListener("dragleave", () => {
@@ -1186,16 +1212,17 @@ export function createWelcomeBookmarksSection(
         clearReorderHighlight(card);
         if (draggingIsFolder) return;
         const targetId = card.getAttribute("data-bm-id");
-        const draggedId = (e as DragEvent).dataTransfer?.getData("text/plain");
+        const de = e as DragEvent;
+        const draggedId = de.dataTransfer?.getData("text/plain") || draggingId;
         if (!targetId || !draggedId || draggedId === targetId) return;
         e.preventDefault();
         e.stopPropagation();
-        clearRootDropHighlight();
+        clearAllDragHighlights();
         const dragged = bookmarks.find((x) => x.id === draggedId);
         if (!dragged || (dragged.type ?? "bookmark") === "folder") return;
         const rect = card.getBoundingClientRect();
         const position: "before" | "after" =
-          (e as DragEvent).clientX >= rect.left + rect.width / 2 ? "after" : "before";
+          de.clientX >= rect.left + rect.width / 2 ? "after" : "before";
         const targetParentId = card.getAttribute("data-parent-id") || null;
         if ((dragged.parent_id ?? null) !== targetParentId) {
           await ipc.updateBookmark(dragged.id, dragged.url, dragged.title, false, targetParentId);
@@ -1210,7 +1237,11 @@ export function createWelcomeBookmarksSection(
       btn.addEventListener("dragstart", (e) => {
         const folderId = btn.getAttribute("data-folder-id");
         if (folderId) {
-          (e as DragEvent).dataTransfer?.setData("text/plain", folderId);
+          const de = e as DragEvent;
+          if (de.dataTransfer) {
+            de.dataTransfer.effectAllowed = "move";
+            de.dataTransfer.setData("text/plain", folderId);
+          }
           draggingId = folderId;
           draggingIsFolder = true;
           draggingFromFolder = false;
@@ -1222,17 +1253,19 @@ export function createWelcomeBookmarksSection(
         draggingIsFolder = false;
         draggingFromFolder = false;
         btn.classList.remove("opacity-50");
-        clearRootDropHighlight();
+        clearAllDragHighlights();
       });
       btn.addEventListener("dragover", (e) => {
         const folderId = btn.getAttribute("data-folder-id");
         if (!folderId || draggingId === folderId) return;
         e.preventDefault();
         e.stopPropagation();
+        const de = e as DragEvent;
+        if (de.dataTransfer) de.dataTransfer.dropEffect = "move";
         clearRootDropHighlight();
         if (draggingIsFolder) {
           const rect = btn.getBoundingClientRect();
-          const isAfter = (e as DragEvent).clientX >= rect.left + rect.width / 2;
+          const isAfter = de.clientX >= rect.left + rect.width / 2;
           applyReorderHighlight(btn, isAfter);
         } else {
           btn.classList.add("border-[#f85e2a]", "bg-[#2a2220]");
@@ -1245,18 +1278,17 @@ export function createWelcomeBookmarksSection(
       btn.addEventListener("drop", async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        btn.classList.remove("border-[#f85e2a]", "bg-[#2a2220]");
-        clearReorderHighlight(btn);
-        clearRootDropHighlight();
+        clearAllDragHighlights();
         const folderId = btn.getAttribute("data-folder-id");
-        const draggedId = (e as DragEvent).dataTransfer?.getData("text/plain");
+        const de = e as DragEvent;
+        const draggedId = de.dataTransfer?.getData("text/plain") || draggingId;
         if (!folderId || !draggedId || draggedId === folderId) return;
         const dragged = bookmarks.find((x) => x.id === draggedId);
         if (!dragged) return;
         if ((dragged.type ?? "bookmark") === "folder") {
           const rect = btn.getBoundingClientRect();
           const position: "before" | "after" =
-            (e as DragEvent).clientX >= rect.left + rect.width / 2 ? "after" : "before";
+            de.clientX >= rect.left + rect.width / 2 ? "after" : "before";
           const updated = await ipc.reorderBookmark(dragged.id, folderId, position);
           render(updated);
           onBookmarksChanged?.();
@@ -1290,10 +1322,46 @@ export function createWelcomeBookmarksSection(
         e.stopPropagation();
       });
       menu.addEventListener("dragover", (e) => {
-        if (draggingFromFolder) {
-          e.stopPropagation();
-          clearRootDropHighlight();
+        if (draggingIsFolder || !draggingId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const de = e as DragEvent;
+        if (de.dataTransfer) de.dataTransfer.dropEffect = "move";
+        clearRootDropHighlight();
+        menu.querySelector(":scope > div")?.classList.add("ring-1", "ring-[#f85e2a]/60");
+      });
+      menu.addEventListener("dragleave", (e) => {
+        if (!menu.contains(e.relatedTarget as Node | null)) {
+          clearFolderMenuDropHighlight(menu);
         }
+      });
+      menu.addEventListener("drop", async (e) => {
+        clearFolderMenuDropHighlight(menu);
+        if (draggingIsFolder) return;
+        const folderId = menu.getAttribute("data-folder-menu");
+        const de = e as DragEvent;
+        const draggedId = de.dataTransfer?.getData("text/plain") || draggingId;
+        if (!folderId || !draggedId) return;
+        const dragged = bookmarks.find((x) => x.id === draggedId);
+        if (!dragged || (dragged.type ?? "bookmark") === "folder") return;
+        e.preventDefault();
+        e.stopPropagation();
+        clearAllDragHighlights();
+
+        const siblings = bookmarks.filter(
+          (x) => (x.parent_id ?? null) === folderId && (x.type ?? "bookmark") === "bookmark" && x.id !== dragged.id
+        );
+        if ((dragged.parent_id ?? null) !== folderId) {
+          await ipc.updateBookmark(dragged.id, dragged.url, dragged.title, false, folderId);
+        }
+        let updated: BookmarkItem[];
+        if (siblings.length > 0) {
+          updated = await ipc.reorderBookmark(dragged.id, siblings[siblings.length - 1].id, "after");
+        } else {
+          updated = await ipc.listBookmarks();
+        }
+        render(updated);
+        onBookmarksChanged?.();
       });
     });
 
@@ -1310,9 +1378,9 @@ export function createWelcomeBookmarksSection(
       const target = e.target as HTMLElement | null;
       if (target?.closest("[data-folder-menu]") || target?.closest(".welcome-folder-card")) return;
       e.preventDefault();
-      clearRootDropHighlight();
+      clearAllDragHighlights();
       draggingFromFolder = false;
-      const draggedId = e.dataTransfer?.getData("text/plain");
+      const draggedId = e.dataTransfer?.getData("text/plain") || draggingId;
       if (!draggedId) return;
       const dragged = bookmarks.find((x) => x.id === draggedId);
       if (!dragged || !dragged.parent_id) return;
