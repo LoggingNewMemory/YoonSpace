@@ -814,6 +814,14 @@ export function clearDownloads(): void {
   persistDownloadsHistory();
 }
 
+export function removeDownload(id: string): void {
+  const item = downloads.get(id);
+  if (!item || item.state === "downloading") return;
+  downloads.delete(id);
+  ephemeralDownloadIds.delete(id);
+  persistDownloadsHistory();
+}
+
 export async function openDownloadFile(id: string): Promise<void> {
   const item = downloads.get(id);
   if (item?.destination && fs.existsSync(item.destination)) {

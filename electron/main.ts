@@ -48,6 +48,7 @@ import {
   initDownloadHandler,
   openDownloadDir,
   openDownloadFile,
+  removeDownload,
   selectDownloadDir,
 } from "./downloads";
 import {
@@ -761,6 +762,7 @@ function registerIpcHandlers(): void {
   // Downloads
   handleCmd("get_downloads", () => getDownloads());
   handleCmd("clear_downloads", () => clearDownloads());
+  handleCmd("remove_download", ({ id }) => removeDownload(String(id)));
   handleCmd("open_download_file", ({ id }) => openDownloadFile(String(id)));
   handleCmd("open_download_dir", ({ path: p }) => openDownloadDir(p as string | null | undefined));
   handleCmd("select_download_dir", () => selectDownloadDir());

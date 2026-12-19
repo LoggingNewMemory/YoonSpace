@@ -550,6 +550,14 @@ export const ipc = {
     }
   },
 
+  async removeDownload(id: string): Promise<void> {
+    try {
+      await invoke("remove_download", { id });
+    } catch (e) {
+      console.warn("remove_download failed:", e);
+    }
+  },
+
   async openDownloadFile(id: string): Promise<void> {
     try {
       await invoke("open_download_file", { id });

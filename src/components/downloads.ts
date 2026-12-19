@@ -280,7 +280,7 @@ export function initDownloadsUI(
       } else if (isCancelled) {
         statusHtml = `
           <div class="flex items-center gap-1 text-[11px] text-[#8e8d91] mt-0.5">
-            <span class="material-symbols-outlined text-xs">cancel</span> Cancelled
+            <span>Cancelled</span>
           </div>
         `;
       }
@@ -317,6 +317,20 @@ export function initDownloadsUI(
                 : ""
             }
             ${
+              !isDownloading
+                ? `
+                <button
+                  type="button"
+                  class="btn-remove-dl w-6 h-6 rounded-md hover:bg-[#34343d] text-[#8e8d91] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  title="Remove from history"
+                  data-dl-id="${safeId}"
+                >
+                  <span class="material-symbols-outlined text-sm">close</span>
+                </button>
+              `
+                : ""
+            }
+            ${
               isCompleted
                 ? `
                 <button
@@ -345,7 +359,7 @@ export function initDownloadsUI(
       // Click card to open file if completed
       row.addEventListener("click", (e) => {
         const target = e.target as HTMLElement;
-        if (target.closest(".btn-cancel-dl, .btn-show-folder, .btn-open-file")) return;
+        if (target.closest(".btn-cancel-dl, .btn-remove-dl, .btn-show-folder, .btn-open-file")) return;
         if (isCompleted && item.destination) {
           ipc.openDownloadFile(item.id);
         }
@@ -372,6 +386,15 @@ export function initDownloadsUI(
       row.querySelector(".btn-cancel-dl")?.addEventListener("click", (e) => {
         e.stopPropagation();
         ipc.cancelDownload(item.id);
+      });
+
+      // Remove from history button
+      row.querySelector(".btn-remove-dl")?.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        await ipc.removeDownload(item.id);
+        cachedDownloads = cachedDownloads.filter((d) => d.id !== item.id);
+        updateBadge();
+        renderList();
       });
 
       listContainer.appendChild(row);
