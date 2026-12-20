@@ -148,6 +148,19 @@ export function syncPopoutTheme(): void {
   }
 }
 
+export function syncPopoutDockAvailability(): void {
+  for (const entry of popoutWindows.values()) {
+    if (entry.win.isDestroyed()) continue;
+    if (!hasMainWindowForDock(entry)) {
+      setDockHoverState(entry, false);
+      if (entry.isTabPillDragging) {
+        entry.isTabPillDragging = false;
+      }
+    }
+    entry.pushState();
+  }
+}
+
 export function getPopoutWindowForWebContents(wcId: number): BaseWindow | null {
   for (const entry of popoutWindows.values()) {
     if (entry.win.isDestroyed()) continue;
@@ -745,12 +758,18 @@ function hideDockOverlayFor(winId: number): void {
   }
 }
 
-function canDockIntoMain(entry: PopoutEntry): boolean {
+function hasMainWindowForDock(entry: PopoutEntry): boolean {
   const mainWin = getMainWindow();
   if (!mainWin || mainWin.isDestroyed()) return false;
-  if (!mainWin.isVisible() || mainWin.isMinimized()) return false;
   // Keep Forbidden (ephemeral) and Normal sessions isolated
   if (entry.isForbidden !== mainForbiddenMode) return false;
+  return true;
+}
+
+function canDockIntoMain(entry: PopoutEntry): boolean {
+  const mainWin = getMainWindow();
+  if (!hasMainWindowForDock(entry)) return false;
+  if (!mainWin || !mainWin.isVisible() || mainWin.isMinimized()) return false;
   return true;
 }
 
@@ -930,6 +949,7 @@ function buildHeaderHtml(isForbidden: boolean): string {
     color: var(--accent-soft);
     box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.25);
   }
+  .dock-btn.hidden { display: none; }
 
   .forbidden-badge {
     padding: 2px 7px;
@@ -1400,7 +1420,14 @@ function buildHeaderHtml(isForbidden: boolean): string {
         pageTitle.textContent = s.title;
       }
 
-      header.classList.toggle("dock-hover", Boolean(s.dockHover));
+      const canDock = s.canDock !== false;
+      btnDock.classList.toggle("hidden", !canDock);
+      if (!canDock) {
+        dockDown = false;
+        dockDragging = false;
+        btnDock.classList.remove("dragging");
+      }
+      header.classList.toggle("dock-hover", canDock && Boolean(s.dockHover));
       btnMax.title = s.isMaximized ? "Restore" : "Maximize";
       if (s.accent) {
         document.documentElement.style.setProperty("--accent", s.accent);
@@ -1730,6 +1757,7 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
       canGoForward: wc.navigationHistory.canGoForward(),
       isMaximized: win.isMaximized(),
       isForbidden,
+      canDock: hasMainWindowForDock(entry),
       dockHover: entry.isHoveringDock,
       accent: palette.accent,
       accentRgb: palette.accentRgb,

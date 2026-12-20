@@ -150,6 +150,7 @@ import {
   openPopoutWindow,
   setPopoutMainForbiddenMode,
   syncPopoutTheme,
+  syncPopoutDockAvailability,
   type PopoutTabOptions,
 } from "./popoutWindow";
 import {
@@ -874,6 +875,10 @@ function createMainWindow(): void {
   });
 
   setMainWindow(win, uiView);
+
+  win.on("closed", () => {
+    syncPopoutDockAvailability();
+  });
 
   // F11 toggles window fullscreen; F12 / Ctrl+Shift+I toggles DevTools
   uiView.webContents.on("before-input-event", (ev, input) => {
