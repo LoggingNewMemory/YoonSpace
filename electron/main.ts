@@ -34,6 +34,7 @@ import {
   openSitePermissionsPopover,
   resetSitePermissions,
   updateSitePermission,
+  getPermissionDecisionsForWebContents,
 } from "./permissions";
 import {
   applyDnsSettings,
@@ -365,6 +366,16 @@ async function wipeForbiddenSession(): Promise<void> {
 }
 
 function registerIpcHandlers(): void {
+  // Site permission state for the page-world Permissions API shim in tabPreload.ts.
+  ipcMain.on("yoonspace:permission:site-decisions", (event, rawUrl?: unknown) => {
+    try {
+      const url = typeof rawUrl === "string" && rawUrl ? rawUrl : event.sender.getURL();
+      event.returnValue = getPermissionDecisionsForWebContents(event.sender, url);
+    } catch {
+      event.returnValue = {};
+    }
+  });
+
   // Synchronous & async shield hooks for tabPreload.ts
   ipcMain.on("yoonspace:shield:cosmetics", (event, pageUrl: string) => {
     const enabled = isShieldEnabled();

@@ -493,7 +493,45 @@ const ephemeralPermissions = new Map<
   string,
   Partial<Record<SitePermissionType, SitePermissionDecision>>
 >();
-const attachedPermissionSessions = new WeakSet<Electron.Session>();
+const attachedPermissionSessions = new WeakMap<Electron.Session, boolean>();
+
+/**
+ * Returns each known site permission's effective decision for the given URL in
+ * the session used by `webContents`. Used by the preload shim so the web
+ * Permissions API can report "prompt" instead of "denied" while a site is still
+ * waiting for the user to answer YoonSpace's permission prompt.
+ */
+export function getPermissionDecisionsForWebContents(
+  webContents: WebContents,
+  rawUrl: string
+): Partial<Record<SitePermissionType, SitePermissionDecision>> {
+  const origin = normalizePermissionOrigin(rawUrl);
+  if (!origin) return {};
+  const ephemeral = attachedPermissionSessions.get(webContents.session) ?? false;
+  const stored = ephemeral
+    ? getEphemeralPermissionsForOrigin(origin)
+    : getSitePermissionsForOrigin(origin);
+  const decisions: Partial<Record<SitePermissionType, SitePermissionDecision>> = {};
+  for (const key of Object.keys(PERMISSION_META) as SitePermissionType[]) {
+    decisions[key] = stored[key] === "allow" || stored[key] === "block" ? stored[key] : "ask";
+  }
+  return decisions;
+}
+
+function syncPermissionDecisionsToWebContents(
+  webContents: WebContents | null | undefined,
+  rawUrl: string
+): void {
+  if (!webContents || webContents.isDestroyed()) return;
+  const decisions = getPermissionDecisionsForWebContents(webContents, rawUrl);
+  const script = `(() => {
+    const state = window[Symbol.for("__ys_permissions_compat__")];
+    if (state && typeof state === "object" && state.decisions) {
+      Object.assign(state.decisions, ${JSON.stringify(decisions)});
+    }
+  })();`;
+  void webContents.executeJavaScript(script).catch(() => {});
+}
 
 function getEphemeralPermissionsForOrigin(
   origin: string
@@ -1082,6 +1120,10 @@ function refreshOpenSiteInfoPopover(): void {
 function notifyPermissionsChanged(map: SitePermissionsMap): void {
   emitToUI("site-permissions-changed", map);
   refreshOpenSiteInfoPopover();
+  const active = getActiveWebContents();
+  if (active && !active.isDestroyed()) {
+    syncPermissionDecisionsToWebContents(active, active.getURL());
+  }
 }
 
 // ---------- Public API & Session Initialization ----------
@@ -1093,7 +1135,7 @@ export function attachPermissionHandlersToSession(
   ephemeral = false
 ): void {
   if (attachedPermissionSessions.has(ses)) return;
-  attachedPermissionSessions.add(ses);
+  attachedPermissionSessions.set(ses, ephemeral);
 
   ses.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
     if (isInternalWebContents(webContents)) {
@@ -1196,6 +1238,9 @@ export function initPermissionHandlers(): void {
         resolvePendingItem(req, false);
       }
 
+      if (action === "allow" || action === "block") {
+        syncPermissionDecisionsToWebContents(req.webContents, req.origin);
+      }
       showNextPrompt();
     }
   );

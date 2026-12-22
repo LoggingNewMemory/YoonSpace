@@ -109,6 +109,80 @@ window.addEventListener("message", (event) => {
 });
 
 if (isHttpPage) {
+  // Electron's synchronous permission check handler can only return allow/deny,
+  // so sites polling navigator.permissions.query would see "denied" before the
+  // user has even been asked. Present "prompt" for undecided ("ask") permissions
+  // while still honoring explicit block/allow decisions stored by YoonSpace.
+  try {
+    const sitePermissionDecisions =
+      (ipcRenderer.sendSync("yoonspace:permission:site-decisions", pageUrl) as
+        | Record<string, string>
+        | undefined) || {};
+    const permissionShimScript = `(() => {
+      const guard = Symbol.for("__ys_permissions_compat__");
+      if (window[guard]) return;
+      const state = { decisions: ${JSON.stringify(sitePermissionDecisions)} };
+      try {
+        Object.defineProperty(window, guard, { value: state, enumerable: false, configurable: false });
+      } catch (_) {
+        return;
+      }
+      const permissions = navigator.permissions;
+      if (!permissions || typeof permissions.query !== "function") return;
+      const origQuery = permissions.query.bind(permissions);
+      const permissionMap = {
+        camera: ["camera"],
+        microphone: ["microphone"],
+        geolocation: ["geolocation"],
+        notifications: ["notifications"],
+        "clipboard-read": ["clipboard"],
+        "display-capture": ["display_capture"],
+        midi: ["midi"],
+        "speaker-selection": ["speaker_selection"],
+        "persistent-storage": ["persistent_storage"]
+      };
+      const proxyCache = new WeakMap();
+      const shouldReportPrompt = (types) =>
+        types.length > 0 && types.every((type) => state.decisions[type] !== "block");
+      const wrapStatus = (status, types) => {
+        if (!status || !shouldReportPrompt(types)) return status;
+        let proxy = proxyCache.get(status);
+        if (proxy) return proxy;
+        proxy = new Proxy(status, {
+          get(target, prop) {
+            if (prop === "state") {
+              const actual = Reflect.get(target, prop, target);
+              return actual === "denied" ? "prompt" : actual;
+            }
+            const value = Reflect.get(target, prop, target);
+            return typeof value === "function" ? value.bind(target) : value;
+          }
+        });
+        proxyCache.set(status, proxy);
+        return proxy;
+      };
+      const wrappedQuery = function (descriptor) {
+        const promise = origQuery(descriptor);
+        const name = descriptor && descriptor.name;
+        const types = permissionMap[name];
+        if (!types) return promise;
+        return promise.then((status) => wrapStatus(status, types));
+      };
+      try {
+        permissions.query = wrappedQuery;
+      } catch (_) {
+        try {
+          Object.defineProperty(permissions, "query", {
+            value: wrappedQuery,
+            configurable: true,
+            writable: true
+          });
+        } catch (_) {}
+      }
+    })();`;
+    void webFrame.executeJavaScript(permissionShimScript).catch(() => {});
+  } catch {}
+
   // Ensure navigator.userAgentData never leaks "Electron" or "yoonspace" to auth providers (e.g. Google Sign-In).
   // Patch Navigator.prototype (never own properties on navigator) and avoid polluting window with custom globals.
   if (isGoogleAuthHost || window === window.top) {
@@ -131,34 +205,78 @@ if (isHttpPage) {
           if (!c.app) c.app = { isInstalled: false, InstallState: { DISABLED: "disabled", INSTALLED: "installed", NOT_INSTALLED: "not_installed" }, RunningState: { CANNOT_RUN: "cannot_run", READY_TO_RUN: "ready_to_run", RUNNING: "running" } };
         } catch (_) {}
       }
-      const uad = navigator.userAgentData;
-      if (uad && Array.isArray(uad.brands) && navProto) {
-        const cleanBrands = uad.brands.map((b) =>
-          /electron|yoonspace/i.test(b.brand) ? { brand: "Google Chrome", version: b.version } : b
-        );
-        const patched = {
-          brands: cleanBrands,
-          mobile: Boolean(uad.mobile),
-          platform: uad.platform || "Linux",
-          getHighEntropyValues: async (hints) => {
-            const vals = typeof uad.getHighEntropyValues === "function"
-              ? await uad.getHighEntropyValues(hints)
-              : {};
-            if (Array.isArray(vals.brands)) {
-              vals.brands = vals.brands.map((b) =>
-                /electron|yoonspace/i.test(b.brand) ? { brand: "Google Chrome", version: b.version } : b
-              );
+      // Patch NavigatorUAData.prototype rather than replacing navigator.userAgentData
+      // with a plain object: shield scriptlets (e.g. Brave's brave-fix) call
+      // NavigatorUAData.prototype.getHighEntropyValues with navigator.userAgentData
+      // as receiver, which throws "Illegal invocation" for a plain object.
+      const uaProto =
+        typeof NavigatorUAData !== "undefined" ? NavigatorUAData.prototype : null;
+      const cleanBrandList = (items) =>
+        Array.isArray(items)
+          ? items.map((b) =>
+              b && typeof b.brand === "string" && /electron|yoonspace/i.test(b.brand)
+                ? { brand: "Google Chrome", version: b.version }
+                : b
+            )
+          : items;
+      if (uaProto) {
+        const brandsDesc = Object.getOwnPropertyDescriptor(uaProto, "brands");
+        if (brandsDesc) {
+          try {
+            if (typeof brandsDesc.get === "function") {
+              const nativeBrandsGetter = brandsDesc.get;
+              Object.defineProperty(uaProto, "brands", {
+                get() {
+                  return cleanBrandList(nativeBrandsGetter.call(this));
+                },
+                enumerable: brandsDesc.enumerable,
+                configurable: true,
+              });
+            } else if (Array.isArray(brandsDesc.value)) {
+              Object.defineProperty(uaProto, "brands", {
+                ...brandsDesc,
+                value: cleanBrandList(brandsDesc.value),
+              });
             }
-            if (Array.isArray(vals.fullVersionList)) {
-              vals.fullVersionList = vals.fullVersionList.map((b) =>
-                /electron|yoonspace/i.test(b.brand) ? { brand: "Google Chrome", version: b.version } : b
-              );
-            }
-            return vals;
-          },
-          toJSON: () => ({ brands: cleanBrands, mobile: Boolean(uad.mobile), platform: uad.platform || "Linux" })
-        };
-        Object.defineProperty(navProto, "userAgentData", { get: () => patched, configurable: true });
+          } catch (_) {}
+        }
+        const nativeGetHighEntropyValues = uaProto.getHighEntropyValues;
+        if (typeof nativeGetHighEntropyValues === "function") {
+          try {
+            Object.defineProperty(uaProto, "getHighEntropyValues", {
+              value: async function getHighEntropyValues(hints) {
+                const vals = await nativeGetHighEntropyValues.call(this, hints);
+                if (vals && Array.isArray(vals.brands)) {
+                  vals.brands = cleanBrandList(vals.brands);
+                }
+                if (vals && Array.isArray(vals.fullVersionList)) {
+                  vals.fullVersionList = cleanBrandList(vals.fullVersionList);
+                }
+                return vals;
+              },
+              enumerable: true,
+              configurable: true,
+              writable: true,
+            });
+          } catch (_) {}
+        }
+        const nativeToJSON = uaProto.toJSON;
+        if (typeof nativeToJSON === "function") {
+          try {
+            Object.defineProperty(uaProto, "toJSON", {
+              value: function toJSON() {
+                const vals = nativeToJSON.call(this);
+                if (vals && Array.isArray(vals.brands)) {
+                  vals.brands = cleanBrandList(vals.brands);
+                }
+                return vals;
+              },
+              enumerable: true,
+              configurable: true,
+              writable: true,
+            });
+          } catch (_) {}
+        }
       }
     } catch (_) {}
   })();`;
