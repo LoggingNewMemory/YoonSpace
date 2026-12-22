@@ -19,7 +19,7 @@ License: [GPL-3.0](LICENSE)
   - Save and launch custom Split Presets from the start page, drag tabs to snap left/right, or drag a tab outside the main window to detach it into a standalone pop-out window (with multi-monitor placement).
 - **Forbidden Mode (Private Browsing)**:
   - Isolated in-memory session (`forbidden-mode` partition when **Empty Domain** is enabled) with YoonShield attached, ephemeral downloads, temporary site permissions, spellchecker disabled, `X-Client-Data` stripped, cross-origin `Referer` downgraded to origin-only, and zero local history or autocomplete shortcut recording.
-  - Automatically closes tabs and wipes session data when entering or exiting.
+  - Automatically closes Forbidden tabs and wipes Forbidden session data when entering or exiting, while preserving normal tabs and browsing state.
   - Lazy-loaded entry/exit transition animations configurable under **Settings -> Forbidden Mode -> Animation Selection** (`Random` with matched enter/exit pairs, `Default`, `Nekopara`, `Blue Archive`, `Arknights`, `Arknights: Endfield`, `Zenless Zone Zero`, `Genshin Impact`, `Honkai: Star Rail`, and `Umamusume: Pretty Derby`), or disable animations completely.
 - **YoonShield (Native `adblock-rust` Engine)**:
   - Compiled Rust N-API addon (`native/yoonshield.node`) powered by Brave's `adblock-rust`.

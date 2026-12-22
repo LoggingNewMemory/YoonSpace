@@ -39,7 +39,7 @@ export interface DockController {
   getActiveTabId: () => string | null;
   getTabs: () => MinimizedTab[];
   getTab: (tabId: string) => MinimizedTab | undefined;
-  replaceTabs: (tabs: MinimizedTab[], activeId?: string | null) => void;
+  replaceTabs: (tabs: MinimizedTab[], activeId?: string | null, preserveIconCache?: boolean) => void;
   setMediaActive: (active: boolean) => void;
   setMediaPlaying: (playing: boolean) => void;
   setBookmarkActive: (active: boolean) => void;
@@ -1025,12 +1025,25 @@ export function createDock(
     getActiveTabId: () => currentActiveTabId,
     getTabs: () => Array.from(tabsMap.values()),
     getTab: (id) => tabsMap.get(id),
-    replaceTabs: (nextTabs: MinimizedTab[], activeId: string | null = null) => {
+    replaceTabs: (
+      nextTabs: MinimizedTab[],
+      activeId: string | null = null,
+      preserveIconCache = false
+    ) => {
       tabsMap.clear();
-      liveTabFavicons.clear();
-      tabNavGenerations.clear();
       for (const t of nextTabs) {
         tabsMap.set(t.id, t);
+      }
+      if (!preserveIconCache) {
+        const nextIds = new Set(nextTabs.map((t) => t.id));
+        for (const key of Array.from(liveTabFavicons.keys())) {
+          const rootId = key.replace(/_(left|right)$/, "");
+          if (!nextIds.has(rootId)) liveTabFavicons.delete(key);
+        }
+        for (const key of Array.from(tabNavGenerations.keys())) {
+          const rootId = key.replace(/_(left|right)$/, "");
+          if (!nextIds.has(rootId)) tabNavGenerations.delete(key);
+        }
       }
       currentActiveTabId = activeId;
       renderTabs();

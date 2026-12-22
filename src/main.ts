@@ -130,6 +130,15 @@ let isForbiddenMode = false;
 let isForbiddenTransitioning = false;
 let wallpaperLayerWasHidden = true;
 let wallpaperControlsWereHidden = true;
+interface SavedNormalModeState {
+  tabs: MinimizedTab[];
+  activeTab: MinimizedTab | null;
+  activeTabId: string | null;
+  wasViewOpen: boolean;
+  activeSplitPane: "left" | "right";
+}
+let savedNormalModeState: SavedNormalModeState | null = null;
+const preservedNormalTabIds = new Set<string>();
 let forbiddenHomeEl: ForbiddenHomeElement | null = null;
 let welcomeScreenEl: WelcomeScreenElement | null = null;
 let wallpaperController: HomepageWallpaperController | null = null;
@@ -397,6 +406,16 @@ async function setForbiddenMode(enabled: boolean) {
   isForbiddenMode = enabled;
   closeOverlayPages();
 
+  if (enabled) {
+    savedNormalModeState = {
+      tabs: dock.getTabs().map((tab) => ({ ...tab })),
+      activeTab,
+      activeTabId: activeTab?.id ?? null,
+      wasViewOpen: isViewOpen && Boolean(activeTab),
+      activeSplitPane,
+    };
+  }
+
   // Native webviews render above the UI layer, so get them out of the way first.
   try {
     await ipc.hideWebviews();
@@ -406,6 +425,7 @@ async function setForbiddenMode(enabled: boolean) {
 
   // Backend session swap / tab teardown runs while the animation plays.
   const backendSync = ipc.setForbiddenMode(enabled);
+  const tabsToRestoreAfterTransition: MinimizedTab[] = [];
 
   try {
     const animStyle = resolveForbiddenAnimationStyle(currentConfig);
@@ -414,9 +434,35 @@ async function setForbiddenMode(enabled: boolean) {
       enabled,
       () => {
         // Midpoint: screen is fully covered, swap everything underneath.
-        dock.replaceTabs([], null);
-        activeTab = null;
-        isViewOpen = false;
+        if (enabled) {
+          dock.replaceTabs([], null, true);
+          activeTab = null;
+          isViewOpen = false;
+        } else {
+          const restored = savedNormalModeState;
+          savedNormalModeState = null;
+          if (restored) {
+            const restoredTabs = restored.tabs;
+            for (const tab of restoredTabs) {
+              preservedNormalTabIds.add(tab.id);
+            }
+            const restoredActiveTab = restored.activeTabId
+              ? restoredTabs.find((tab) => tab.id === restored.activeTabId) ?? restored.activeTab
+              : null;
+            const restoreView = restored.wasViewOpen && Boolean(restoredActiveTab);
+            dock.replaceTabs(restoredTabs, restoreView && restoredActiveTab ? restoredActiveTab.id : null);
+            activeTab = restoreView ? restoredActiveTab : null;
+            activeSplitPane = restored.activeSplitPane;
+            isViewOpen = false;
+            if (restoreView && restoredActiveTab) {
+              tabsToRestoreAfterTransition.push(restoredActiveTab);
+            }
+          } else {
+            dock.replaceTabs([], null);
+            activeTab = null;
+            isViewOpen = false;
+          }
+        }
         webBar.hide();
         updateShieldForTab(null);
         titlebar?.setForbiddenMode?.(enabled);
@@ -453,6 +499,8 @@ async function setForbiddenMode(enabled: boolean) {
     scheduleTelemetryRefresh();
     if (enabled) {
       forbiddenHomeEl?.focusInput();
+    } else if (tabsToRestoreAfterTransition.length > 0) {
+      await handleRestoreTab(tabsToRestoreAfterTransition[0]);
     }
   }
 }
@@ -538,6 +586,7 @@ async function handleMinimizeWeb() {
 // Close a specific tab (from sidebar or top web bar)
 async function handleCloseTab(tabId: string) {
   const isClosingActive = activeTab && activeTab.id === tabId;
+  preservedNormalTabIds.delete(tabId);
   dock.removeTab(tabId);
   loadingTabViews.delete(tabId);
   loadingTabViews.delete(`${tabId}_left`);
@@ -650,7 +699,9 @@ async function handleRestoreTab(tab: MinimizedTab) {
 
   try {
     const shown = await ipc.showTabView(tab.id, bounds);
-    if (!shown) {
+    if (shown) {
+      preservedNormalTabIds.delete(tab.id);
+    } else if (!preservedNormalTabIds.has(tab.id)) {
       if (tab.isSplit && tab.leftUrl && tab.rightUrl) {
         await ipc.spawnSplit(tab.leftUrl, tab.rightUrl, bounds, tab.id);
       } else {

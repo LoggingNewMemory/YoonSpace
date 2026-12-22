@@ -154,13 +154,13 @@ import {
   type PopoutTabOptions,
 } from "./popoutWindow";
 import {
+  closeForbiddenTabs,
   closeTab,
   FORBIDDEN_PARTITION,
   getActiveWebContents,
   handleMediaState,
   handleSplitDragScreenX,
   hideWebviews,
-  killAllTabs,
   mergeTabsToSplit,
   minimizeSplitPane,
   navigateSplit,
@@ -580,7 +580,8 @@ function registerIpcHandlers(): void {
     const next = Boolean(enabled);
     forbiddenModeActive = next;
     setPopoutMainForbiddenMode(next);
-    killAllTabs();
+    // Preserve normal tabs/views; only Forbidden tabs are ephemeral and get closed.
+    closeForbiddenTabs();
     closeForbiddenPopoutWindows();
     if (next) {
       if (loadConfig().empty_domain ?? true) {
