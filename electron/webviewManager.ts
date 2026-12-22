@@ -26,6 +26,7 @@ import {
 } from "./extensions";
 import { closeFindOverlay, updateFindOverlayResult } from "./findOverlay";
 import { hideOmnibarPopup } from "./omnibarOverlay";
+import { syncOverlaysToFront } from "./overlayView";
 import { getPopoutWindowForWebContents } from "./popoutWindow";
 import {
   checkShieldUrl,
@@ -1236,6 +1237,8 @@ function layoutActiveViews(): void {
     const focusedPane = entry.activePane === "right" ? entry.right : entry.left;
     selectExtensionTab(focusedPane.webContents);
   }
+
+  syncOverlaysToFront(win);
 }
 
 export function setMainWindowFullscreen(fullscreen: boolean): void {

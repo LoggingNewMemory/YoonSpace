@@ -35,6 +35,9 @@ export interface OverlayViewOptions {
  * Reusable floating WebContentsView overlay that stays above tab WebContentsViews
  * inside BaseWindow.contentView without stealing focus from the main UI.
  */
+// Visible overlays in bottom-to-top z-order.
+const visibleOverlays: OverlayView[] = [];
+
 export class OverlayView {
   private view: WebContentsView | null = null;
   private ready = false;
@@ -42,6 +45,28 @@ export class OverlayView {
   private pending: { bounds: OverlayBounds; script?: string; focus?: boolean } | null = null;
 
   constructor(private readonly options: OverlayViewOptions) {}
+
+  /** @internal */
+  getView(): WebContentsView | null {
+    if (this.view && !this.view.webContents.isDestroyed()) return this.view;
+    return null;
+  }
+
+  /** @internal */
+  isForWindow(win: BaseWindow): boolean {
+    return this.resolveWindow() === win;
+  }
+
+  private markVisible(): void {
+    const idx = visibleOverlays.indexOf(this);
+    if (idx >= 0) visibleOverlays.splice(idx, 1);
+    visibleOverlays.push(this);
+  }
+
+  private clearVisible(): void {
+    const idx = visibleOverlays.indexOf(this);
+    if (idx >= 0) visibleOverlays.splice(idx, 1);
+  }
 
   private resolveWindow(): BaseWindow | null {
     return this.options.getWindow ? this.options.getWindow() : getMainWindow();
@@ -107,6 +132,7 @@ export class OverlayView {
       return;
     }
 
+    this.markVisible();
     this.bringToFront(view);
     view.setBounds({
       x: Math.max(0, Math.round(bounds.x)),
@@ -143,6 +169,7 @@ export class OverlayView {
   hide(): void {
     this.pending = null;
     this.visible = false;
+    this.clearVisible();
     if (this.view && !this.view.webContents.isDestroyed()) {
       this.view.setVisible(false);
     }
@@ -152,6 +179,7 @@ export class OverlayView {
     this.pending = null;
     this.ready = false;
     this.visible = false;
+    this.clearVisible();
     if (!this.view) return;
     const win = this.resolveWindow();
     if (win && !win.isDestroyed()) {
@@ -167,5 +195,44 @@ export class OverlayView {
       } catch {}
     }
     this.view = null;
+  }
+}
+
+/**
+ * Re-raise visible overlays above any newly added WebContentsViews (such as
+ * when a new tab is opened while a download notification is showing).
+ */
+export function syncOverlaysToFront(target?: BaseWindow | null): void {
+  const win = target ?? getMainWindow();
+  if (!win || win.isDestroyed()) return;
+
+  const overlays = visibleOverlays.filter((o) => o.isVisible() && o.isForWindow(win));
+  const views = overlays
+    .map((o) => o.getView())
+    .filter((v): v is WebContentsView => Boolean(v));
+  if (views.length === 0) return;
+
+  const children = win.contentView.children;
+  const start = children.length - views.length;
+  let aligned = start >= 0;
+  if (aligned) {
+    for (let i = 0; i < views.length; i++) {
+      if (children[start + i] !== views[i]) {
+        aligned = false;
+        break;
+      }
+    }
+  }
+  if (aligned) return;
+
+  for (const overlay of overlays) {
+    const view = overlay.getView();
+    if (!view) continue;
+    try {
+      if (win.contentView.children.includes(view)) {
+        win.contentView.removeChildView(view);
+      }
+      win.contentView.addChildView(view);
+    } catch {}
   }
 }
