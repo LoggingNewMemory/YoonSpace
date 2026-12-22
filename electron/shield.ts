@@ -613,6 +613,47 @@ function loadHttpsExceptionsFromText(text: string): void {
   }
 }
 
+function sanitizeFilterListContent(src: FilterListSource, content: string): string {
+  if (src.id !== "coin-miners") return content;
+  const lines = content.split(/\r?\n/);
+  const filtered = lines.filter((line) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("$")) return true;
+    const options = trimmed
+      .slice(1)
+      .split(",")
+      .map((opt) => opt.trim().toLowerCase());
+    const blocksPageScripts = options.some(
+      (opt) => opt === "script" || opt === "document" || opt === "doc" || opt === "all"
+    );
+    return !blocksPageScripts;
+  });
+  return filtered.join("\n");
+}
+
+function sanitizeCachedFilterLists(listsCacheDir: string): void {
+  const coinSource = MAIN_LIST_SOURCES.find((src) => src.id === "coin-miners");
+  if (!coinSource) return;
+  const cachePath = path.join(listsCacheDir, coinSource.fileName);
+  try {
+    if (!fs.existsSync(cachePath)) return;
+    const content = fs.readFileSync(cachePath, "utf8");
+    const sanitized = sanitizeFilterListContent(coinSource, content);
+    if (sanitized === content) return;
+    fs.writeFileSync(cachePath, sanitized, "utf8");
+    for (const cacheFile of ["adblock_rust_main_v2.dat", "adblock_rust_tracker_v2.dat"]) {
+      const engineCachePath = path.join(path.dirname(listsCacheDir), cacheFile);
+      try {
+        if (fs.existsSync(engineCachePath)) fs.unlinkSync(engineCachePath);
+      } catch {
+        // ignore
+      }
+    }
+  } catch {
+    // Ignore sanitization failures; the engine can still load the cached list.
+  }
+}
+
 function loadCachedAuxDatabases(listsCacheDir: string): void {
   const loaders: Array<{ fileName: string; apply: (text: string) => void }> = [
     { fileName: "clean-urls.json", apply: loadCleanUrlsFromText },
@@ -789,6 +830,7 @@ function resolveAllEngineLists(listsCacheDir: string): {
   trackerLists: string[];
   resourcesPath: string;
 } {
+  sanitizeCachedFilterLists(listsCacheDir);
   return {
     mainLists: resolveListPaths(MAIN_LIST_SOURCES, listsCacheDir, [
       getResourcePath("shield", "brave-main-list.txt"),
@@ -849,8 +891,10 @@ async function syncFilterLists(
     const batch = ALL_SHIELD_SOURCES.slice(i, i + CONCURRENCY);
     await Promise.all(
       batch.map(async (src) => {
-        const content = await fetchTextWithTimeout(src.url, src.fallbackUrl);
+        let content = await fetchTextWithTimeout(src.url, src.fallbackUrl);
         if (!content) return;
+        content = sanitizeFilterListContent(src, content);
+        if (!content.trim()) return;
 
         if (src.target === "clean_urls" || src.target === "debounce" || src.target === "resources") {
           try {
@@ -906,6 +950,8 @@ async function syncFilterLists(
     for (const cacheFile of [
       "adblock_rust_main_v1.dat",
       "adblock_rust_tracker_v1.dat",
+      "adblock_rust_main_v2.dat",
+      "adblock_rust_tracker_v2.dat",
       "brave-resources-merged.json",
     ]) {
       const cachePath = path.join(shieldCacheDir, cacheFile);

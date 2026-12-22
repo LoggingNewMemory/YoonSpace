@@ -117,8 +117,8 @@ pub fn init_engines(
     };
 
     let cache_root = PathBuf::from(cache_dir);
-    let main_cache = cache_root.join("adblock_rust_main_v1.dat");
-    let tracker_cache = cache_root.join("adblock_rust_tracker_v1.dat");
+    let main_cache = cache_root.join("adblock_rust_main_v2.dat");
+    let tracker_cache = cache_root.join("adblock_rust_tracker_v2.dat");
 
     let main_engine = build_or_load_engine(&main_lists, &resources, &main_cache)
         .map_err(|e| napi::Error::from_reason(e))?;
