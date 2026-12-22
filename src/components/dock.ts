@@ -222,7 +222,7 @@ export function createDock(
     aside.dataset.expanded = isExpanded ? "true" : "false";
     if (!isExpanded) {
       aside.className =
-        "fixed left-0 top-20 bottom-0 w-16 bg-[#0e0e0e] z-40 flex flex-col py-3.5 justify-between border-r border-[#202020] shadow-[2px_0_12px_rgba(0,0,0,0.4)] select-none overflow-hidden transition-[width] duration-200 ease-out";
+        "fixed left-0 top-20 bottom-0 w-16 bg-[#0e0e0e] z-40 flex flex-col py-3.5 justify-between border-r border-[#202020] shadow-[2px_0_12px_rgba(0,0,0,0.4)] select-none overflow-hidden transition-[width,box-shadow] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)]";
 
       aside.innerHTML = `
         <!-- Top Navigation & Tabs Section -->
@@ -306,7 +306,7 @@ export function createDock(
       `;
     } else {
       aside.className =
-        "fixed left-0 top-20 bottom-0 w-[220px] bg-[#0e0e0e] z-40 flex flex-col py-3.5 px-2.5 justify-between border-r border-[#202020] shadow-[2px_0_16px_rgba(0,0,0,0.5)] select-none overflow-hidden transition-[width] duration-200 ease-out";
+        "fixed left-0 top-20 bottom-0 w-[220px] bg-[#0e0e0e] z-40 flex flex-col py-3.5 px-2.5 justify-between border-r border-[#202020] shadow-[2px_0_16px_rgba(0,0,0,0.5)] select-none overflow-hidden transition-[width,box-shadow] duration-260 ease-[cubic-bezier(0.16,1,0.3,1)]";
 
       aside.innerHTML = `
         <!-- Top Navigation & Tabs Section (Arc / Zen Style) -->
@@ -785,12 +785,51 @@ export function createDock(
     });
   };
 
+  let collapseTimer: number | null = null;
+
   const setExpanded = (expanded: boolean) => {
-    isExpanded = expanded;
-    updateShell();
-    renderTabs();
-    setActiveTabId(currentActiveTabId);
-    onToggleExpanded?.(isExpanded);
+    if (collapseTimer !== null) {
+      window.clearTimeout(collapseTimer);
+      collapseTimer = null;
+    }
+
+    if (expanded) {
+      isExpanded = true;
+      updateShell();
+      Array.from(aside.children).forEach((child) => child.classList.add("sidebar-scroll-unroll"));
+      renderTabs();
+      setActiveTabId(currentActiveTabId);
+      onToggleExpanded?.(true);
+      return;
+    }
+
+    if (!isExpanded) {
+      updateShell();
+      renderTabs();
+      setActiveTabId(currentActiveTabId);
+      onToggleExpanded?.(false);
+      return;
+    }
+
+    // Smoothly roll up the expanded content while shrinking the sidebar width
+    isExpanded = false;
+    aside.dataset.expanded = "false";
+    aside.className =
+      "fixed left-0 top-20 bottom-0 w-16 bg-[#0e0e0e] z-40 flex flex-col py-3.5 justify-between border-r border-[#202020] shadow-[2px_0_12px_rgba(0,0,0,0.4)] select-none overflow-hidden transition-[width,box-shadow] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)]";
+    Array.from(aside.children).forEach((child) => {
+      child.classList.remove("sidebar-scroll-unroll");
+      child.classList.add("sidebar-scroll-roll");
+    });
+    onToggleExpanded?.(false);
+
+    collapseTimer = window.setTimeout(() => {
+      collapseTimer = null;
+      if (isExpanded) return;
+      updateShell();
+      Array.from(aside.children).forEach((child) => child.classList.add("sidebar-scroll-collapsed-in"));
+      renderTabs();
+      setActiveTabId(currentActiveTabId);
+    }, 150);
   };
 
   const toggleExpanded = () => {

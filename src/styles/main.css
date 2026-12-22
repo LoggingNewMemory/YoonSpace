@@ -147,4 +147,55 @@
   .fbd-home-mote {
     display: none;
   }
+  .sidebar-scroll-unroll,
+  .sidebar-scroll-roll {
+    animation: none !important;
+  }
+}
+
+/* Sidebar / Expanded Dock open & close animations */
+@keyframes sidebar-scroll-unroll {
+  0% {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes sidebar-scroll-roll {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+@keyframes sidebar-scroll-collapsed-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.sidebar-scroll-unroll {
+  animation: sidebar-scroll-unroll 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sidebar-scroll-roll {
+  animation: sidebar-scroll-roll 150ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+.sidebar-scroll-collapsed-in {
+  animation: sidebar-scroll-collapsed-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
