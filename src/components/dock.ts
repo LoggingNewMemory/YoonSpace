@@ -44,6 +44,7 @@ export interface DockController {
   setMediaPlaying: (playing: boolean) => void;
   setBookmarkActive: (active: boolean) => void;
   setPerformanceActive: (active: boolean) => void;
+  setForbiddenActive: (active: boolean) => void;
   setPerformancePreset: (preset: "battery" | "balanced" | "performance") => void;
   refreshIcons: () => void;
 }
@@ -126,7 +127,8 @@ export function createDock(
   onTabDragMove?: (tab: MinimizedTab, x: number, y: number) => void,
   onTabDragCancel?: () => void,
   onToggleMedia?: () => void,
-  onTogglePerformance?: () => void
+  onTogglePerformance?: () => void,
+  onToggleForbidden?: () => void
 ): DockController {
   const aside = document.createElement("aside");
   aside.id = "app-dock";
@@ -140,6 +142,7 @@ export function createDock(
   let isMediaPlayingState = false;
   let isBookmarkActiveState = false;
   let isPerformanceActiveState = false;
+  let isForbiddenActiveState = false;
   let currentPerformancePreset: "battery" | "balanced" | "performance" = "balanced";
 
   const updatePerformanceButtonUI = () => {
@@ -195,6 +198,23 @@ export function createDock(
     if (icon) {
       icon.textContent = "music_note";
       icon.classList.toggle("text-[#f85e2a]", isMediaPlayingState);
+    }
+  };
+
+  const updateForbiddenButtonUI = () => {
+    const forbiddenBtn = aside.querySelector("#dock-btn-forbidden") as HTMLElement | null;
+
+    if (forbiddenBtn) {
+      const neutralText = isExpanded ? "text-[#c5c2c1]" : "text-[#e2bfb4]";
+      if (isForbiddenActiveState) {
+        forbiddenBtn.classList.add("bg-[#a855f7]/25", "text-[#d8b4fe]", "shadow-sm");
+        forbiddenBtn.classList.remove("text-[#e2bfb4]", "text-[#c5c2c1]");
+        forbiddenBtn.title = "Forbidden Mode (Active) — Click to exit and wipe session";
+      } else {
+        forbiddenBtn.classList.remove("bg-[#a855f7]/25", "text-[#d8b4fe]", "shadow-sm", "text-[#e2bfb4]", "text-[#c5c2c1]");
+        forbiddenBtn.classList.add(neutralText);
+        forbiddenBtn.title = "Forbidden Mode - Private browsing (no history, no tracking)";
+      }
     }
   };
 
@@ -271,6 +291,16 @@ export function createDock(
             class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#e5e2e1] transition-all cursor-pointer shrink-0"
           >
             <span class="material-symbols-outlined text-[22px]">settings</span>
+          </button>
+
+          <!-- Forbidden Mode Button (Private / Incognito) -->
+          <button
+            id="dock-btn-forbidden"
+            title="Forbidden Mode - Private browsing (no history, no tracking)"
+            aria-label="Forbidden Mode"
+            class="dock-item w-11 h-11 rounded-xl flex items-center justify-center text-[#e2bfb4] hover:bg-[#202020] hover:text-[#c084fc] transition-all cursor-pointer shrink-0"
+          >
+            <span id="dock-forbidden-icon" class="material-symbols-outlined text-[22px]">visibility_off</span>
           </button>
         </div>
       `;
@@ -349,6 +379,17 @@ export function createDock(
             <span class="material-symbols-outlined text-[18px]">settings</span>
             <span>Settings</span>
           </button>
+
+          <!-- Forbidden Mode Button (Private / Incognito) -->
+          <button
+            id="dock-btn-forbidden"
+            title="Forbidden Mode - Private browsing (no history, no tracking)"
+            aria-label="Forbidden Mode"
+            class="w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[#c5c2c1] hover:bg-[#202022] hover:text-[#c084fc] transition-colors cursor-pointer text-xs font-medium"
+          >
+            <span id="dock-forbidden-icon" class="material-symbols-outlined text-[18px]">visibility_off</span>
+            <span>Forbidden Mode</span>
+          </button>
         </div>
       `;
     }
@@ -383,9 +424,14 @@ export function createDock(
       onSelectTab("settings");
     });
 
+    aside.querySelector("#dock-btn-forbidden")?.addEventListener("click", () => {
+      onToggleForbidden?.();
+    });
+
     updatePerformanceButtonUI();
     updateMediaButtonUI();
     updateBookmarkButtonUI();
+    updateForbiddenButtonUI();
   };
 
   const syncTabsOrderFromDom = () => {
@@ -1004,6 +1050,10 @@ export function createDock(
     setPerformanceActive: (active: boolean) => {
       isPerformanceActiveState = active;
       updatePerformanceButtonUI();
+    },
+    setForbiddenActive: (active: boolean) => {
+      isForbiddenActiveState = active;
+      updateForbiddenButtonUI();
     },
     setPerformancePreset: (preset: "battery" | "balanced" | "performance") => {
       currentPerformancePreset = preset;

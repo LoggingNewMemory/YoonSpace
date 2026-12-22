@@ -420,6 +420,7 @@ async function setForbiddenMode(enabled: boolean) {
         webBar.hide();
         updateShieldForTab(null);
         titlebar?.setForbiddenMode?.(enabled);
+        dock?.setForbiddenActive(enabled);
         document.documentElement.dataset.forbidden = enabled ? "true" : "false";
 
         const wpLayer = wallpaperController?.layerElement;
@@ -1316,9 +1317,6 @@ async function init() {
         void ipc.stopFindInPage(activeTab.id);
       }
     },
-    () => {
-      void setForbiddenMode(!isForbiddenMode);
-    },
     handleStop
   );
   app.appendChild(titlebar);
@@ -1407,6 +1405,9 @@ async function init() {
     },
     () => {
       handlePerformanceToggle();
+    },
+    () => {
+      void setForbiddenMode(!isForbiddenMode);
     }
   );
   app.appendChild(dock.element);

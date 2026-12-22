@@ -48,7 +48,6 @@ export function createTitlebar(
   autocompleteContext?: AutocompleteContext,
   _onFind?: (text: string, options?: { forward?: boolean; findNext?: boolean }) => void,
   onFindClose?: () => void,
-  onForbiddenToggle?: () => void,
   onStop?: () => void
 ) {
   const container = document.createElement("header");
@@ -215,17 +214,6 @@ export function createTitlebar(
           class="w-7 h-7 rounded-lg flex items-center justify-center text-[#f85e2a] hover:text-[#ff7e4f] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
         >
           <span id="shield-icon" class="material-symbols-outlined text-[18px]">shield</span>
-        </button>
-
-        <!-- Forbidden Mode Button (Private / Incognito) -->
-        <button
-          id="omnibar-forbidden-btn"
-          type="button"
-          aria-label="Forbidden Mode"
-          title="Forbidden Mode - Private browsing (no history, no tracking)"
-          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#c084fc] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
-        >
-          <span id="forbidden-icon" class="material-symbols-outlined text-[18px]">visibility_off</span>
         </button>
       </div>
     </div>
@@ -715,40 +703,7 @@ export function createTitlebar(
   el.toggleFindPopover = toggleFindPopover;
   el.setFindResult = setFindResult;
 
-  const forbiddenBtn = container.querySelector("#omnibar-forbidden-btn") as HTMLButtonElement | null;
-
-  forbiddenBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    onForbiddenToggle?.();
-  });
-
   el.setForbiddenMode = (enabled: boolean) => {
-    if (forbiddenBtn) {
-      if (enabled) {
-        forbiddenBtn.classList.remove("text-[#9c9a98]", "hover:text-[#c084fc]", "hover:bg-[#28282b]");
-        forbiddenBtn.classList.add(
-          "text-[#d8b4fe]",
-          "bg-[#a855f7]/25",
-          "ring-1",
-          "ring-[#a855f7]/50",
-          "hover:bg-[#a855f7]/35",
-          "hover:text-white"
-        );
-        forbiddenBtn.title = "Forbidden Mode (Active) — Click to exit and wipe session";
-      } else {
-        forbiddenBtn.classList.remove(
-          "text-[#d8b4fe]",
-          "bg-[#a855f7]/25",
-          "ring-1",
-          "ring-[#a855f7]/50",
-          "hover:bg-[#a855f7]/35",
-          "hover:text-white"
-        );
-        forbiddenBtn.classList.add("text-[#9c9a98]", "hover:text-[#c084fc]", "hover:bg-[#28282b]");
-        forbiddenBtn.title = "Forbidden Mode - Private browsing (no history, no tracking)";
-      }
-    }
-
     if (box) {
       if (enabled) {
         box.classList.remove("border-transparent", "focus-within:border-[#f85e2a]", "focus-within:ring-[#f85e2a]");
