@@ -2024,12 +2024,9 @@ export function listOpenTabsForDeepSeek(): DeepSeekTabInfo[] {
     let url = "";
     try {
       if (entry.isSplit) {
-        const leftTitle = leftWc?.getTitle() || "";
-        const rightTitle = rightWc?.getTitle() || "";
-        const leftUrl = leftWc?.getURL() || "";
-        const rightUrl = rightWc?.getURL() || "";
-        title = [leftTitle, rightTitle].filter(Boolean).join(" | ") || leftUrl || rightUrl;
-        url = leftUrl || rightUrl;
+        const activeWc = entry.activePane === "right" ? rightWc || leftWc : leftWc || rightWc;
+        title = activeWc?.getTitle() || "";
+        url = activeWc?.getURL() || "";
       } else if (singleWc) {
         title = singleWc.getTitle() || "";
         url = singleWc.getURL() || "";
@@ -2154,14 +2151,18 @@ export async function extractTabContent(
     };
   }
 
-  const panes: Array<{ wc: WebContents | null; label: string }> = entry.isSplit
-    ? [
-        { wc: entry.left && isLiveView(entry.left) ? entry.left.webContents : null, label: "Left pane" },
-        { wc: entry.right && isLiveView(entry.right) ? entry.right.webContents : null, label: "Right pane" },
-      ]
-    : [{ wc: entry.single && isLiveView(entry.single) ? entry.single.webContents : null, label: "" }];
+  const singleWc =
+    entry.single && isLiveView(entry.single) ? entry.single.webContents : null;
+  const leftWc = entry.left && isLiveView(entry.left) ? entry.left.webContents : null;
+  const rightWc = entry.right && isLiveView(entry.right) ? entry.right.webContents : null;
+  const activeSplitWc =
+    entry.activePane === "right" ? rightWc || leftWc : leftWc || rightWc;
 
-  const perPaneLimit = entry.isSplit ? Math.max(1500, Math.floor(maxChars / 2)) : maxChars;
+  const panes: Array<{ wc: WebContents | null; label: string }> = entry.isSplit
+    ? [{ wc: activeSplitWc, label: "" }]
+    : [{ wc: singleWc, label: "" }];
+
+  const perPaneLimit = maxChars;
   const parts: string[] = [];
   const titles: string[] = [];
   let url = "";

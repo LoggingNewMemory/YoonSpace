@@ -27,7 +27,7 @@ License: [GPL-3.0](LICENSE)
   - Network blocking, surrogate redirects, cosmetic CSS hiding, and scriptlets at `document_start`, with per-tab block breakdowns, HTTPS upgrade, and optional fingerprinting protection (`aggressive_sandbox`).
 - **DeepSeek AI Assistant**:
   - Blue fish button next to YoonShield opens a DeepSeek sidebar with the embedded `chat.deepseek.com` website and a persistent login session, so you sign in with your normal DeepSeek email/password account.
-  - Automatically reads the currently active tab and sends its readable content into the DeepSeek website composer for summaries or custom questions. In Split View it automatically includes both panes, and it follows tab switches without needing manual selection.
+  - Automatically reads the currently active tab and sends its readable content into the DeepSeek website composer for summaries or custom questions. In Split View it reads only the focused pane, and it follows tab switches and pane focus changes automatically.
 - **Secure DNS (DNS over HTTPS)**:
   - Backed by Electron's native Chromium host resolver (`app.configureHostResolver`) under **Settings -> Secure DNS**.
   - Supports **OS Default (Automatic)** and **Custom Provider (DoH Only)** modes with built-in RFC 8484 presets (`Cloudflare`, `Google`, `NextDNS`, `OpenDNS`, `CleanBrowsing`, `Wikimedia`, `AdGuard DNS`), custom space-separated `https://` URI templates, and a live **Test DNS** latency probe.
