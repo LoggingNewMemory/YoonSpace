@@ -16,7 +16,7 @@
 
 import { clipboard, Menu, MenuItem, WebContentsView, type WebContents } from "electron";
 import * as path from "path";
-import type { SplitBounds } from "../src/types";
+import type { DeepSeekTabInfo, SplitBounds } from "../src/types";
 import {
   closeExtensionPopup,
   getExtensionContextMenuItems,
@@ -1997,6 +1997,207 @@ export function handleWebviewShortcut(wc: WebContents, input: WebviewShortcutInp
 export function getActiveWebContents(): WebContents | null {
   if (!activeTabId || webviewsHidden) return null;
   return getPrimaryWebContents(activeTabId);
+}
+
+// ---------- DeepSeek tab reading ----------
+
+export interface ExtractedTabContent {
+  tab_id: string;
+  title: string;
+  url: string;
+  content: string;
+  chars: number;
+  error?: string;
+}
+
+export function listOpenTabsForDeepSeek(): DeepSeekTabInfo[] {
+  const result: DeepSeekTabInfo[] = [];
+  for (const entry of tabs.values()) {
+    const singleWc =
+      entry.single && isLiveView(entry.single) ? entry.single.webContents : null;
+    const leftWc = entry.left && isLiveView(entry.left) ? entry.left.webContents : null;
+    const rightWc = entry.right && isLiveView(entry.right) ? entry.right.webContents : null;
+
+    if (!singleWc && !leftWc && !rightWc) continue;
+
+    let title = "";
+    let url = "";
+    try {
+      if (entry.isSplit) {
+        const leftTitle = leftWc?.getTitle() || "";
+        const rightTitle = rightWc?.getTitle() || "";
+        const leftUrl = leftWc?.getURL() || "";
+        const rightUrl = rightWc?.getURL() || "";
+        title = [leftTitle, rightTitle].filter(Boolean).join(" | ") || leftUrl || rightUrl;
+        url = leftUrl || rightUrl;
+      } else if (singleWc) {
+        title = singleWc.getTitle() || "";
+        url = singleWc.getURL() || "";
+      }
+    } catch {
+      // tab may be navigating or destroying
+    }
+
+    result.push({
+      id: entry.tabId,
+      title: title || url || "Untitled tab",
+      url,
+      is_split: entry.isSplit,
+      active: entry.tabId === activeTabId,
+    });
+  }
+  // Active tab first so it is the default context source.
+  result.sort((a, b) => Number(b.active) - Number(a.active));
+  return result;
+}
+
+function buildTabExtractionScript(maxChars: number): string {
+  return `(() => {
+    try {
+      const title = document.title || "";
+      const url = location.href || "";
+      const meta = document.querySelector('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]');
+      const description = meta ? String(meta.getAttribute("content") || "").trim() : "";
+      const selection = String(window.getSelection ? window.getSelection() : "").trim().slice(0, 4000);
+      let root = document.querySelector("article") || document.querySelector("main") || document.querySelector('[role="main"]') || document.body || document.documentElement;
+      let text = "";
+      if (root) {
+        const clone = root.cloneNode(true);
+        if (clone && clone.querySelectorAll) {
+          clone.querySelectorAll("script,style,noscript,template,svg,canvas,iframe,form,nav,footer,[aria-hidden='true']").forEach((n) => {
+            try { n.remove(); } catch (_) {}
+          });
+        }
+        text = clone ? (clone.innerText || clone.textContent || "") : "";
+      }
+      text = String(text)
+        .replace(/\\r/g, "")
+        .replace(/[ \\t]+/g, " ")
+        .replace(/\\n[ \\t]*\\n(?:[ \\t]*\\n)+/g, "\\n\\n")
+        .trim();
+      const max = ${Math.max(500, Math.floor(maxChars))};
+      if (text.length > max) text = text.slice(0, max) + "\\n...[truncated]";
+      return { title, url, description, selection, text };
+    } catch (err) {
+      return { title: document.title || "", url: location.href || "", description: "", selection: "", text: "", error: String(err) };
+    }
+  })()`;
+}
+
+function executeWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Timed out reading page")), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+interface RawTabExtraction {
+  title?: string;
+  url?: string;
+  description?: string;
+  selection?: string;
+  text?: string;
+  error?: string;
+}
+
+async function extractPaneText(
+  wc: WebContents | null,
+  maxChars: number
+): Promise<RawTabExtraction | null> {
+  if (!wc || wc.isDestroyed()) return null;
+  let url = "";
+  try {
+    url = wc.getURL();
+  } catch {
+    return null;
+  }
+  if (!url || url === "about:blank" || url.startsWith("devtools:") || url.startsWith("chrome:")) {
+    return null;
+  }
+  try {
+    const result = await executeWithTimeout(
+      wc.executeJavaScript(buildTabExtractionScript(maxChars), false) as Promise<RawTabExtraction>,
+      6000
+    );
+    return result && typeof result === "object" ? result : null;
+  } catch (err) {
+    let title = "";
+    try {
+      title = wc.getTitle();
+    } catch {}
+    return { title, url, text: "", error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function extractTabContent(
+  tabId: string,
+  maxChars = 24000
+): Promise<ExtractedTabContent> {
+  const entry = tabs.get(tabId);
+  if (!entry) {
+    return {
+      tab_id: tabId,
+      title: "",
+      url: "",
+      content: "",
+      chars: 0,
+      error: "Tab is no longer open",
+    };
+  }
+
+  const panes: Array<{ wc: WebContents | null; label: string }> = entry.isSplit
+    ? [
+        { wc: entry.left && isLiveView(entry.left) ? entry.left.webContents : null, label: "Left pane" },
+        { wc: entry.right && isLiveView(entry.right) ? entry.right.webContents : null, label: "Right pane" },
+      ]
+    : [{ wc: entry.single && isLiveView(entry.single) ? entry.single.webContents : null, label: "" }];
+
+  const perPaneLimit = entry.isSplit ? Math.max(1500, Math.floor(maxChars / 2)) : maxChars;
+  const parts: string[] = [];
+  const titles: string[] = [];
+  let url = "";
+  let error: string | undefined;
+
+  for (const pane of panes) {
+    const extracted = await extractPaneText(pane.wc, perPaneLimit);
+    if (!extracted) continue;
+    if (extracted.title) titles.push(extracted.title);
+    if (!url && extracted.url) url = extracted.url;
+    if (extracted.error && !error) error = extracted.error;
+
+    const segments: string[] = [];
+    if (extracted.title) segments.push(`Title: ${extracted.title}`);
+    if (extracted.url) segments.push(`URL: ${extracted.url}`);
+    if (extracted.description) segments.push(`Description: ${extracted.description}`);
+    if (extracted.selection) segments.push(`User selection: ${extracted.selection}`);
+    if (extracted.text) segments.push(`Content:\n${extracted.text}`);
+
+    if (segments.length > 0) {
+      parts.push(`${pane.label ? `${pane.label}\n` : ""}${segments.join("\n")}`);
+    }
+  }
+
+  const content = parts.join("\n\n").slice(0, maxChars);
+  if (!content && !error) {
+    error = "Page content is empty or not readable";
+  }
+  return {
+    tab_id: tabId,
+    title: titles.join(" | "),
+    url,
+    content,
+    chars: content.length,
+    ...(error && !content ? { error } : {}),
+  };
 }
 
 export function getCurrentWebviewBounds(): SplitBounds {

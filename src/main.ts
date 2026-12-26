@@ -98,6 +98,7 @@ let dock: DockController;
 let titlebar: TitlebarElement;
 let webBar: WebBarController;
 let isShieldOpen = false;
+let isDeepSeekOpen = false;
 let isDownloadOpen = false;
 let isMediaOpen = false;
 let isBookmarkOpen = false;
@@ -160,7 +161,7 @@ function getSplitBounds(): SplitBounds {
   const uiScale = Math.max(0.5, Math.min(2.0, (currentConfig?.ui_scale ?? 100) / 100));
   const dockWidth = dock ? dock.getWidth() : 64;
   const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
-  const rightOffset = isShieldOpen || isDownloadOpen ? 360 : 0;
+  const rightOffset = isShieldOpen || isDownloadOpen || isDeepSeekOpen ? 360 : 0;
   const headerHeight = 80;
   const webBarHeight = 28;
   const topOffset = headerHeight + webBarHeight;
@@ -1225,7 +1226,7 @@ async function init() {
   updateLayoutOffset = () => {
     const dockWidth = dock ? dock.getWidth() : 64;
     const leftOffset = isMediaOpen || isBookmarkOpen || isPerformanceOpen ? 360 : 0;
-    const rightOffset = isShieldOpen || isDownloadOpen ? 360 : 0;
+    const rightOffset = isShieldOpen || isDownloadOpen || isDeepSeekOpen ? 360 : 0;
     mediaController?.setLeftOffset(dockWidth);
     bookmarksController?.setLeftOffset(dockWidth);
     performanceController?.setLeftOffset(dockWidth);
@@ -1296,18 +1297,45 @@ async function init() {
 
   const handleShieldToggle = (isOpen: boolean) => {
     isShieldOpen = isOpen;
-    if (isShieldOpen && isDownloadOpen) {
-      titlebar.downloadController?.hideDrawer();
-      isDownloadOpen = false;
+    if (isShieldOpen) {
+      if (isDownloadOpen) {
+        titlebar.downloadController?.hideDrawer();
+        isDownloadOpen = false;
+      }
+      if (isDeepSeekOpen) {
+        titlebar.deepseekController?.closePopover();
+        isDeepSeekOpen = false;
+      }
     }
     updateLayoutOffset();
   };
 
   const handleDownloadToggle = (isOpen: boolean) => {
     isDownloadOpen = isOpen;
-    if (isDownloadOpen && isShieldOpen) {
-      titlebar.shieldController?.closePopover();
-      isShieldOpen = false;
+    if (isDownloadOpen) {
+      if (isShieldOpen) {
+        titlebar.shieldController?.closePopover();
+        isShieldOpen = false;
+      }
+      if (isDeepSeekOpen) {
+        titlebar.deepseekController?.closePopover();
+        isDeepSeekOpen = false;
+      }
+    }
+    updateLayoutOffset();
+  };
+
+  const handleDeepSeekToggle = (isOpen: boolean) => {
+    isDeepSeekOpen = isOpen;
+    if (isDeepSeekOpen) {
+      if (isShieldOpen) {
+        titlebar.shieldController?.closePopover();
+        isShieldOpen = false;
+      }
+      if (isDownloadOpen) {
+        titlebar.downloadController?.hideDrawer();
+        isDownloadOpen = false;
+      }
     }
     updateLayoutOffset();
   };
@@ -1368,7 +1396,8 @@ async function init() {
         void ipc.stopFindInPage(activeTab.id);
       }
     },
-    handleStop
+    handleStop,
+    handleDeepSeekToggle
   );
   app.appendChild(titlebar);
 

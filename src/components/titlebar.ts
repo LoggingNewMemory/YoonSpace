@@ -19,6 +19,7 @@ import type { SitePermissionsMap } from "../types";
 import { escapeHtml } from "../utils/html";
 import { initShieldUI, type ShieldController } from "./shield";
 import { initDownloadsUI, type DownloadController } from "./downloads";
+import { DEEPSEEK_FISH_SVG, initDeepSeekUI, type DeepSeekController } from "./deepseek";
 import {
   attachSearchAutocomplete,
   type AutocompleteContext,
@@ -26,6 +27,7 @@ import {
 
 export interface TitlebarElement extends HTMLElement {
   shieldController?: ShieldController;
+  deepseekController?: DeepSeekController;
   downloadController?: DownloadController;
   focusOmnibar?: () => void;
   setOmnibarValue?: (val: string) => void;
@@ -48,7 +50,8 @@ export function createTitlebar(
   autocompleteContext?: AutocompleteContext,
   _onFind?: (text: string, options?: { forward?: boolean; findNext?: boolean }) => void,
   onFindClose?: () => void,
-  onStop?: () => void
+  onStop?: () => void,
+  onDeepSeekToggle?: (isOpen: boolean) => void
 ) {
   const container = document.createElement("header");
   container.className =
@@ -214,6 +217,17 @@ export function createTitlebar(
           class="w-7 h-7 rounded-lg flex items-center justify-center text-[#f85e2a] hover:text-[#ff7e4f] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
         >
           <span id="shield-icon" class="material-symbols-outlined text-[18px]">shield</span>
+        </button>
+
+        <!-- DeepSeek Button -->
+        <button
+          id="omnibar-deepseek-btn"
+          type="button"
+          title="DeepSeek - AI assistant with page context"
+          aria-label="DeepSeek"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-[#4D6BFE] hover:text-[#7a91ff] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
+        >
+          ${DEEPSEEK_FISH_SVG}
         </button>
       </div>
     </div>
@@ -584,6 +598,13 @@ export function createTitlebar(
   if (shieldBtn && shieldIcon && tray) {
     const shieldController = initShieldUI(shieldBtn, shieldIcon, tray, onShieldToggle, onReload);
     (container as TitlebarElement).shieldController = shieldController;
+  }
+
+  // Initialize DeepSeek AI assistant UI
+  const deepseekBtn = container.querySelector("#omnibar-deepseek-btn") as HTMLButtonElement | null;
+  if (deepseekBtn) {
+    const deepseekController = initDeepSeekUI(deepseekBtn, onDeepSeekToggle);
+    (container as TitlebarElement).deepseekController = deepseekController;
   }
 
   // Initialize Downloads UI

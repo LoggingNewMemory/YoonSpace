@@ -20,6 +20,8 @@ import * as path from "path";
 import type {
   AppConfig,
   CacheClearScope,
+  DeepSeekAskRequest,
+  DeepSeekViewRect,
   PerformancePreset,
   SitePermissionDecision,
   SitePermissionType,
@@ -144,6 +146,14 @@ import {
   getVaultStats,
 } from "./vault";
 import { getNativeAddon } from "./nativeAddon";
+import {
+  askDeepSeekWithTabs,
+  hideDeepSeekView,
+  listDeepSeekTabs,
+  reloadDeepSeekView,
+  setDeepSeekViewBounds,
+  showDeepSeekView,
+} from "./deepseek";
 import {
   closeForbiddenPopoutWindows,
   handlePopoutOmnibarAction,
@@ -786,6 +796,20 @@ function registerIpcHandlers(): void {
   handleCmd("toggle_shield_sandbox", ({ enabled }) => toggleShieldSandbox(Boolean(enabled)));
   handleCmd("get_tab_shield_breakdown", ({ tabId }) => getTabShieldBreakdown(String(tabId)));
   handleCmd("sync_shield_database", () => syncShieldDatabase());
+
+  // DeepSeek web-account integration (embedded chat.deepseek.com panel)
+  handleCmd("deepseek_list_tabs", () => listDeepSeekTabs());
+  handleCmd("deepseek_show_view", ({ rect }) =>
+    showDeepSeekView(rect as DeepSeekViewRect)
+  );
+  handleCmd("deepseek_set_view_bounds", ({ rect }) =>
+    setDeepSeekViewBounds(rect as DeepSeekViewRect)
+  );
+  handleCmd("deepseek_hide_view", () => hideDeepSeekView());
+  handleCmd("deepseek_reload_view", () => reloadDeepSeekView());
+  handleCmd("deepseek_ask", ({ request }) =>
+    askDeepSeekWithTabs(request as DeepSeekAskRequest)
+  );
 
   // Downloads
   handleCmd("get_downloads", () => getDownloads());

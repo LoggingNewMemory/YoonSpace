@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { BaseWindow, WebContentsView } from "electron";
+import { BaseWindow, WebContentsView, type WebContents } from "electron";
 import { getMainWindow } from "./state";
 
 export interface OverlayBounds {
@@ -25,10 +25,14 @@ export interface OverlayBounds {
 }
 
 export interface OverlayViewOptions {
-  html: string;
+  html?: string;
+  url?: string;
+  partition?: string;
+  sandbox?: boolean;
   preload?: string;
   backgroundColor?: string;
   getWindow?: () => BaseWindow | null;
+  onCreated?: (view: WebContentsView) => void;
 }
 
 /**
@@ -79,6 +83,13 @@ export class OverlayView {
     return null;
   }
 
+  getWebContents(): WebContents | null {
+    if (this.view && !this.view.webContents.isDestroyed()) {
+      return this.view.webContents;
+    }
+    return null;
+  }
+
   private ensureView(): WebContentsView {
     if (this.view && !this.view.webContents.isDestroyed()) {
       return this.view;
@@ -88,23 +99,36 @@ export class OverlayView {
       webPreferences: {
         ...(this.options.preload ? { preload: this.options.preload } : {}),
         contextIsolation: true,
-        sandbox: true,
+        sandbox: this.options.sandbox ?? true,
         nodeIntegration: false,
+        ...(this.options.partition ? { partition: this.options.partition } : {}),
       },
     });
     this.view.setBackgroundColor(this.options.backgroundColor ?? "#00000000");
     this.view.setVisible(false);
-    this.view.webContents.once("did-finish-load", () => {
+    try {
+      this.options.onCreated?.(this.view);
+    } catch (err) {
+      console.warn("OverlayView onCreated failed:", err);
+    }
+    const markReady = () => {
+      if (this.ready) return;
       this.ready = true;
       if (this.pending) {
         const next = this.pending;
         this.pending = null;
         this.show(next.bounds, next.script, next.focus);
       }
-    });
-    void this.view.webContents.loadURL(
-      `data:text/html;charset=utf-8,${encodeURIComponent(this.options.html)}`
-    );
+    };
+    this.view.webContents.once("did-finish-load", markReady);
+    this.view.webContents.once("did-fail-load", markReady);
+    if (this.options.url) {
+      void this.view.webContents.loadURL(this.options.url);
+    } else {
+      void this.view.webContents.loadURL(
+        `data:text/html;charset=utf-8,${encodeURIComponent(this.options.html ?? "")}`
+      );
+    }
     return this.view;
   }
 

@@ -232,6 +232,34 @@ export interface ShieldBlockEvent {
   tab_breakdown: TabBreakdown;
 }
 
+// ---------- DeepSeek integration ----------
+
+export interface DeepSeekTabInfo {
+  id: string;
+  title: string;
+  url: string;
+  is_split: boolean;
+  active: boolean;
+}
+
+export interface DeepSeekViewRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DeepSeekAskRequest {
+  prompt: string;
+  tabIds: string[];
+}
+
+export interface DeepSeekAskResult {
+  ok: boolean;
+  error?: string;
+  attached_tabs?: number;
+}
+
 export interface MinimizedTab {
   id: string;
   title: string;

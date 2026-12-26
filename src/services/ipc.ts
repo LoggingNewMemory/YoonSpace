@@ -45,6 +45,10 @@ import type {
   BookmarkItem,
   CacheClearScope,
   CacheInfo,
+  DeepSeekAskRequest,
+  DeepSeekAskResult,
+  DeepSeekTabInfo,
+  DeepSeekViewRect,
   DnsTestResult,
   DownloadItem,
   ExtensionItem,
@@ -903,6 +907,54 @@ export const ipc = {
       return await invoke<DnsTestResult>("test_dns_server", { template });
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  },
+
+  // DeepSeek web-account integration (embedded chat.deepseek.com panel)
+  async listDeepSeekTabs(): Promise<DeepSeekTabInfo[]> {
+    try {
+      return await invoke<DeepSeekTabInfo[]>("deepseek_list_tabs");
+    } catch {
+      return [];
+    }
+  },
+
+  async showDeepSeekView(rect: DeepSeekViewRect): Promise<boolean> {
+    try {
+      return await invoke<boolean>("deepseek_show_view", { rect });
+    } catch {
+      return false;
+    }
+  },
+
+  async setDeepSeekViewBounds(rect: DeepSeekViewRect): Promise<void> {
+    try {
+      await invoke("deepseek_set_view_bounds", { rect });
+    } catch {}
+  },
+
+  async hideDeepSeekView(): Promise<void> {
+    try {
+      await invoke("deepseek_hide_view");
+    } catch {}
+  },
+
+  async reloadDeepSeekView(): Promise<boolean> {
+    try {
+      return await invoke<boolean>("deepseek_reload_view");
+    } catch {
+      return false;
+    }
+  },
+
+  async deepseekAsk(request: DeepSeekAskRequest): Promise<DeepSeekAskResult> {
+    try {
+      return await invoke<DeepSeekAskResult>("deepseek_ask", { request });
+    } catch (e) {
+      return {
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      };
     }
   },
 };
