@@ -67,7 +67,7 @@ export function initDeepSeekUI(
     </div>
 
     <!-- Ask bar -->
-    <div class="px-3 py-2.5 border-b border-[#2a2a2e] bg-[#1a1a1c] space-y-1.5 shrink-0">
+    <div class="px-3 pt-2.5 pb-0.5 border-b border-[#2a2a2e] bg-[#1a1a1c] space-y-2.5 shrink-0">
       <div class="flex items-center gap-2">
         <input
           id="deepseek-ask-input"
