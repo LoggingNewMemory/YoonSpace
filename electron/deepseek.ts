@@ -39,8 +39,8 @@ import {
 const DEEPSEEK_URL = "https://chat.deepseek.com/";
 const DEEPSEEK_PARTITION = "persist:deepseek";
 const MAX_CONTEXT_TABS = 6;
-const MAX_CONTEXT_CHARS = 40_000;
-const MAX_PER_TAB_CHARS = 16_000;
+const MAX_CONTEXT_CHARS = 120_000;
+const MAX_PER_TAB_CHARS = 60_000;
 
 let sessionInitialized = false;
 const instrumentedWebContentsIds = new Set<number>();

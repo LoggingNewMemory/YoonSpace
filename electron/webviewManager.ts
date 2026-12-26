@@ -2048,37 +2048,451 @@ export function listOpenTabsForDeepSeek(): DeepSeekTabInfo[] {
   return result;
 }
 
-function buildTabExtractionScript(maxChars: number): string {
-  return `(() => {
+function extractPageForDeepSeek(maxChars: number): {
+  title: string;
+  url: string;
+  description: string;
+  selection: string;
+  metadata: string;
+  structured: string;
+  text: string;
+} {
+  const MAX_NODES = 80000;
+  let visited = 0;
+
+  const resolveUrl = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    const value = String(raw).trim();
+    if (!value) return "";
+    if (/^(data:|javascript:|blob:|about:)/i.test(value)) return "";
     try {
-      const title = document.title || "";
-      const url = location.href || "";
-      const meta = document.querySelector('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]');
-      const description = meta ? String(meta.getAttribute("content") || "").trim() : "";
-      const selection = String(window.getSelection ? window.getSelection() : "").trim().slice(0, 4000);
-      let root = document.querySelector("article") || document.querySelector("main") || document.querySelector('[role="main"]') || document.body || document.documentElement;
-      let text = "";
-      if (root) {
-        const clone = root.cloneNode(true);
-        if (clone && clone.querySelectorAll) {
-          clone.querySelectorAll("script,style,noscript,template,svg,canvas,iframe,form,nav,footer,[aria-hidden='true']").forEach((n) => {
-            try { n.remove(); } catch (_) {}
-          });
-        }
-        text = clone ? (clone.innerText || clone.textContent || "") : "";
-      }
-      text = String(text)
-        .replace(/\\r/g, "")
-        .replace(/[ \\t]+/g, " ")
-        .replace(/\\n[ \\t]*\\n(?:[ \\t]*\\n)+/g, "\\n\\n")
-        .trim();
-      const max = ${Math.max(500, Math.floor(maxChars))};
-      if (text.length > max) text = text.slice(0, max) + "\\n...[truncated]";
-      return { title, url, description, selection, text };
-    } catch (err) {
-      return { title: document.title || "", url: location.href || "", description: "", selection: "", text: "", error: String(err) };
+      return new URL(value, location.href).href;
+    } catch {
+      return value;
     }
-  })()`;
+  };
+
+  const normalizeText = (value: string): string =>
+    String(value || "")
+      .replace(/\r/g, "")
+      .replace(/[ \t\f\v]+/g, " ")
+      .replace(/ *\n */g, "\n")
+      .trim();
+
+  interface RenderCtx {
+    listDepth?: number;
+  }
+
+  function renderChildren(node: Node, ctx: RenderCtx): string {
+    let out = "";
+    const children = node.childNodes;
+    for (let i = 0; i < children.length; i++) out += renderNode(children[i], ctx);
+    return out;
+  }
+
+  function renderLightAndShadow(el: HTMLElement, ctx: RenderCtx): string {
+    let out = renderChildren(el, ctx);
+    try {
+      const shadow = (el as HTMLElement & { shadowRoot?: ShadowRoot | null }).shadowRoot;
+      if (shadow) out += "\n" + renderChildren(shadow, ctx);
+    } catch (_) {}
+    return out;
+  }
+
+  function renderNode(node: Node, ctx: RenderCtx): string {
+    if (!node) return "";
+    if (node.nodeType === 3) {
+      const raw = node.nodeValue || "";
+      if (!raw.trim()) return " ";
+      return raw.replace(/\s+/g, " ");
+    }
+    if (node.nodeType !== 1) return "";
+    if (++visited > MAX_NODES) return "";
+
+    const el = node as HTMLElement;
+    const tag = el.tagName;
+    if (
+      tag === "SCRIPT" ||
+      tag === "STYLE" ||
+      tag === "NOSCRIPT" ||
+      tag === "TEMPLATE" ||
+      tag === "META" ||
+      tag === "LINK" ||
+      tag === "BASE" ||
+      tag === "SOURCE" ||
+      tag === "TRACK" ||
+      tag === "SLOT"
+    ) {
+      return "";
+    }
+    if (el.hasAttribute("hidden")) return "";
+    if (el.getAttribute("aria-hidden") === "true") return "";
+    try {
+      const st = el.style;
+      if (st && (st.display === "none" || st.visibility === "hidden")) return "";
+    } catch (_) {}
+
+    if (tag === "BR") return "\n";
+    if (tag === "HR") return "\n\n---\n\n";
+
+    if (tag === "SVG") {
+      const titleEl = el.querySelector("title, desc");
+      const label = titleEl ? normalizeText(titleEl.textContent || "") : "";
+      return label ? `\n[Graphic: ${label}]\n` : "";
+    }
+    if (tag === "CANVAS") {
+      const fallback = normalizeText(el.textContent || "");
+      return fallback ? `\n${fallback}\n` : "";
+    }
+
+    if (tag === "IMG") {
+      const alt = normalizeText(
+        el.getAttribute("alt") ||
+          el.getAttribute("title") ||
+          el.getAttribute("aria-label") ||
+          ""
+      );
+      let src = el.getAttribute("src") || el.getAttribute("data-src") || "";
+      try {
+        const current = (el as HTMLImageElement).currentSrc;
+        if (current) src = current;
+      } catch (_) {}
+      const resolved = resolveUrl(src);
+      if (!alt && !resolved) return "";
+      return `\n![${alt}]${resolved ? `(${resolved})` : ""}\n`;
+    }
+
+    if (tag === "PRE") {
+      const code = String(el.textContent || "")
+        .replace(/\r/g, "")
+        .replace(/\n+$/, "");
+      if (!code.trim()) return "";
+      const codeEl = el.querySelector("code");
+      const cls = `${codeEl ? codeEl.className : ""} ${el.className || ""} ${el.getAttribute("data-language") || ""}`;
+      const langMatch = /(?:language|lang)-([a-z0-9_+-]+)/i.exec(cls);
+      const lang = langMatch ? langMatch[1] : "";
+      const fence = code.includes("```") ? "~~~" : "```";
+      return `\n\n${fence}${lang}\n${code}\n${fence}\n\n`;
+    }
+
+    if (tag === "CODE" || tag === "KBD" || tag === "SAMP") {
+      const code = normalizeText(el.textContent || "");
+      return code ? ` \`${code}\` ` : "";
+    }
+
+    if (tag === "TABLE") {
+      const rows = Array.from(el.querySelectorAll("tr")).slice(0, 400);
+      const lines: string[] = [];
+      let firstRow = true;
+      for (const row of rows) {
+        const cells = Array.from(row.children).filter(
+          (c) => c.tagName === "TD" || c.tagName === "TH"
+        );
+        if (cells.length === 0) continue;
+        const vals = cells.map((c) =>
+          normalizeText(renderChildren(c, { ...ctx }))
+            .replace(/\n+/g, " ")
+            .replace(/\|/g, "\\|")
+        );
+        lines.push("| " + vals.join(" | ") + " |");
+        if (firstRow) {
+          lines.push("| " + vals.map(() => "---").join(" | ") + " |");
+          firstRow = false;
+        }
+      }
+      if (lines.length === 0) {
+        const fallback = normalizeText(el.textContent || "");
+        return fallback ? `\n\n${fallback}\n\n` : "";
+      }
+      const caption = el.querySelector("caption");
+      const captionText = caption ? normalizeText(caption.textContent || "") : "";
+      return `\n\n${captionText ? `**${captionText}**\n` : ""}${lines.join("\n")}\n\n`;
+    }
+
+    if (tag === "UL" || tag === "OL") {
+      const depth = ctx.listDepth || 0;
+      const items = Array.from(el.children).filter((c) => c.tagName === "LI");
+      if (items.length === 0) {
+        const inner = renderLightAndShadow(el, ctx).trim();
+        return inner ? `\n\n${inner}\n\n` : "";
+      }
+      const lines = items.map((li, idx) => {
+        const content = renderChildren(li, { ...ctx, listDepth: depth + 1 }).trim();
+        const prefix = tag === "OL" ? `${idx + 1}. ` : "- ";
+        const indent = "  ".repeat(depth);
+        return indent + prefix + content.replace(/\n/g, "\n" + "  ".repeat(depth + 1));
+      });
+      return `\n\n${lines.join("\n")}\n\n`;
+    }
+
+    if (tag === "LI") {
+      const content = renderChildren(el, ctx).trim();
+      return content ? `\n- ${content}\n` : "";
+    }
+
+    if (tag === "A") {
+      const href = resolveUrl(el.getAttribute("href"));
+      let label = normalizeText(renderChildren(el, ctx));
+      if (!label) {
+        label = normalizeText(
+          el.getAttribute("aria-label") || el.getAttribute("title") || ""
+        );
+      }
+      if (!href) return label ? ` ${label} ` : "";
+      if (!label) return ` ${href} `;
+      if (label === href) return ` ${href} `;
+      return ` [${label.replace(/\]/g, "\\]")}](${href}) `;
+    }
+
+    const headingMatch = /^H([1-6])$/.exec(tag);
+    if (headingMatch) {
+      const text = normalizeText(renderChildren(el, ctx));
+      if (!text) return "";
+      return `\n\n${"#".repeat(Number(headingMatch[1]))} ${text}\n\n`;
+    }
+
+    if (tag === "BLOCKQUOTE") {
+      const inner = renderChildren(el, ctx).trim();
+      if (!inner) return "";
+      const quoted = inner
+        .split("\n")
+        .map((line) => `> ${line}`)
+        .join("\n");
+      return `\n\n${quoted}\n\n`;
+    }
+
+    if (tag === "DETAILS") {
+      const inner = renderChildren(el, ctx).trim();
+      return inner ? `\n\n${inner}\n\n` : "";
+    }
+
+    if (tag === "SUMMARY") {
+      const text = normalizeText(renderChildren(el, ctx));
+      return text ? `\n**${text}**\n` : "";
+    }
+
+    if (tag === "DT") {
+      const text = normalizeText(renderChildren(el, ctx));
+      return text ? `\n**${text}**\n` : "";
+    }
+
+    if (tag === "DD") {
+      const inner = renderLightAndShadow(el, ctx).trim();
+      return inner ? `\n${inner}\n` : "";
+    }
+
+    if (tag === "FIGCAPTION") {
+      const text = normalizeText(renderChildren(el, ctx));
+      return text ? `\n_${text}_\n` : "";
+    }
+
+    if (tag === "INPUT") {
+      const type = String(el.getAttribute("type") || "text").toLowerCase();
+      if (type === "hidden") return "";
+      const label = normalizeText(
+        el.getAttribute("aria-label") ||
+          el.getAttribute("placeholder") ||
+          el.getAttribute("title") ||
+          el.getAttribute("name") ||
+          ""
+      );
+      if (type === "checkbox" || type === "radio") {
+        const checked =
+          Boolean((el as HTMLInputElement).checked) || el.hasAttribute("checked");
+        return `\n[Input ${type}${label ? `: ${label}` : ""}${checked ? " (checked)" : ""}]\n`;
+      }
+      let value = "";
+      if (type !== "password") {
+        value = normalizeText(
+          String((el as HTMLInputElement).value || el.getAttribute("value") || "")
+        ).slice(0, 2000);
+      }
+      const description = [type, label].filter(Boolean).join(", ");
+      return `\n[Input ${description}${value ? ` = ${value}` : ""}]\n`;
+    }
+
+    if (tag === "TEXTAREA") {
+      const label = normalizeText(
+        el.getAttribute("aria-label") ||
+          el.getAttribute("placeholder") ||
+          el.getAttribute("title") ||
+          el.getAttribute("name") ||
+          ""
+      );
+      const value = normalizeText(
+        String((el as HTMLTextAreaElement).value || el.textContent || "")
+      ).slice(0, 4000);
+      return `\n[Textarea${label ? `: ${label}` : ""}${value ? ` = ${value}` : ""}]\n`;
+    }
+
+    if (tag === "SELECT") {
+      const label = normalizeText(
+        el.getAttribute("aria-label") ||
+          el.getAttribute("title") ||
+          el.getAttribute("name") ||
+          ""
+      );
+      const options = Array.from(el.querySelectorAll("option"))
+        .slice(0, 300)
+        .map((o) => normalizeText(o.textContent || ""))
+        .filter(Boolean);
+      return `\n[Select${label ? `: ${label}` : ""}${options.length ? `: ${options.join(" / ")}` : ""}]\n`;
+    }
+
+    if (tag === "BUTTON" || el.getAttribute("role") === "button") {
+      const text = normalizeText(
+        renderChildren(el, ctx) ||
+          el.getAttribute("aria-label") ||
+          el.getAttribute("title") ||
+          ""
+      );
+      return text ? `\n[Button: ${text}]\n` : "";
+    }
+
+    if (tag === "IFRAME") {
+      const src = resolveUrl(el.getAttribute("src"));
+      const title = normalizeText(
+        el.getAttribute("title") || el.getAttribute("name") || ""
+      );
+      const fallback = normalizeText(el.textContent || "");
+      return `\n\n[Embedded frame${title ? `: ${title}` : ""}${src ? ` (${src})` : ""}]${fallback ? `\n${fallback}` : ""}\n\n`;
+    }
+
+    if (tag === "VIDEO" || tag === "AUDIO") {
+      const title = normalizeText(
+        el.getAttribute("title") || el.getAttribute("aria-label") || ""
+      );
+      const sourceEl = el.querySelector("source");
+      const mediaSrc = resolveUrl(
+        el.getAttribute("src") || (sourceEl ? sourceEl.getAttribute("src") : "")
+      );
+      const poster = resolveUrl(el.getAttribute("poster"));
+      const inner = renderChildren(el, ctx).trim();
+      const bits = [tag.toLowerCase()];
+      if (title) bits.push(title);
+      if (mediaSrc) bits.push(mediaSrc);
+      if (poster) bits.push(`poster: ${poster}`);
+      return `\n\n[${bits.join(" - ")}]${inner ? `\n${inner}` : ""}\n\n`;
+    }
+
+    const blockTags = new Set([
+      "ADDRESS",
+      "ARTICLE",
+      "ASIDE",
+      "BODY",
+      "DIALOG",
+      "DIV",
+      "FIELDSET",
+      "FIGURE",
+      "FOOTER",
+      "FORM",
+      "HEADER",
+      "HTML",
+      "MAIN",
+      "NAV",
+      "P",
+      "SECTION",
+    ]);
+    if (blockTags.has(tag)) {
+      const inner = renderLightAndShadow(el, ctx).trim();
+      return inner ? `\n\n${inner}\n\n` : "";
+    }
+
+    return renderLightAndShadow(el, ctx);
+  }
+
+  const descriptionEl = document.querySelector(
+    'meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]'
+  );
+  const description = descriptionEl
+    ? normalizeText(descriptionEl.getAttribute("content") || "")
+    : "";
+  const selection = String(window.getSelection ? window.getSelection() : "")
+    .trim()
+    .slice(0, 10000);
+
+  const metaLines: string[] = [];
+  const seenMeta = new Set<string>();
+  const pushMeta = (key: string, value: string): void => {
+    const k = String(key || "").trim();
+    const v = normalizeText(value || "").slice(0, 1200);
+    if (!k || !v) return;
+    const id = `${k}\u0000${v}`;
+    if (seenMeta.has(id)) return;
+    seenMeta.add(id);
+    metaLines.push(`${k}: ${v}`);
+  };
+
+  try {
+    const htmlEl = document.documentElement;
+    const lang = htmlEl.getAttribute("lang");
+    if (lang) pushMeta("lang", lang);
+    const dir = htmlEl.getAttribute("dir");
+    if (dir) pushMeta("dir", dir);
+    const canonical = document.querySelector('link[rel="canonical"]');
+    const canonicalHref = canonical ? resolveUrl(canonical.getAttribute("href")) : "";
+    if (canonicalHref) pushMeta("canonical", canonicalHref);
+    const metaAllow = /^(keywords|author|robots|og:|twitter:|article:|product:|book:|profile:|music:|video:|fb:|al:|citation_)/i;
+    document.querySelectorAll("meta").forEach((m) => {
+      const key = (
+        m.getAttribute("property") ||
+        m.getAttribute("name") ||
+        m.getAttribute("itemprop") ||
+        ""
+      ).trim();
+      const content = (m.getAttribute("content") || "").trim();
+      if (!key || !content || !metaAllow.test(key)) return;
+      if (/description$/i.test(key)) return;
+      pushMeta(key, content);
+    });
+  } catch (_) {}
+
+  const structuredParts: string[] = [];
+  let structuredLength = 0;
+  try {
+    document.querySelectorAll('script[type="application/ld+json"]').forEach((s) => {
+      if (structuredLength >= 12000) return;
+      const raw = String(s.textContent || "").trim();
+      if (!raw) return;
+      const chunk = raw.slice(0, 12000 - structuredLength);
+      structuredParts.push(chunk);
+      structuredLength += chunk.length;
+    });
+  } catch (_) {}
+
+  let text = "";
+  try {
+    const root: Node = document.body || document.documentElement;
+    if (root) text = renderNode(root, {});
+  } catch (_) {}
+
+  text = String(text || "")
+    .replace(/\u00a0/g, " ")
+    .replace(/\r/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  const limit = Math.max(1000, Math.floor(maxChars));
+  if (text.length > limit) {
+    let cut = text.lastIndexOf("\n", limit);
+    if (cut < limit * 0.85) cut = limit;
+    text = text.slice(0, cut).trimEnd() + "\n...[truncated]";
+  }
+
+  return {
+    title: document.title || "",
+    url: location.href || "",
+    description,
+    selection,
+    metadata: metaLines.join("\n"),
+    structured: structuredParts.join("\n"),
+    text,
+  };
+}
+
+function buildTabExtractionScript(maxChars: number): string {
+  return `(${extractPageForDeepSeek.toString()})(${Math.max(500, Math.floor(maxChars))})`;
 }
 
 function executeWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
@@ -2102,6 +2516,8 @@ interface RawTabExtraction {
   url?: string;
   description?: string;
   selection?: string;
+  metadata?: string;
+  structured?: string;
   text?: string;
   error?: string;
 }
@@ -2123,9 +2539,62 @@ async function extractPaneText(
   try {
     const result = await executeWithTimeout(
       wc.executeJavaScript(buildTabExtractionScript(maxChars), false) as Promise<RawTabExtraction>,
-      6000
+      12000
     );
-    return result && typeof result === "object" ? result : null;
+    if (!result || typeof result !== "object") return null;
+
+    // Also collect readable content from embedded frames (same-origin and cross-origin)
+    // since many sites render key content inside iframes.
+    const frameParts: string[] = [];
+    try {
+      const mainFrame = wc.mainFrame;
+      const frameList: Electron.WebFrameMain[] =
+        mainFrame && !mainFrame.isDestroyed() ? mainFrame.framesInSubtree : [];
+      const frameBudget = Math.min(14000, Math.max(2000, Math.floor(maxChars / 4)));
+      const candidates = frameList
+        .filter((frame) => frame && frame !== mainFrame)
+        .slice(0, 8);
+      const extractedFrames = await Promise.all(
+        candidates.map(async (frame) => {
+          try {
+            if (frame.isDestroyed()) return "";
+            let frameUrl = "";
+            try {
+              frameUrl = frame.url || "";
+            } catch {}
+            const frameResult = await executeWithTimeout(
+              frame.executeJavaScript(
+                buildTabExtractionScript(frameBudget),
+                false
+              ) as Promise<RawTabExtraction>,
+              3500
+            );
+            if (!frameResult || typeof frameResult !== "object") return "";
+            const frameText = [
+              frameResult.selection ? `User selection: ${frameResult.selection}` : "",
+              frameResult.text || "",
+            ]
+              .filter(Boolean)
+              .join("\n")
+              .trim();
+            if (!frameText) return "";
+            const label = frameResult.title || frameUrl || "frame";
+            const resolvedUrl = frameResult.url || frameUrl;
+            return `--- Embedded frame: ${label}${resolvedUrl ? ` (${resolvedUrl})` : ""} ---\n${frameText}`;
+          } catch {
+            return "";
+          }
+        })
+      );
+      for (const part of extractedFrames) {
+        if (part) frameParts.push(part);
+      }
+    } catch {}
+
+    if (frameParts.length > 0) {
+      result.text = [result.text || "", ...frameParts].filter(Boolean).join("\n\n");
+    }
+    return result;
   } catch (err) {
     let title = "";
     try {
@@ -2180,6 +2649,8 @@ export async function extractTabContent(
     if (extracted.url) segments.push(`URL: ${extracted.url}`);
     if (extracted.description) segments.push(`Description: ${extracted.description}`);
     if (extracted.selection) segments.push(`User selection: ${extracted.selection}`);
+    if (extracted.metadata) segments.push(`Page metadata:\n${extracted.metadata}`);
+    if (extracted.structured) segments.push(`Structured data:\n${extracted.structured}`);
     if (extracted.text) segments.push(`Content:\n${extracted.text}`);
 
     if (segments.length > 0) {
