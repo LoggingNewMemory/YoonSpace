@@ -41,8 +41,9 @@ export function initDeepSeekUI(
   sidebar.innerHTML = `
     <!-- Header -->
     <div class="h-12 px-4 flex items-center justify-between border-b border-[#2e2e30] bg-[#1a1a1c] shrink-0">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <h2 class="text-sm font-semibold text-white tracking-tight">DeepSeek</h2>
+      <div class="flex flex-col min-w-0">
+        <h2 class="text-sm font-semibold text-white tracking-tight leading-tight">DeepSeek</h2>
+        <span class="text-[10px] font-mono text-neutral-500 leading-tight">Big Fat Fish</span>
       </div>
       <div class="flex items-center gap-1 shrink-0">
         <button
