@@ -16,6 +16,70 @@
 
 import { ipcRenderer, webFrame } from "electron";
 
+// Browser shortcuts are evaluated only after the page has had a chance to
+// handle the key. If a site calls preventDefault() (or stops the event) for
+// its own shortcut, YoonSpace stays out of the way.
+function isBrowserShortcutCandidate(e: KeyboardEvent): boolean {
+  if (e.metaKey) return false;
+  const key = e.key.toLowerCase();
+  if (!e.ctrlKey && !e.altKey && !e.shiftKey) {
+    return e.key === "F11" || e.key === "F12" || e.key === "F5";
+  }
+  if (e.ctrlKey && e.shiftKey && !e.altKey && key === "i") return true;
+  if (e.ctrlKey && !e.altKey && key === "r") return true;
+  if (e.altKey && !e.ctrlKey && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+    return true;
+  }
+  if (e.ctrlKey && (key === "+" || key === "=" || key === "-" || key === "_" || key === "0")) {
+    return true;
+  }
+  if (
+    e.ctrlKey &&
+    (key === "l" ||
+      key === "t" ||
+      key === "w" ||
+      key === "d" ||
+      key === "h" ||
+      key === "b" ||
+      key === "f" ||
+      key === ",")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (!isBrowserShortcutCandidate(e)) return;
+    const key = e.key;
+    const ctrl = e.ctrlKey;
+    const alt = e.altKey;
+    const shift = e.shiftKey;
+    // Let the page's own listeners run first, then act only if it did not
+    // consume the shortcut.
+    setTimeout(() => {
+      if (e.defaultPrevented || e.cancelBubble) return;
+      ipcRenderer.send("yoonspace:webview-shortcut", { key, ctrl, alt, shift });
+    }, 0);
+  },
+  true
+);
+
+window.addEventListener(
+  "wheel",
+  (e) => {
+    if (e.ctrlKey) {
+      e.preventDefault();
+      if (e.deltaY !== 0) {
+        ipcRenderer.send("yoonspace:zoom:wheel", e.deltaY);
+      }
+    }
+  },
+  { passive: false, capture: true }
+);
+
 const pageUrl = location.href;
 const isHttpPage = pageUrl.startsWith("http://") || pageUrl.startsWith("https://");
 const isGoogleAuthHost =

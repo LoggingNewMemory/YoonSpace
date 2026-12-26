@@ -119,11 +119,21 @@ YoonSpace keeps only essential browser shortcuts so web apps like Canva, Google 
 
 | Shortcut | Action |
 | :--- | :--- |
+| `Ctrl + L` | Focus address bar |
+| `Ctrl + T` | New tab / Home |
+| `Ctrl + W` | Close active tab |
+| `Ctrl + F` | Find in page |
 | `Ctrl + R` / `F5` | Reload (`Shift` to bypass cache) |
 | `Alt + Left` / `Alt + Right` | Back / Forward |
+| `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Zoom in / out / reset |
+| `Ctrl + Scroll` | Zoom active tab or split pane |
+| `Ctrl + D` / `Ctrl + H` / `Ctrl + ,` | Bookmarks / History / Settings |
+| `Ctrl + B` | Expand / collapse sidebar dock |
 | `F11` | Toggle fullscreen |
 | `F12` / `Ctrl + Shift + I` | Toggle DevTools |
 | `Escape` | Close open drawer / overlay / Settings / History |
+
+When a website defines its own shortcut for the same key combination, the website wins: YoonSpace only handles its browser shortcut if the page does not consume the key first.
 
 ---
 

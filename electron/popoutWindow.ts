@@ -1176,17 +1176,17 @@ function buildHeaderHtml(isForbidden: boolean): string {
     <!-- Bottom Row: Navigation + Centered Omnibar -->
     <div class="nav-row">
       <div class="nav-btns no-drag">
-        <button id="btn-back" class="btn" type="button" title="Back (Alt+Left)" aria-label="Back">
+        <button id="btn-back" class="btn" type="button" title="Back" aria-label="Back">
           <svg width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
             <path d="m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z"/>
           </svg>
         </button>
-        <button id="btn-fwd" class="btn" type="button" title="Forward (Alt+Right)" aria-label="Forward">
+        <button id="btn-fwd" class="btn" type="button" title="Forward" aria-label="Forward">
           <svg width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
             <path d="M647-440H160v-80h487L423-744l57-56 320 320-320 320-57-56 224-224Z"/>
           </svg>
         </button>
-        <button id="btn-rel" class="btn" type="button" title="Reload (Ctrl+R / F5)" aria-label="Reload">
+        <button id="btn-rel" class="btn" type="button" title="Reload" aria-label="Reload">
           <svg id="icon-rel" width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
             <path d="M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z"/>
           </svg>
@@ -1405,7 +1405,7 @@ function buildHeaderHtml(isForbidden: boolean): string {
       isLoading = Boolean(s.isLoading);
       iconRel.style.display = isLoading ? "none" : "block";
       iconStop.style.display = isLoading ? "block" : "none";
-      btnRel.title = isLoading ? "Stop" : "Reload (Ctrl+R / F5)";
+      btnRel.title = isLoading ? "Stop" : "Reload";
       loadBar.classList.toggle("active", isLoading);
 
       if (s.url) {

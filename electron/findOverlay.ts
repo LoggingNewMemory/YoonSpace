@@ -151,17 +151,17 @@ const FIND_OVERLAY_HTML = `<!doctype html>
       />
       <span id="find-count" class="count">0/0</span>
       <div class="divider"></div>
-      <button id="btn-prev" type="button" title="Previous Match (Shift+Enter)" aria-label="Previous Match">
+      <button id="btn-prev" type="button" title="Previous Match" aria-label="Previous Match">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="m18 15-6-6-6 6"></path>
         </svg>
       </button>
-      <button id="btn-next" type="button" title="Next Match (Enter)" aria-label="Next Match">
+      <button id="btn-next" type="button" title="Next Match" aria-label="Next Match">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="m6 9 6 6 6-6"></path>
         </svg>
       </button>
-      <button id="btn-close" type="button" title="Close (Esc)" aria-label="Close">
+      <button id="btn-close" type="button" title="Close" aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 6 6 18"></path>
           <path d="m6 6 12 12"></path>

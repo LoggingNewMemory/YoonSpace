@@ -120,7 +120,7 @@ export function createTitlebar(
         <button
           id="nav-btn-back"
           type="button"
-          title="Back (Alt+Left)"
+          title="Back"
           aria-label="Back"
           class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer shrink-0"
         >
@@ -129,7 +129,7 @@ export function createTitlebar(
         <button
           id="nav-btn-forward"
           type="button"
-          title="Forward (Alt+Right)"
+          title="Forward"
           aria-label="Forward"
           class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer shrink-0"
         >
@@ -138,7 +138,7 @@ export function createTitlebar(
         <button
           id="nav-btn-reload"
           type="button"
-          title="Reload (Ctrl+R / F5)"
+          title="Reload"
           aria-label="Reload"
           class="w-7 h-7 rounded-lg flex items-center justify-center text-[#9c9a98] hover:text-[#e5e2e1] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer shrink-0"
         >
@@ -690,11 +690,11 @@ export function createTitlebar(
     if (!reloadBtn || !reloadIcon) return;
     if (loading) {
       reloadIcon.textContent = "close";
-      reloadBtn.title = "Stop loading (Esc)";
+      reloadBtn.title = "Stop loading";
       reloadBtn.setAttribute("aria-label", "Stop loading");
     } else {
       reloadIcon.textContent = "refresh";
-      reloadBtn.title = "Reload (Ctrl+R / F5 • Shift+Click for hard reload)";
+      reloadBtn.title = "Reload";
       reloadBtn.setAttribute("aria-label", "Reload");
     }
   };

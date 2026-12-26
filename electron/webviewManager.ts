@@ -27,7 +27,7 @@ import {
 import { closeFindOverlay, updateFindOverlayResult } from "./findOverlay";
 import { hideOmnibarPopup } from "./omnibarOverlay";
 import { syncOverlaysToFront } from "./overlayView";
-import { getPopoutWindowForWebContents } from "./popoutWindow";
+import { focusPopoutUrlBar, getPopoutWindowForWebContents } from "./popoutWindow";
 import {
   checkShieldUrl,
   isAggressiveSandboxEnabled,
@@ -91,6 +91,7 @@ interface MediaState {
 const tabs = new Map<string, TabEntry>();
 const splitRatios = new Map<string, number>();
 const viewMeta = new Map<number, ViewMeta>();
+const shortcutTrackedViews = new Set<number>();
 const mediaStateByView = new Map<string, { rootTabId: string; state: MediaState }>();
 // origin -> last icon URL seen on that site, so a new navigation can show it before the page loads.
 const knownIconByOrigin = new Map<string, string>();
@@ -362,6 +363,7 @@ function createBrowserView(
   const wc = view.webContents;
   const wcId = wc.id;
   wc.setMaxListeners(30);
+  shortcutTrackedViews.add(wcId);
   setViewMeta(view, initialTabId, initialPane);
   setupMediaEvents(wc, initialTabId);
   if (!isForbidden) {
@@ -889,40 +891,6 @@ function createBrowserView(
     });
   });
 
-  // Essential keyboard shortcuts inside webviews (Reload, Back/Forward, Fullscreen, DevTools).
-  // All other shortcuts (e.g. Ctrl+B, Ctrl+D, Ctrl+H, Ctrl+F, Ctrl+W, zoom) pass directly to the webpage.
-  wc.on("before-input-event", (event, input) => {
-    if (input.type !== "keyDown" || input.meta) return;
-    const mod = input.control;
-    const key = input.key.toLowerCase();
-
-    if (!mod && !input.alt && !input.shift && input.key === "F11") {
-      event.preventDefault();
-      const win = getPopoutWindowForWebContents(wc.id) ?? getMainWindow();
-      if (win && !win.isDestroyed()) win.setFullScreen(!win.isFullScreen());
-    } else if (
-      (!mod && !input.alt && !input.shift && input.key === "F12") ||
-      (mod && input.shift && !input.alt && key === "i")
-    ) {
-      event.preventDefault();
-      if (wc.isDevToolsOpened()) wc.closeDevTools();
-      else wc.openDevTools({ mode: "detach" });
-    } else if (
-      (!mod && !input.alt && input.key === "F5") ||
-      (mod && !input.alt && key === "r")
-    ) {
-      event.preventDefault();
-      if (input.shift) wc.reloadIgnoringCache();
-      else wc.reload();
-    } else if (input.alt && !mod && !input.shift && input.key === "ArrowLeft") {
-      event.preventDefault();
-      if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
-    } else if (input.alt && !mod && !input.shift && input.key === "ArrowRight") {
-      event.preventDefault();
-      if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
-    }
-  });
-
   wc.on("enter-html-full-screen", () => {
     const win = getMainWindow();
     if (!win || win.isDestroyed() || !win.contentView.children.includes(view)) return;
@@ -960,6 +928,7 @@ function createBrowserView(
       untrackExtensionTab(wc);
     } catch {}
     viewMeta.delete(wcId);
+    shortcutTrackedViews.delete(wcId);
     faviconStateByWc.delete(wcId);
     unregisterShieldWebContents(wcId);
   });
@@ -1818,6 +1787,17 @@ export function killAllTabs(): void {
   }
 }
 
+export function handleWebviewWheelZoom(webContentsId: number, deltaY: number): void {
+  const meta = viewMeta.get(webContentsId);
+  if (!meta) return;
+  const paneArg = meta.pane === "single" ? null : meta.pane;
+  if (deltaY < 0) {
+    webviewZoomIn(meta.tabId, paneArg);
+  } else if (deltaY > 0) {
+    webviewZoomOut(meta.tabId, paneArg);
+  }
+}
+
 export function setWebviewZoom(tabId: string, pane: string | null, zoom: number): number {
   const clamped = Math.max(0.25, Math.min(3.0, Math.round(zoom * 100) / 100));
   const entry = tabs.get(tabId);
@@ -1943,6 +1923,74 @@ export function webviewMediaCommand(
 
   for (const wc of targets) {
     void wc.executeJavaScript(script, command === "pip").catch(() => {});
+  }
+}
+
+export interface WebviewShortcutInput {
+  key?: string;
+  ctrl?: boolean;
+  alt?: boolean;
+  shift?: boolean;
+}
+
+export function handleWebviewShortcut(wc: WebContents, input: WebviewShortcutInput): void {
+  if (!wc || wc.isDestroyed() || !shortcutTrackedViews.has(wc.id)) return;
+  if (!input || typeof input !== "object") return;
+  const key = String(input.key || "").toLowerCase();
+  const ctrl = Boolean(input.ctrl);
+  const alt = Boolean(input.alt);
+  const shift = Boolean(input.shift);
+  if (!key) return;
+
+  if (!ctrl && !alt && !shift && key === "f11") {
+    const win = getPopoutWindowForWebContents(wc.id) ?? getMainWindow();
+    if (win && !win.isDestroyed()) win.setFullScreen(!win.isFullScreen());
+  } else if (
+    (!ctrl && !alt && !shift && key === "f12") ||
+    (ctrl && shift && !alt && key === "i")
+  ) {
+    if (wc.isDevToolsOpened()) wc.closeDevTools();
+    else wc.openDevTools({ mode: "detach" });
+  } else if ((!ctrl && !alt && key === "f5") || (ctrl && !alt && key === "r")) {
+    if (shift) wc.reloadIgnoringCache();
+    else wc.reload();
+  } else if (alt && !ctrl && !shift && key === "arrowleft") {
+    if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+  } else if (alt && !ctrl && !shift && key === "arrowright") {
+    if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+  } else if (ctrl && (key === "+" || key === "=")) {
+    const meta = viewMeta.get(wc.id);
+    if (meta) webviewZoomIn(meta.tabId, meta.pane === "single" ? null : meta.pane);
+  } else if (ctrl && (key === "-" || key === "_")) {
+    const meta = viewMeta.get(wc.id);
+    if (meta) webviewZoomOut(meta.tabId, meta.pane === "single" ? null : meta.pane);
+  } else if (ctrl && key === "0") {
+    const meta = viewMeta.get(wc.id);
+    if (meta) webviewZoomReset(meta.tabId, meta.pane === "single" ? null : meta.pane);
+  } else if (
+    ctrl &&
+    (key === "l" ||
+      key === "t" ||
+      key === "w" ||
+      key === "d" ||
+      key === "h" ||
+      key === "b" ||
+      key === "f" ||
+      key === ",")
+  ) {
+    const popoutWin = getPopoutWindowForWebContents(wc.id);
+    if (popoutWin) {
+      if (key === "l") {
+        focusPopoutUrlBar(wc.id);
+      } else if (key === "w") {
+        if (!popoutWin.isDestroyed()) popoutWin.close();
+      }
+      return;
+    }
+    if (key !== "w" && key !== "b") {
+      getUIView()?.webContents.focus();
+    }
+    emitToUI("webview-shortcut", { key: input.key });
   }
 }
 

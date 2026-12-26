@@ -1665,12 +1665,56 @@ async function init() {
   );
   app.appendChild(themesPage.element);
 
-  // Essential navigation keyboard shortcuts: Reload (Ctrl+R / F5), Back (Alt+Left), Forward (Alt+Right), Escape (close UI overlays)
+  const triggerShortcut = (rawKey: string) => {
+    const key = rawKey.toLowerCase();
+    if (key === "l") {
+      const omnibar = document.getElementById("global-omnibar-input") as HTMLInputElement | null;
+      omnibar?.focus();
+      omnibar?.select();
+    } else if (key === "t") {
+      void handleHomeClick().then(() => {
+        const welcomeInput = document.getElementById("engineerOmniInput") as HTMLInputElement | null;
+        welcomeInput?.focus();
+      });
+    } else if (key === "w") {
+      if (isViewOpen && activeTab) {
+        void handleCloseTab(activeTab.id);
+      }
+    } else if (key === ",") {
+      if (isHistoryOpen) void handleBackFromHistory();
+      else if (isSitePermissionsOpen) void handleBackFromSitePermissions();
+      else if (isSettingsOpen) handleBackFromSettings();
+      else handleOpenSettings();
+    } else if (key === "d") {
+      handleBookmarkToggle();
+    } else if (key === "h") {
+      if (isHistoryOpen) void handleBackFromHistory();
+      else void handleOpenHistory(isSettingsOpen);
+    } else if (key === "b") {
+      dock?.toggleExpanded();
+    }
+  };
+
+  // Navigation keyboard shortcuts: Reload (Ctrl+R / F5), Back (Alt+Left), Forward (Alt+Right), Settings (Ctrl+,), Sidebar (Ctrl+B)
   window.addEventListener("keydown", (e) => {
     if (e.metaKey) return;
     const key = e.key.toLowerCase();
+    // 0. Settings (Ctrl+,), Bookmarks (Ctrl+D), History (Ctrl+H), Sidebar (Ctrl+B), Omnibar (Ctrl+L), New Tab (Ctrl+T), Close Tab (Ctrl+W)
+    if (
+      e.ctrlKey &&
+      (key === "," ||
+        key === "d" ||
+        key === "h" ||
+        key === "b" ||
+        key === "l" ||
+        key === "t" ||
+        (key === "w" && isViewOpen && activeTab))
+    ) {
+      e.preventDefault();
+      triggerShortcut(key);
+    }
     // Escape closes Bookmarks, History, Site Permissions, Media, Performance, or Settings if open
-    if (e.key === "Escape") {
+    else if (e.key === "Escape") {
       if (isBookmarkOpen) {
         e.preventDefault();
         handleBookmarkToggle(false);
@@ -1731,7 +1775,51 @@ async function init() {
       e.preventDefault();
       handleForward();
     }
+    // 4. Zoom In (Ctrl + Plus / Ctrl + Equal)
+    else if (e.ctrlKey && (e.key === "+" || e.key === "=")) {
+      if (isViewOpen && activeTab && !isSettingsOpen) {
+        e.preventDefault();
+        void applyZoom("in");
+      }
+    }
+    // 5. Zoom Out (Ctrl + Minus)
+    else if (e.ctrlKey && (e.key === "-" || e.key === "_")) {
+      if (isViewOpen && activeTab && !isSettingsOpen) {
+        e.preventDefault();
+        void applyZoom("out");
+      }
+    }
+    // 6. Zoom Reset (Ctrl + 0)
+    else if (e.ctrlKey && e.key === "0") {
+      if (isViewOpen && activeTab && !isSettingsOpen) {
+        e.preventDefault();
+        void applyZoom("reset");
+      }
+    }
+    // 7. Open Find in Page Popover (Ctrl + F)
+    else if (e.ctrlKey && e.key.toLowerCase() === "f") {
+      if (!isSettingsOpen) {
+        e.preventDefault();
+        titlebar.openFindPopover?.();
+      }
+    }
   });
+
+  // Ctrl + Mouse Wheel Zoom
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.ctrlKey && isViewOpen && activeTab && !isSettingsOpen) {
+        e.preventDefault();
+        if (e.deltaY < 0) {
+          void applyZoom("in");
+        } else if (e.deltaY > 0) {
+          void applyZoom("out");
+        }
+      }
+    },
+    { passive: false }
+  );
 
   const main = document.createElement("main");
   main.id = "main-canvas";
@@ -2088,6 +2176,11 @@ async function init() {
       }
     }
   );
+
+  // Browser shortcuts forwarded from focused webviews after the page did not consume them
+  ipc.listen<{ key: string }>("webview-shortcut", (event) => {
+    if (event.payload?.key) triggerShortcut(event.payload.key);
+  });
 
   // 13. Sync active split pane & omnibar URL when clicking inside left/right Chromium pane
   ipc.listen<{ tab_id: string; pane: "left" | "right" }>(

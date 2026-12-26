@@ -159,6 +159,8 @@ import {
   closeTab,
   FORBIDDEN_PARTITION,
   getActiveWebContents,
+  handleWebviewShortcut,
+  handleWebviewWheelZoom,
   handleMediaState,
   handleSplitDragScreenX,
   hideWebviews,
@@ -418,9 +420,22 @@ function registerIpcHandlers(): void {
     }
   });
 
+  ipcMain.on("yoonspace:webview-shortcut", (event, input: unknown) => {
+    if (!input || typeof input !== "object") return;
+    handleWebviewShortcut(
+      event.sender,
+      input as { key?: string; ctrl?: boolean; alt?: boolean; shift?: boolean }
+    );
+  });
+
   ipcMain.on("yoonspace:split:drag-screen-x", (_event, screenX: number) => {
     if (typeof screenX === "number" && Number.isFinite(screenX)) {
       handleSplitDragScreenX(screenX);
+    }
+  });
+  ipcMain.on("yoonspace:zoom:wheel", (event, deltaY: number) => {
+    if (typeof deltaY === "number" && Number.isFinite(deltaY) && deltaY !== 0) {
+      handleWebviewWheelZoom(event.sender.id, deltaY);
     }
   });
   ipcMain.on("yoonspace:split:reset-ratio", () => {

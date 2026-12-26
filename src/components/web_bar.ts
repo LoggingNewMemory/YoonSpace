@@ -74,7 +74,7 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
           <button
             id="btn-web-zoom-out"
             type="button"
-            title="Zoom Out (Ctrl -)"
+            title="Zoom Out"
             aria-label="Zoom Out"
             class="w-5 h-5 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
           >
@@ -83,7 +83,7 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
           <button
             id="btn-web-zoom-val"
             type="button"
-            title="Reset Zoom (Ctrl 0)"
+            title="Reset Zoom"
             aria-label="Reset Zoom"
             class="px-1 text-[11px] font-mono font-medium text-[#d1d5db] hover:text-[#f85e2a] transition-colors cursor-pointer select-none"
           >
@@ -92,7 +92,7 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
           <button
             id="btn-web-zoom-in"
             type="button"
-            title="Zoom In (Ctrl +)"
+            title="Zoom In"
             aria-label="Zoom In"
             class="w-5 h-5 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
           >
@@ -150,7 +150,7 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
             <button
               id="btn-web-left-zoom-out"
               type="button"
-              title="Zoom Out Left (Ctrl -)"
+              title="Zoom Out Left"
               aria-label="Zoom Out Left"
               class="w-4 h-4 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
             >
@@ -159,7 +159,7 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
             <button
               id="btn-web-left-zoom-val"
               type="button"
-              title="Reset Left Zoom (Ctrl 0)"
+              title="Reset Left Zoom"
               aria-label="Reset Left Zoom"
               class="px-1 text-[10px] font-mono font-medium text-[#d1d5db] hover:text-[#f85e2a] transition-colors cursor-pointer select-none"
             >
@@ -168,7 +168,7 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
             <button
               id="btn-web-left-zoom-in"
               type="button"
-              title="Zoom In Left (Ctrl +)"
+              title="Zoom In Left"
               aria-label="Zoom In Left"
               class="w-4 h-4 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
             >
@@ -223,7 +223,7 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
             <button
               id="btn-web-right-zoom-out"
               type="button"
-              title="Zoom Out Right (Ctrl -)"
+              title="Zoom Out Right"
               aria-label="Zoom Out Right"
               class="w-4 h-4 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
             >
@@ -232,7 +232,7 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
             <button
               id="btn-web-right-zoom-val"
               type="button"
-              title="Reset Right Zoom (Ctrl 0)"
+              title="Reset Right Zoom"
               aria-label="Reset Right Zoom"
               class="px-1 text-[10px] font-mono font-medium text-[#d1d5db] hover:text-[#f85e2a] transition-colors cursor-pointer select-none"
             >
@@ -241,7 +241,7 @@ export function createWebBar(callbacks: WebBarCallbacks): WebBarController {
             <button
               id="btn-web-right-zoom-in"
               type="button"
-              title="Zoom In Right (Ctrl +)"
+              title="Zoom In Right"
               aria-label="Zoom In Right"
               class="w-4 h-4 rounded flex items-center justify-center text-[#aa8a80] hover:text-[#e5e2e1] hover:bg-[#353535] transition-colors cursor-pointer active:scale-95"
             >
