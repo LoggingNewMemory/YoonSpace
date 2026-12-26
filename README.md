@@ -115,7 +115,7 @@ Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.loc
 
 ## Keyboard Shortcuts
 
-YoonSpace keeps only essential browser shortcuts so web apps like Canva, Google Docs, Figma, and browser games can use shortcuts such as `Ctrl + B`, `Ctrl + D`, `Ctrl + H`, `Ctrl + F`, and `Ctrl + Scroll` without conflicts.
+YoonSpace keeps only essential browser shortcuts so web apps like Canva, Google Docs, Figma, YouTube, and browser games can use their own native shortcuts—such as `F` for fullscreen and `Escape` to exit fullscreen, or `Ctrl + B`, `Ctrl + D`, `Ctrl + H`, `Ctrl + F`, and `Ctrl + Scroll`—without conflicts. Website-initiated fullscreen is handled natively by Chromium.
 
 | Shortcut | Action |
 | :--- | :--- |

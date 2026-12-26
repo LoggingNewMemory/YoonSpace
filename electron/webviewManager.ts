@@ -927,9 +927,6 @@ function createBrowserView(
     const win = getMainWindow();
     if (!win || win.isDestroyed() || !win.contentView.children.includes(view)) return;
     htmlFullscreenView = view;
-    if (!win.isFullScreen()) {
-      win.setFullScreen(true);
-    }
     layoutActiveViews();
   });
 
@@ -938,9 +935,6 @@ function createBrowserView(
     if (!win || win.isDestroyed() || !win.contentView.children.includes(view)) return;
     if (htmlFullscreenView === view) {
       htmlFullscreenView = null;
-    }
-    if (win.isFullScreen()) {
-      win.setFullScreen(false);
     }
     layoutActiveViews();
   });

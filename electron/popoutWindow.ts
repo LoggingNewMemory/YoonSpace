@@ -1769,13 +1769,11 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
   const onEnterFs = () => {
     if (win.isDestroyed()) return;
     isHtmlFullscreen = true;
-    if (!win.isFullScreen()) win.setFullScreen(true);
     syncBounds();
   };
   const onLeaveFs = () => {
     if (win.isDestroyed()) return;
     isHtmlFullscreen = false;
-    if (win.isFullScreen()) win.setFullScreen(false);
     syncBounds();
   };
   const onStartLoading = () => {
