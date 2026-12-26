@@ -274,14 +274,6 @@ export function initDeepSeekUI(
     }
   });
 
-  document.addEventListener("click", (e) => {
-    if (sidebar.classList.contains("hidden")) return;
-    const target = e.target as Node;
-    if (!sidebar.contains(target) && !button.contains(target)) {
-      closePopover();
-    }
-  });
-
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !sidebar.classList.contains("hidden")) {
       closePopover();
