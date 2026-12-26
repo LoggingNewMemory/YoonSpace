@@ -223,7 +223,7 @@ export function createTitlebar(
         <button
           id="omnibar-deepseek-btn"
           type="button"
-          title="DeepSeek - AI assistant with page context"
+          title="DeepSeek - Big Fat Fish"
           aria-label="DeepSeek"
           class="w-7 h-7 rounded-lg flex items-center justify-center text-[#4D6BFE] hover:text-[#7a91ff] hover:bg-[#28282b] active:scale-95 transition-all cursor-pointer select-none no-drag shrink-0"
         >
