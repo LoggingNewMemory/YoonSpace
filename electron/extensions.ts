@@ -15,8 +15,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { execFileSync } from "child_process";
-import { type BaseWindow, BrowserWindow, dialog, session, type WebContents, WebContentsView } from "electron";
+import { app, type BaseWindow, BrowserWindow, dialog, session, type WebContents, WebContentsView } from "electron";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
+import * as crypto from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -145,6 +146,113 @@ function resolveLocalizedMsg(extDir: string, value?: string): string | undefined
   return value;
 }
 
+const SHIM_MARKER = "/* __YOONSPACE_CHROME_SHIM_V2__ */";
+const SHIM_BLOCK_RE = /^\/\* __YOONSPACE_CHROME_SHIM(?:_V\d+)?__ \*\/[\s\S]*?\r?\n\}\)\(\);\r?\n/;
+
+function buildExtensionCompatShim(): string {
+  return `${SHIM_MARKER}
+(function(){
+  try {
+    var g = typeof globalThis !== "undefined" ? globalThis : self;
+    var c = g.chrome;
+    if (!c) return;
+
+    // Electron exposes a base "browser" object alongside the augmented
+    // "chrome" object from electron-chrome-extensions. Extensions such as FDM
+    // prefer window.browser and would otherwise miss the extended APIs.
+    try {
+      if (g.browser && g.browser !== c) {
+        try { g.browser = c; } catch (e) {}
+        if (g.browser !== c) {
+          try {
+            Object.defineProperty(g, "browser", {
+              value: c, configurable: true, writable: true, enumerable: true
+            });
+          } catch (e) {}
+        }
+      }
+    } catch (e) {}
+
+    function ensure(obj, key, make) {
+      try { if (obj[key]) return; } catch (e) {}
+      try {
+        Object.defineProperty(obj, key, {
+          value: make(), configurable: true, writable: true, enumerable: true
+        });
+      } catch (e) {}
+    }
+    function setMethod(obj, key, fn) {
+      try {
+        if (obj && typeof obj[key] !== "function") {
+          try { obj[key] = fn; } catch (e) {}
+          if (typeof obj[key] !== "function") {
+            try {
+              Object.defineProperty(obj, key, {
+                value: fn, configurable: true, writable: true, enumerable: true
+              });
+            } catch (e) {}
+          }
+        }
+      } catch (e) {}
+    }
+
+    ensure(c, "extension", function(){ return {}; });
+    try {
+      setMethod(c.extension, "isAllowedFileSchemeAccess", function(cb){
+        if (typeof cb === "function") cb(true);
+        return Promise.resolve(true);
+      });
+      setMethod(c.extension, "isAllowedIncognitoAccess", function(cb){
+        if (typeof cb === "function") cb(false);
+        return Promise.resolve(false);
+      });
+    } catch (e) {}
+
+    ensure(c, "fontSettings", function(){
+      return {
+        getFontList: function(cb){
+          var list = [
+            { fontId: "sans-serif", displayName: "Sans Serif" },
+            { fontId: "serif", displayName: "Serif" },
+            { fontId: "monospace", displayName: "Monospace" }
+          ];
+          if (typeof cb === "function") cb(list);
+          return Promise.resolve(list);
+        }
+      };
+    });
+
+    ensure(c, "contextMenus", function(){
+      var noop = function(){};
+      return {
+        create: function(){ return 0; },
+        update: noop,
+        remove: noop,
+        removeAll: noop,
+        onClicked: {
+          addListener: noop,
+          removeListener: noop,
+          hasListener: function(){ return false; }
+        }
+      };
+    });
+
+    ensure(c, "commands", function(){
+      var noop = function(){};
+      return {
+        getAll: function(cb){ if (typeof cb === "function") cb([]); return Promise.resolve([]); },
+        onCommand: {
+          addListener: noop,
+          removeListener: noop,
+          hasListener: function(){ return false; }
+        }
+      };
+    });
+  } catch (e) {}
+})();
+`;
+}
+
 function ensureExtensionCompatShim(extDir: string): void {
   const manifestPath = path.join(extDir, "manifest.json");
   if (!fs.existsSync(manifestPath)) return;
@@ -157,37 +265,196 @@ function ensureExtensionCompatShim(extDir: string): void {
     const bgPath = path.join(extDir, bgRel);
     if (!fs.existsSync(bgPath)) return;
     const content = fs.readFileSync(bgPath, "utf-8");
-    const marker = "/* __YOONSPACE_CHROME_SHIM__ */";
-    if (content.includes(marker)) return;
+    if (content.startsWith(SHIM_MARKER)) return;
 
-    const shim = `${marker}
-(function(){
-  if (typeof chrome === "undefined") return;
-  chrome.extension = chrome.extension || {};
-  if (typeof chrome.extension.isAllowedFileSchemeAccess !== "function") {
-    chrome.extension.isAllowedFileSchemeAccess = function(cb){ if (typeof cb === "function") cb(true); return Promise.resolve(true); };
+    const cleanContent = content.replace(SHIM_BLOCK_RE, "");
+    fs.writeFileSync(bgPath, buildExtensionCompatShim() + cleanContent, "utf-8");
+  } catch {
+    // non-fatal
   }
-  if (typeof chrome.extension.isAllowedIncognitoAccess !== "function") {
-    chrome.extension.isAllowedIncognitoAccess = function(cb){ if (typeof cb === "function") cb(false); return Promise.resolve(false); };
+}
+
+function extensionIdFromPublicKey(publicKey: Buffer): string {
+  const digest = crypto.createHash("sha256").update(publicKey).digest().subarray(0, 16);
+  let id = "";
+  for (const byte of digest) {
+    id += String.fromCharCode(97 + (byte >> 4));
+    id += String.fromCharCode(97 + (byte & 0x0f));
   }
-  if (!chrome.fontSettings) {
-    chrome.fontSettings = {
-      getFontList: function(cb){
-        var list = [{ fontId: "sans-serif", displayName: "Sans Serif" }, { fontId: "serif", displayName: "Serif" }, { fontId: "monospace", displayName: "Monospace" }];
-        if (typeof cb === "function") cb(list);
-        return Promise.resolve(list);
+  return id;
+}
+
+interface ProtoField {
+  field: number;
+  bytes?: Buffer;
+}
+
+function readProtoFields(buf: Buffer): ProtoField[] {
+  const fields: ProtoField[] = [];
+  let i = 0;
+  const readVarint = (): number => {
+    let value = 0;
+    let shift = 0;
+    while (i < buf.length) {
+      const byte = buf[i++];
+      value |= (byte & 0x7f) * 2 ** shift;
+      if ((byte & 0x80) === 0) return value;
+      shift += 7;
+      if (shift > 49) break;
+    }
+    throw new Error("invalid varint");
+  };
+  while (i < buf.length) {
+    const key = readVarint();
+    const field = Math.floor(key / 8);
+    const wireType = key & 7;
+    if (wireType === 2) {
+      const len = readVarint();
+      if (i + len > buf.length) throw new Error("invalid field length");
+      fields.push({ field, bytes: buf.subarray(i, i + len) });
+      i += len;
+    } else if (wireType === 0) {
+      readVarint();
+    } else if (wireType === 1) {
+      i += 8;
+    } else if (wireType === 5) {
+      i += 4;
+    } else {
+      throw new Error("unsupported wire type");
+    }
+  }
+  return fields;
+}
+
+function extractCrxKeyForId(buf: Buffer, extId: string): string | null {
+  try {
+    if (buf.length < 16 || buf.subarray(0, 4).toString("ascii") !== "Cr24") return null;
+    const version = buf.readUInt32LE(4);
+    if (version === 2) {
+      const pubKeyLen = buf.readUInt32LE(8);
+      const publicKey = buf.subarray(16, 16 + pubKeyLen);
+      if (extensionIdFromPublicKey(publicKey) === extId) return publicKey.toString("base64");
+      return null;
+    }
+    if (version !== 3) return null;
+    const headerSize = buf.readUInt32LE(8);
+    const header = buf.subarray(12, 12 + headerSize);
+    for (const outer of readProtoFields(header)) {
+      if (outer.field !== 2 && outer.field !== 3) continue;
+      if (!outer.bytes) continue;
+      for (const proof of readProtoFields(outer.bytes)) {
+        if (proof.field !== 1 || !proof.bytes) continue;
+        if (extensionIdFromPublicKey(proof.bytes) === extId) {
+          return proof.bytes.toString("base64");
+        }
       }
+    }
+  } catch {
+    // Invalid CRX or unsupported proof
+  }
+  return null;
+}
+
+function writeManifestKeyFromCrx(extDir: string, extId: string, crxBuf: Buffer): boolean {
+  const manifestPath = path.join(extDir, "manifest.json");
+  if (!fs.existsSync(manifestPath)) return false;
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8")) as Record<string, unknown>;
+    if (typeof manifest.key === "string" && manifest.key.length > 0) return false;
+    const key = extractCrxKeyForId(crxBuf, extId);
+    if (!key) return false;
+    manifest.key = key;
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf-8");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchWebStoreCrx(extId: string): Promise<Buffer> {
+  const crxUrl = `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=${encodeURIComponent(getChromeVersionFull())}&acceptformat=crx2,crx3&x=id%3D${extId}%26uc`;
+  const res = await fetch(crxUrl, {
+    redirect: "follow",
+    headers: {
+      "User-Agent": getCleanChromeUa(),
+    },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to download extension (${res.status})`);
+  }
+  return Buffer.from(await res.arrayBuffer());
+}
+
+async function ensureWebStoreManifestKey(item: StoredExtensionRecord): Promise<void> {
+  if (item.source !== "webstore") return;
+  const extId = path.basename(item.path).toLowerCase();
+  if (!/^[a-p]{32}$/.test(extId)) return;
+  const manifestPath = path.join(item.path, "manifest.json");
+  if (!fs.existsSync(manifestPath)) return;
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8")) as {
+      key?: string;
+      permissions?: string[];
     };
+    if (typeof manifest.key === "string" && manifest.key.length > 0) return;
+    // Native messaging hosts validate the calling extension ID against
+    // allowed_origins, so only migrate existing extensions that need it.
+    const hasNativeMessaging =
+      Array.isArray(manifest.permissions) && manifest.permissions.includes("nativeMessaging");
+    if (!hasNativeMessaging) return;
+    const crxBuf = await fetchWebStoreCrx(extId);
+    const updated = writeManifestKeyFromCrx(item.path, extId, crxBuf);
+    if (updated) {
+      console.log(`[extensions] Restored Chrome Web Store ID for ${item.name} (${extId})`);
+    }
+  } catch (err) {
+    console.warn(`[extensions] Could not restore extension key for ${item.name}:`, err);
   }
-  if (!chrome.contextMenus) {
-    chrome.contextMenus = { create: function(){}, update: function(){}, remove: function(){}, removeAll: function(){}, onClicked: { addListener: function(){} } };
-  }
-  if (!chrome.commands) {
-    chrome.commands = { getAll: function(cb){ if (typeof cb === "function") cb([]); return Promise.resolve([]); }, onCommand: { addListener: function(){} } };
-  }
-})();
-`;
-    fs.writeFileSync(bgPath, shim + content, "utf-8");
+}
+
+function syncNativeMessagingHosts(): void {
+  try {
+    const targetDir = ensureDir(path.join(app.getPath("userData"), "NativeMessagingHosts"));
+    const home = os.homedir();
+    const sourceDirs = [
+      path.join(home, ".config", "google-chrome", "NativeMessagingHosts"),
+      path.join(home, ".config", "chromium", "NativeMessagingHosts"),
+      path.join(home, ".config", "BraveSoftware", "Brave-Browser", "NativeMessagingHosts"),
+      path.join(home, ".config", "microsoft-edge", "NativeMessagingHosts"),
+      path.join(home, ".config", "vivaldi", "NativeMessagingHosts"),
+      path.join(home, ".config", "opera", "NativeMessagingHosts"),
+      "/etc/opt/chrome/native-messaging-hosts",
+      "/etc/chromium/native-messaging-hosts",
+      "/etc/opt/edge/native-messaging-hosts",
+    ];
+    for (const dir of sourceDirs) {
+      let entries: string[];
+      try {
+        entries = fs.readdirSync(dir);
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.toLowerCase().endsWith(".json")) continue;
+        const src = path.join(dir, entry);
+        let raw: string;
+        try {
+          if (!fs.statSync(src).isFile()) continue;
+          raw = fs.readFileSync(src, "utf-8");
+          const parsed = JSON.parse(raw) as { allowed_origins?: unknown };
+          if (!Array.isArray(parsed.allowed_origins)) continue;
+        } catch {
+          continue;
+        }
+        const dest = path.join(targetDir, entry);
+        try {
+          if (!fs.existsSync(dest) || fs.readFileSync(dest, "utf-8") !== raw) {
+            fs.writeFileSync(dest, raw, "utf-8");
+          }
+        } catch {}
+      }
+    }
   } catch {
     // non-fatal
   }
@@ -265,11 +532,13 @@ async function loadIntoSession(record: StoredExtensionRecord): Promise<string> {
 
 export async function initExtensions(): Promise<void> {
   getChromeExtensions();
+  syncNativeMessagingHosts();
   const list = loadRegistry();
   let changed = false;
   for (const item of list) {
     if (!item.enabled || !fs.existsSync(item.path)) continue;
     try {
+      await ensureWebStoreManifestKey(item);
       const meta = readManifestMeta(item.path);
       if (meta.description && item.description !== meta.description) {
         item.description = meta.description;
@@ -284,7 +553,10 @@ export async function initExtensions(): Promise<void> {
       console.warn(`Failed to load extension ${item.name}:`, err);
     }
   }
-  if (changed) saveRegistry(list);
+  if (changed) {
+    saveRegistry(list);
+    emitToUI("extensions-changed");
+  }
 }
 
 export function listExtensions(): ExtensionItem[] {
@@ -311,6 +583,7 @@ export async function installUnpackedExtension(): Promise<ExtensionItem | null> 
   });
   if (res.canceled || res.filePaths.length === 0) return null;
   const folder = res.filePaths[0];
+  syncNativeMessagingHosts();
   ensureExtensionCompatShim(folder);
   const meta = readManifestMeta(folder);
 
@@ -382,17 +655,7 @@ export async function installWebStoreExtension(urlOrId: string): Promise<Extensi
     throw new Error("Invalid Chrome Web Store URL or extension ID");
   }
 
-  const crxUrl = `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=${encodeURIComponent(getChromeVersionFull())}&acceptformat=crx2,crx3&x=id%3D${extId}%26uc`;
-  const res = await fetch(crxUrl, {
-    redirect: "follow",
-    headers: {
-      "User-Agent": getCleanChromeUa(),
-    },
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to download extension (${res.status})`);
-  }
-  const crxBuf = Buffer.from(await res.arrayBuffer());
+  const crxBuf = await fetchWebStoreCrx(extId);
   const zipBuf = crxBufferToZipBuffer(crxBuf);
 
   const destDir = path.join(getExtensionsRootDir(), extId);
@@ -407,6 +670,8 @@ export async function installWebStoreExtension(urlOrId: string): Promise<Extensi
     if (fs.existsSync(tmpZip)) fs.unlinkSync(tmpZip);
   }
 
+  writeManifestKeyFromCrx(destDir, extId, crxBuf);
+  syncNativeMessagingHosts();
   ensureExtensionCompatShim(destDir);
   const meta = readManifestMeta(destDir);
   const loaded = await session.defaultSession.extensions.loadExtension(destDir, {
@@ -440,6 +705,8 @@ export async function toggleExtension(id: string, enabled: boolean): Promise<boo
   if (!item) return false;
   item.enabled = enabled;
   if (enabled) {
+    syncNativeMessagingHosts();
+    await ensureWebStoreManifestKey(item);
     const loadedId = await loadIntoSession(item);
     item.id = loadedId;
   } else {
