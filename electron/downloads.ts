@@ -28,6 +28,11 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import type { DownloadItem } from "../src/types";
+import {
+  beginExtensionDownloadInterception,
+  consumeExtensionInitiatedDownload,
+  enqueueDirectDownload,
+} from "./extensionDownloads";
 import { OverlayView } from "./overlayView";
 import { getPopoutWindows } from "./popoutWindow";
 import { emitToUI, getMainWindow, getUserDataDir } from "./state";
@@ -759,89 +764,215 @@ export function attachDownloadHandlerToSession(
       fs.mkdirSync(baseDir, { recursive: true });
     }
 
-    const id = crypto.randomUUID();
-    const filename = item.getFilename() || `download-${Date.now()}`;
-    let dest = path.join(baseDir, filename);
+    const extensionInitiated = consumeExtensionInitiatedDownload(item.getURL());
+    const rawFilename =
+      extensionInitiated?.filename || item.getFilename() || `download-${Date.now()}`;
+    const saveAs = extensionInitiated?.saveAs || Boolean(dlSettings?.ask_where_to_save);
 
-    // Avoid overwriting existing files
-    if (fs.existsSync(dest)) {
-      const ext = path.extname(filename);
-      const stem = path.basename(filename, ext);
-      let idx = 1;
-      while (fs.existsSync(dest)) {
-        dest = path.join(baseDir, `${stem} (${idx})${ext}`);
-        idx++;
+    const buildDest = (name: string): string => {
+      const safeName = path.basename(name) || `download-${Date.now()}`;
+      let candidate = path.join(baseDir, safeName);
+      if (fs.existsSync(candidate)) {
+        const ext = path.extname(safeName);
+        const stem = path.basename(safeName, ext);
+        let idx = 1;
+        while (fs.existsSync(candidate)) {
+          candidate = path.join(baseDir, `${stem} (${idx})${ext}`);
+          idx++;
+        }
       }
-    }
-
-    if (!dlSettings?.ask_where_to_save) {
-      item.setSavePath(dest);
-    } else {
-      item.setSaveDialogOptions({ defaultPath: dest });
-    }
-
-    const record: DownloadItem = {
-      id,
-      filename: path.basename(dest),
-      url: item.getURL(),
-      destination: dest,
-      total_bytes: item.getTotalBytes(),
-      received_bytes: 0,
-      progress: 0,
-      state: "downloading",
-      created_at: Date.now(),
+      return candidate;
     };
-    downloads.set(id, record);
-    if (ephemeral) {
-      ephemeralDownloadIds.add(id);
+
+    const initialDest = buildDest(rawFilename);
+
+    if (!saveAs) {
+      item.setSavePath(initialDest);
+    } else {
+      item.setSaveDialogOptions({ defaultPath: initialDest });
     }
-    activeHandles.set(id, item);
-    emitToUI("download-started", { ...record });
-    showDownloadToast(record, true);
 
-    item.on("updated", (_ev, state) => {
-      record.destination = item.getSavePath() || record.destination;
-      record.filename = path.basename(record.destination);
-      record.total_bytes = item.getTotalBytes();
-      record.received_bytes = item.getReceivedBytes();
-      record.progress =
-        record.total_bytes > 0
-          ? Math.min(1, Math.max(0, record.received_bytes / record.total_bytes))
-          : 0;
+    const interception = extensionInitiated
+      ? null
+      : beginExtensionDownloadInterception(ses, item);
 
-      if (state === "progressing") {
-        emitToUI("download-progress", { ...record });
-        showDownloadToast(record, false);
+    const proceedWithDownload = (suggestedFilename?: string): void => {
+      let state = "";
+      try {
+        state = item.getState();
+      } catch {
+        // ignore
       }
-    });
+      if (state === "cancelled") return;
 
-    item.once("done", (_ev, state) => {
-      activeHandles.delete(id);
-      record.destination = item.getSavePath() || record.destination;
-      record.filename = path.basename(record.destination);
-      record.received_bytes = item.getReceivedBytes();
+      const suggestedSafe = suggestedFilename ? path.basename(suggestedFilename) : "";
+
       if (state === "completed") {
-        record.state = "completed";
-        record.progress = 1;
+        let finalDest = item.getSavePath() || initialDest;
+        if (suggestedSafe && !saveAs && suggestedSafe !== rawFilename) {
+          const suggestedDest = buildDest(suggestedSafe);
+          try {
+            if (fs.existsSync(finalDest)) {
+              fs.renameSync(finalDest, suggestedDest);
+              finalDest = suggestedDest;
+            }
+          } catch {
+            // keep original destination if rename fails
+          }
+        }
+        const id = crypto.randomUUID();
+        const record: DownloadItem = {
+          id,
+          filename: path.basename(finalDest),
+          url: item.getURL(),
+          destination: finalDest,
+          total_bytes: item.getTotalBytes() || item.getReceivedBytes(),
+          received_bytes: item.getReceivedBytes(),
+          progress: 1,
+          state: "completed",
+          created_at: Date.now(),
+        };
+        downloads.set(id, record);
+        if (ephemeral) {
+          ephemeralDownloadIds.add(id);
+        }
+        emitToUI("download-started", { ...record });
         emitToUI("download-completed", { ...record });
         showDownloadToast(record, true);
         if (dlSettings?.open_folder_on_complete && record.destination) {
           shell.showItemInFolder(record.destination);
         }
-      } else if (state === "cancelled") {
-        record.state = "cancelled";
-        dismissedProgressToastIds.delete(id);
-        removeToastEntry(id);
-        emitToUI("download-cancelled", { ...record });
-      } else {
-        record.state = "failed";
-        record.error = `Download ${state}`;
-        emitToUI("download-failed", { ...record });
-        showDownloadToast(record, true);
+        if (!ephemeral) {
+          persistDownloadsHistory();
+        }
+        return;
       }
-      if (!ephemeral) {
-        persistDownloadsHistory();
+
+      if (suggestedSafe && !saveAs && suggestedSafe !== rawFilename) {
+        try {
+          item.cancel();
+        } catch {
+          // ignore
+        }
+        enqueueDirectDownload(item.getURL(), suggestedSafe);
+        try {
+          ses.downloadURL(item.getURL());
+        } catch {
+          // ignore
+        }
+        return;
       }
+
+      let dest = initialDest;
+      if (suggestedSafe && saveAs) {
+        dest = buildDest(suggestedSafe);
+      }
+
+      const id = crypto.randomUUID();
+      const record: DownloadItem = {
+        id,
+        filename: path.basename(dest),
+        url: item.getURL(),
+        destination: dest,
+        total_bytes: item.getTotalBytes(),
+        received_bytes: 0,
+        progress: 0,
+        state: "downloading",
+        created_at: Date.now(),
+      };
+      downloads.set(id, record);
+      if (ephemeral) {
+        ephemeralDownloadIds.add(id);
+      }
+      activeHandles.set(id, item);
+      emitToUI("download-started", { ...record });
+      showDownloadToast(record, true);
+
+      if (item.isPaused()) {
+        try {
+          item.resume();
+        } catch {
+          // ignore
+        }
+      }
+
+      item.on("updated", (_ev, state) => {
+        record.destination = item.getSavePath() || record.destination;
+        record.filename = path.basename(record.destination);
+        record.total_bytes = item.getTotalBytes();
+        record.received_bytes = item.getReceivedBytes();
+        record.progress =
+          record.total_bytes > 0
+            ? Math.min(1, Math.max(0, record.received_bytes / record.total_bytes))
+            : 0;
+
+        if (state === "progressing") {
+          emitToUI("download-progress", { ...record });
+          showDownloadToast(record, false);
+        }
+      });
+
+      item.once("done", (_ev, state) => {
+        activeHandles.delete(id);
+        record.destination = item.getSavePath() || record.destination;
+        record.filename = path.basename(record.destination);
+        record.received_bytes = item.getReceivedBytes();
+        if (state === "completed") {
+          record.state = "completed";
+          record.progress = 1;
+          emitToUI("download-completed", { ...record });
+          showDownloadToast(record, true);
+          if (dlSettings?.open_folder_on_complete && record.destination) {
+            shell.showItemInFolder(record.destination);
+          }
+        } else if (state === "cancelled") {
+          record.state = "cancelled";
+          dismissedProgressToastIds.delete(id);
+          removeToastEntry(id);
+          emitToUI("download-cancelled", { ...record });
+        } else {
+          record.state = "failed";
+          record.error = `Download ${state}`;
+          emitToUI("download-failed", { ...record });
+          showDownloadToast(record, true);
+        }
+        if (!ephemeral) {
+          persistDownloadsHistory();
+        }
+      });
+    };
+
+    if (!interception) {
+      proceedWithDownload();
+      return;
+    }
+
+    interception.then((decision) => {
+      if (decision.action === "cancel") {
+        try {
+          const state = item.getState();
+          if (state === "completed") {
+            const completedPath = item.getSavePath() || initialDest;
+            try {
+              if (completedPath && fs.existsSync(completedPath)) {
+                fs.unlinkSync(completedPath);
+              }
+            } catch {
+              // ignore
+            }
+          } else {
+            item.cancel();
+          }
+        } catch {
+          try {
+            item.cancel();
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+      proceedWithDownload(decision.filename);
     });
   });
 }

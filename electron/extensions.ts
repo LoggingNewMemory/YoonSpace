@@ -23,6 +23,11 @@ import * as os from "os";
 import * as path from "path";
 import type { ExtensionItem } from "../src/types";
 import {
+  initExtensionDownloads,
+  patchNativeMessagingFraming,
+  setChromeExtensionsProvider,
+} from "./extensionDownloads";
+import {
   emitToUI,
   ensureDir,
   getChromeVersionFull,
@@ -33,8 +38,34 @@ import {
 
 let chromeExtInstance: ElectronChromeExtensions | null = null;
 
+let extensionDownloadsPreloadRegistered = false;
+
+function ensureExtensionDownloadsPreload(): void {
+  if (extensionDownloadsPreloadRegistered) return;
+  extensionDownloadsPreloadRegistered = true;
+  const ses = session.defaultSession;
+  const preloadPath = path.join(__dirname, "extensionDownloadsPreload.js");
+  try {
+    if ("registerPreloadScript" in ses) {
+      ses.registerPreloadScript({
+        id: "yoonspace-extension-downloads-frame",
+        type: "frame",
+        filePath: preloadPath,
+      });
+      ses.registerPreloadScript({
+        id: "yoonspace-extension-downloads-sw",
+        type: "service-worker",
+        filePath: preloadPath,
+      });
+    }
+  } catch (err) {
+    console.warn("[extensions] Failed to register download bridge preload:", err);
+  }
+}
+
 export function getChromeExtensions(): ElectronChromeExtensions {
   if (!chromeExtInstance) {
+    patchNativeMessagingFraming();
     chromeExtInstance = new ElectronChromeExtensions({
       session: session.defaultSession,
       createTab: async (details) => {
@@ -49,6 +80,9 @@ export function getChromeExtensions(): ElectronChromeExtensions {
         return [dummyWin instanceof BrowserWindow ? dummyWin.webContents : ({} as WebContents), dummyWin];
       },
     });
+    ensureExtensionDownloadsPreload();
+    setChromeExtensionsProvider(() => chromeExtInstance);
+    initExtensionDownloads();
   }
   return chromeExtInstance;
 }
@@ -146,7 +180,7 @@ function resolveLocalizedMsg(extDir: string, value?: string): string | undefined
   return value;
 }
 
-const SHIM_MARKER = "/* __YOONSPACE_CHROME_SHIM_V2__ */";
+const SHIM_MARKER = "/* __YOONSPACE_CHROME_SHIM_V3__ */";
 const SHIM_BLOCK_RE = /^\/\* __YOONSPACE_CHROME_SHIM(?:_V\d+)?__ \*\/[\s\S]*?\r?\n\}\)\(\);\r?\n/;
 
 function buildExtensionCompatShim(): string {
@@ -248,6 +282,69 @@ function buildExtensionCompatShim(): string {
         }
       };
     });
+
+    function patchDownloads() {
+      var d = c.downloads;
+      var bridge = g.__yoonspaceDownloadsBridge;
+      if (!d || !bridge) return;
+      try { if (d.__yoonspacePatched) return; } catch (e) {}
+      try {
+        var det = d.onDeterminingFilename;
+        if (det && typeof det.addListener === "function") {
+          var origAdd = det.addListener.bind(det);
+          var wrappedEvent = {
+            addListener: function(cb) {
+              origAdd(function(item) {
+                var settled = false;
+                var suggest = function(suggestion) {
+                  if (settled) return;
+                  settled = true;
+                  var filename;
+                  if (typeof suggestion === "string") filename = suggestion;
+                  else if (suggestion && typeof suggestion === "object") filename = suggestion.filename;
+                  try { bridge.suggest(item && item.id, filename); } catch (e) {}
+                };
+                var ret;
+                try { ret = cb(item, suggest); }
+                catch (e) { console.error(e); suggest(); return; }
+                if (ret !== true && !settled) {
+                  settled = true;
+                  try { bridge.suggest(item && item.id); } catch (e) {}
+                }
+              });
+            },
+            removeListener: function() {},
+            hasListener: function() { return false; }
+          };
+          try { d.onDeterminingFilename = wrappedEvent; } catch (e) {
+            try {
+              Object.defineProperty(d, "onDeterminingFilename", {
+                value: wrappedEvent, configurable: true, writable: true, enumerable: true
+              });
+            } catch (e2) {}
+          }
+        }
+        var withCallback = function(promise, cb) {
+          if (typeof cb === "function") {
+            promise.then(function(v){ cb(v); }, function(){ cb(undefined); });
+          }
+          return promise;
+        };
+        d.cancel = function(id, cb) { return withCallback(bridge.cancel(id), cb); };
+        d.erase = function(query, cb) { return withCallback(bridge.erase(query), cb); };
+        d.download = function(options, cb) {
+          var extId = c.runtime && c.runtime.id;
+          return withCallback(bridge.download(options, extId), cb);
+        };
+        d.search = function(query, cb) { return withCallback(bridge.search(query), cb); };
+        try {
+          Object.defineProperty(d, "__yoonspacePatched", {
+            value: true, configurable: true
+          });
+        } catch (e) {}
+      } catch (e) {}
+    }
+    patchDownloads();
   } catch (e) {}
 })();
 `;
