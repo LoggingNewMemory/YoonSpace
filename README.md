@@ -118,7 +118,9 @@ Install to `~/.local/share/yoonspace-app`, `~/.local/bin/yoonspace`, and `~/.loc
 
 ## Keyboard Shortcuts
 
-YoonSpace keeps only essential browser shortcuts so web apps like Canva, Google Docs, Figma, YouTube, and browser games can use their own native shortcuts—such as `F` for fullscreen and `Escape` to exit fullscreen, or `Ctrl + B`, `Ctrl + D`, `Ctrl + H`, `Ctrl + F`, and `Ctrl + Scroll`—without conflicts. Website-initiated fullscreen is handled natively by Chromium.
+Web pages always receive their own keyboard shortcuts. Inside a focused web page, YoonSpace reserves only `F11`, `F12`, and `Ctrl + R` (`Ctrl + Shift + R` for a hard reload). Everything else—including `Ctrl + B`, `Ctrl + D`, `Ctrl + H`, `Ctrl + F`, `Ctrl + Scroll`, and game/editor shortcuts—goes directly to the website without interception. Website-initiated fullscreen is handled natively by Chromium.
+
+When the YoonSpace UI is focused (omnibar, sidebar, settings, overlays, pop-out header), these shortcuts remain available:
 
 | Shortcut | Action |
 | :--- | :--- |
@@ -133,10 +135,8 @@ YoonSpace keeps only essential browser shortcuts so web apps like Canva, Google 
 | `Ctrl + D` / `Ctrl + H` / `Ctrl + ,` | Bookmarks / History / Settings |
 | `Ctrl + B` | Expand / collapse sidebar dock |
 | `F11` | Toggle fullscreen |
-| `F12` / `Ctrl + Shift + I` | Toggle DevTools |
+| `F12` | Toggle DevTools |
 | `Escape` | Close open drawer / overlay / Settings / History |
-
-When a website defines its own shortcut for the same key combination, the website wins: YoonSpace only handles its browser shortcut if the page does not consume the key first.
 
 ---
 

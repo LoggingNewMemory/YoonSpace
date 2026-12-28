@@ -2206,11 +2206,6 @@ async function init() {
     }
   );
 
-  // Browser shortcuts forwarded from focused webviews after the page did not consume them
-  ipc.listen<{ key: string }>("webview-shortcut", (event) => {
-    if (event.payload?.key) triggerShortcut(event.payload.key);
-  });
-
   // 13. Sync active split pane & omnibar URL when clicking inside left/right Chromium pane
   ipc.listen<{ tab_id: string; pane: "left" | "right" }>(
     "webview-split-pane-focused",
