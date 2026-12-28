@@ -14,13 +14,22 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { app, dialog, ipcMain, session, shell, type DownloadItem as ElectronDownloadItem } from "electron";
+import {
+  app,
+  dialog,
+  ipcMain,
+  session,
+  shell,
+  type BaseWindow,
+  type DownloadItem as ElectronDownloadItem,
+} from "electron";
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import type { DownloadItem } from "../src/types";
 import { OverlayView } from "./overlayView";
+import { getPopoutWindows } from "./popoutWindow";
 import { emitToUI, getMainWindow, getUserDataDir } from "./state";
 import { loadConfig, saveConfig } from "./storage";
 
@@ -385,7 +394,12 @@ interface ToastEntry {
   lastPushMs: number;
 }
 
-let downloadToastOverlay: OverlayView | null = null;
+interface ToastOverlayHost {
+  win: BaseWindow;
+  overlay: OverlayView;
+}
+
+const downloadToastOverlays = new Map<number, ToastOverlayHost>();
 let downloadToastIpcRegistered = false;
 const toastEntries = new Map<string, ToastEntry>();
 const dismissedProgressToastIds = new Set<string>();
@@ -423,23 +437,79 @@ function formatToastBytes(bytes: number): string {
   return `${val} ${sizes[i]}`;
 }
 
-function getDownloadToastOverlay(): OverlayView {
-  if (!downloadToastOverlay) {
-    downloadToastOverlay = new OverlayView({
-      html: DOWNLOAD_TOAST_HTML,
-      preload: path.join(__dirname, "downloadToastPreload.js"),
-      backgroundColor: "#00000000",
-    });
+function getToastHostWindows(): BaseWindow[] {
+  const windows: BaseWindow[] = [];
+  const mainWin = getMainWindow();
+  if (mainWin && !mainWin.isDestroyed()) {
+    windows.push(mainWin);
   }
-  return downloadToastOverlay;
+  for (const win of getPopoutWindows()) {
+    if (!win.isDestroyed() && !windows.includes(win)) {
+      windows.push(win);
+    }
+  }
+  return windows;
+}
+
+function getDownloadToastOverlay(win: BaseWindow): OverlayView {
+  const winId = win.id;
+  const existing = downloadToastOverlays.get(winId);
+  if (existing && existing.win === win) {
+    return existing.overlay;
+  }
+  if (existing) {
+    existing.overlay.destroy();
+    downloadToastOverlays.delete(winId);
+  }
+
+  const overlay = new OverlayView({
+    html: DOWNLOAD_TOAST_HTML,
+    preload: path.join(__dirname, "downloadToastPreload.js"),
+    backgroundColor: "#00000000",
+    getWindow: () => {
+      const current = downloadToastOverlays.get(winId);
+      return current && current.win === win ? win : null;
+    },
+  });
+  downloadToastOverlays.set(winId, { win, overlay });
+
+  win.once("closed", () => {
+    const current = downloadToastOverlays.get(winId);
+    if (current && current.win === win) {
+      current.overlay.destroy();
+      downloadToastOverlays.delete(winId);
+    }
+  });
+  win.on("resize", () => {
+    const current = downloadToastOverlays.get(winId);
+    if (current && current.win === win && toastEntries.size > 0) {
+      renderDownloadToastStack();
+    }
+  });
+
+  return overlay;
+}
+
+function pruneDownloadToastOverlays(activeWindowIds: Set<number>): void {
+  for (const [winId, host] of Array.from(downloadToastOverlays.entries())) {
+    if (host.win.isDestroyed() || !activeWindowIds.has(winId)) {
+      host.overlay.destroy();
+      downloadToastOverlays.delete(winId);
+    }
+  }
 }
 
 function renderDownloadToastStack(): void {
-  const win = getMainWindow();
-  if (!win || win.isDestroyed() || toastEntries.size === 0) {
-    downloadToastOverlay?.hide();
+  const hosts = getToastHostWindows();
+  if (toastEntries.size === 0 || hosts.length === 0) {
+    for (const host of downloadToastOverlays.values()) {
+      host.overlay.hide();
+    }
     return;
   }
+
+  const activeWindowIds = new Set(hosts.map((win) => win.id));
+  pruneDownloadToastOverlays(activeWindowIds);
 
   const ordered = Array.from(toastEntries.values()).reverse();
   const payloadItems = ordered.map((entry) => {
@@ -466,7 +536,6 @@ function renderDownloadToastStack(): void {
     };
   });
 
-  const winBounds = win.getContentBounds();
   const width = 336;
   const gap = 8;
   let contentHeight = 0;
@@ -475,16 +544,18 @@ function renderDownloadToastStack(): void {
     const cardH = item.state === "downloading" ? 114 : item.state === "failed" ? 76 : 104;
     contentHeight += cardH + (i > 0 ? gap : 0);
   }
-  const maxHeight = Math.max(120, winBounds.height - 104);
-  const height = Math.min(contentHeight, maxHeight);
-  const x = Math.max(12, winBounds.width - width - 16);
-  const y = 88;
 
   const accent = getThemeAccentHex();
-  getDownloadToastOverlay().show(
-    { x, y, width, height },
-    `window.__syncDownloadToasts && window.__syncDownloadToasts(${JSON.stringify(payloadItems)}, ${JSON.stringify(accent)});`
-  );
+  const script = `window.__syncDownloadToasts && window.__syncDownloadToasts(${JSON.stringify(payloadItems)}, ${JSON.stringify(accent)});`;
+
+  for (const win of hosts) {
+    const winBounds = win.getContentBounds();
+    const maxHeight = Math.max(120, winBounds.height - 104);
+    const height = Math.min(contentHeight, maxHeight);
+    const x = Math.max(12, winBounds.width - width - 16);
+    const y = 88;
+    getDownloadToastOverlay(win).show({ x, y, width, height }, script);
+  }
 }
 
 function removeToastEntry(id: string): void {
@@ -503,7 +574,9 @@ export function hideDownloadToast(): void {
     if (entry.timer) clearTimeout(entry.timer);
   }
   toastEntries.clear();
-  downloadToastOverlay?.hide();
+  for (const host of downloadToastOverlays.values()) {
+    host.overlay.hide();
+  }
 }
 
 function scheduleToastEntryDismiss(id: string, ms: number): void {
@@ -520,8 +593,7 @@ function scheduleToastEntryDismiss(id: string, ms: number): void {
 }
 
 function showDownloadToast(record: DownloadItem, force = false): void {
-  const win = getMainWindow();
-  if (!win || win.isDestroyed()) return;
+  if (getToastHostWindows().length === 0) return;
 
   const existing = toastEntries.get(record.id);
 

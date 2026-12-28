@@ -161,6 +161,16 @@ export function syncPopoutDockAvailability(): void {
   }
 }
 
+export function getPopoutWindows(): BaseWindow[] {
+  const windows: BaseWindow[] = [];
+  for (const entry of popoutWindows.values()) {
+    if (!entry.win.isDestroyed()) {
+      windows.push(entry.win);
+    }
+  }
+  return windows;
+}
+
 export function getPopoutWindowForWebContents(wcId: number): BaseWindow | null {
   for (const entry of popoutWindows.values()) {
     if (entry.win.isDestroyed()) continue;
