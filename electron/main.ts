@@ -55,6 +55,7 @@ import {
   selectDownloadDir,
 } from "./downloads";
 import {
+  closeExtensionPopup,
   initExtensions,
   installUnpackedExtension,
   installWebStoreExtension,
@@ -94,6 +95,7 @@ import {
   toggleShieldTrackers,
 } from "./shield";
 import {
+  clearMainWindow,
   emitToUI,
   getChromeVersionFull,
   getChromeVersionMajor,
@@ -160,6 +162,7 @@ import {
   isCursorOutsideMainWindow,
   openPopoutWindow,
   setPopoutMainForbiddenMode,
+  setPopoutRespawnMainHandler,
   syncPopoutTheme,
   syncPopoutDockAvailability,
   type PopoutTabOptions,
@@ -172,6 +175,7 @@ import {
   handleMediaState,
   handleSplitDragScreenX,
   hideWebviews,
+  killAllTabs,
   mergeTabsToSplit,
   minimizeSplitPane,
   navigateSplit,
@@ -911,8 +915,22 @@ function createMainWindow(): void {
   });
 
   setMainWindow(win, uiView);
+  syncPopoutDockAvailability();
 
   win.on("closed", () => {
+    clearMainWindow(win);
+    hideOmnibarPopup();
+    closeSitePermissionsPopover();
+    closeFindOverlay();
+    hideDeepSeekView();
+    closeExtensionPopup();
+    killAllTabs();
+    setMainWindowFullscreen(false);
+    try {
+      if (!uiView.webContents.isDestroyed()) {
+        uiView.webContents.close({ waitForBeforeUnload: false });
+      }
+    } catch {}
     syncPopoutDockAvailability();
   });
 
@@ -1009,6 +1027,16 @@ app.whenReady().then(async () => {
   registerIpcHandlers();
   initDownloadHandler();
   startPowerProfileWatcher();
+  setPopoutRespawnMainHandler(() => {
+    const existing = getMainWindow();
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore();
+      existing.show();
+      existing.focus();
+      return;
+    }
+    createMainWindow();
+  });
   createMainWindow();
 });
 

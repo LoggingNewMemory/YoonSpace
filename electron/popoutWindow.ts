@@ -132,9 +132,14 @@ let ipcRegistered = false;
 let mainForbiddenMode = false;
 let dockOverlayOwnerWinId: number | null = null;
 let dockOverlay: OverlayView | null = null;
+let respawnMainWindowHandler: (() => void) | null = null;
 
 export function setPopoutMainForbiddenMode(enabled: boolean): void {
   mainForbiddenMode = Boolean(enabled);
+}
+
+export function setPopoutRespawnMainHandler(handler: () => void): void {
+  respawnMainWindowHandler = handler;
 }
 
 export function syncPopoutTheme(): void {
@@ -768,9 +773,13 @@ function hideDockOverlayFor(winId: number): void {
   }
 }
 
-function hasMainWindowForDock(entry: PopoutEntry): boolean {
+function hasLiveMainWindow(): boolean {
   const mainWin = getMainWindow();
-  if (!mainWin || mainWin.isDestroyed()) return false;
+  return Boolean(mainWin && !mainWin.isDestroyed());
+}
+
+function hasMainWindowForDock(entry: PopoutEntry): boolean {
+  if (!hasLiveMainWindow()) return false;
   // Keep Forbidden (ephemeral) and Normal sessions isolated
   if (entry.isForbidden !== mainForbiddenMode) return false;
   return true;
@@ -1149,13 +1158,17 @@ function buildHeaderHtml(isForbidden: boolean): string {
     <!-- Top Row: Dock Action (Click or Drag) + Wide Window Drag Area + Window Controls -->
     <div class="title-row">
       <button id="btn-dock" class="dock-btn no-drag" type="button" title="Click or drag back to YoonSpace to dock" aria-label="Dock back to YoonSpace">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg id="icon-dock" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="18" height="18" rx="3"/>
           <path d="M9 3v18"/>
           <path d="M16 12h-5"/>
           <path d="M13.5 9.5L11 12l2.5 2.5"/>
         </svg>
-        <span class="dock-label">Dock</span>
+        <svg id="icon-respawn" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+          <path d="M21 3v6h-6"/>
+        </svg>
+        <span id="dock-label" class="dock-label">Dock</span>
       </button>
       ${forbiddenBadge}
 
@@ -1229,6 +1242,9 @@ function buildHeaderHtml(isForbidden: boolean): string {
     const header = document.getElementById("header");
     const pageTitle = document.getElementById("page-title");
     const btnDock = document.getElementById("btn-dock");
+    const btnDockLabel = document.getElementById("dock-label");
+    const iconDock = document.getElementById("icon-dock");
+    const iconRespawn = document.getElementById("icon-respawn");
     const btnBack = document.getElementById("btn-back");
     const btnFwd = document.getElementById("btn-fwd");
     const btnRel = document.getElementById("btn-rel");
@@ -1353,16 +1369,22 @@ function buildHeaderHtml(isForbidden: boolean): string {
       }
     });
 
-    // Dock button: click to dock immediately, or drag onto YoonSpace to dock
+    // Dock button: click to dock immediately, or drag onto YoonSpace to dock.
+    // When the main window is closed, the same button becomes Respawn.
     let dockDown = false;
     let dockDragging = false;
+    let respawnMode = false;
     let startClientX = 0;
     let startClientY = 0;
     let grabOffsetX = 0;
     let grabOffsetY = 0;
 
+    btnDock.addEventListener("click", () => {
+      if (respawnMode) b.sendAction("respawn");
+    });
+
     btnDock.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || respawnMode) return;
       dockDown = true;
       dockDragging = false;
       startClientX = e.clientX;
@@ -1430,8 +1452,25 @@ function buildHeaderHtml(isForbidden: boolean): string {
         pageTitle.textContent = s.title;
       }
 
-      const canDock = s.canDock !== false;
-      btnDock.classList.toggle("hidden", !canDock);
+      const canRespawn = Boolean(s.canRespawn);
+      const canDock = !canRespawn && s.canDock !== false;
+      respawnMode = canRespawn;
+      btnDock.classList.toggle("hidden", !canDock && !canRespawn);
+      btnDock.classList.toggle("respawn-btn", canRespawn);
+      if (btnDockLabel) {
+        btnDockLabel.textContent = canRespawn ? "Respawn" : "Dock";
+      }
+      if (iconDock && iconRespawn) {
+        iconDock.style.display = canRespawn ? "none" : "block";
+        iconRespawn.style.display = canRespawn ? "block" : "none";
+      }
+      btnDock.title = canRespawn
+        ? "Start YoonSpace main window"
+        : "Click or drag back to YoonSpace to dock";
+      btnDock.setAttribute(
+        "aria-label",
+        canRespawn ? "Respawn YoonSpace main window" : "Dock back to YoonSpace"
+      );
       if (!canDock) {
         dockDown = false;
         dockDragging = false;
@@ -1592,6 +1631,20 @@ function ensurePopoutIpc(): void {
           reattachPopoutToMain(found);
         }
         break;
+      case "respawn": {
+        const existing = getMainWindow();
+        if (existing && !existing.isDestroyed()) {
+          if (existing.isMinimized()) existing.restore();
+          existing.show();
+          existing.focus();
+        } else {
+          respawnMainWindowHandler?.();
+        }
+        for (const entry of popoutWindows.values()) {
+          if (!entry.win.isDestroyed()) entry.pushState();
+        }
+        break;
+      }
       case "dock-drag-start": {
         clearNativeDockTimer(found);
         found.isTabPillDragging = true;
@@ -1768,6 +1821,7 @@ export function openPopoutWindow(opts: PopoutTabOptions): void {
       isMaximized: win.isMaximized(),
       isForbidden,
       canDock: hasMainWindowForDock(entry),
+      canRespawn: !hasLiveMainWindow(),
       dockHover: entry.isHoveringDock,
       accent: palette.accent,
       accentRgb: palette.accentRgb,

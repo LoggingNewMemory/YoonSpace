@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("popoutBridge", {
       isMaximized: boolean;
       isForbidden: boolean;
       canDock: boolean;
+      canRespawn: boolean;
       dockHover: boolean;
       accent: string;
       accentRgb: string;

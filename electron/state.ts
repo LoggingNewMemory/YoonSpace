@@ -27,6 +27,12 @@ export function setMainWindow(win: BaseWindow, ui: WebContentsView): void {
   uiView = ui;
 }
 
+export function clearMainWindow(win?: BaseWindow | null): void {
+  if (win && mainWindow && mainWindow !== win) return;
+  mainWindow = null;
+  uiView = null;
+}
+
 export function getMainWindow(): BaseWindow | null {
   return mainWindow;
 }
